@@ -6,7 +6,7 @@ This repository implements a multi-phase agent orchestration pipeline.
 
 The pipeline follows a strict sequence to ensure design-led implementation:
 
-1.  **`boss` (Executive Orchestrator)**: The main thread. Decomposes requests into phases. **Does not write code.** Holds Bash scoped in practice to `gh` (GitHub CLI) and `git` commands for interfacing with GitHub directly — an operational boundary, not a tool-enforced one.
+1.  **`boss` (Executive Orchestrator)**: The main thread. Decomposes requests into phases. **Does not write code.** Holds Bash scoped in practice to `gh` (GitHub CLI) and `git` commands for interfacing with GitHub and reading repository history — an operational boundary, not a tool-enforced one.
 2.  **`architect` (Design)**: Researches and produces a **Gherkin Behavioral Contract** or a **Technical Specification**. This is the source of truth for all downstream agents.
 3.  **`test-lead` (Contract)**: Phase 2. Detects the target project's test stack, assigns each behavior in the architect's contract to exactly one specialist in a coverage map, dispatches them in test slices, and gates their output. **Writes no tests itself; all tests are written before implementation.**
     - **`gherkin-writer`**: `.feature` files and step definitions for named behaviors, only when the project already has a Gherkin runner.

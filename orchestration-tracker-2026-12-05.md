@@ -71,20 +71,21 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - [x] [PR2-2](#pr2-2) Done: the test-lead status line checks BLOCKED before GAPS (b3b5b77). Committed, not pushed.
 - [x] [PR2-3](#pr2-3) Done, committed 525881e: strike counts carry to the next lead of the same type on the same task slug (also after a GAPS round), with the verification output behind each strike pasted in a `Strike carry-over:` block; the only reset is a strike-two slice the architect marks `ADDRESSES:` with a file:line in a `## Strike reset` section; each slice resets at most once per slug, and a further reset needs the user's go-ahead via `AskUserQuestion`; a carried strike-two slice is blocked at once; both leads report per-slice strike counts (agents/boss.md, agents/test-lead.md, agents/coding-lead.md, agents/architect.md, AGENTS.md).
 - [x] [PR2-3-R](#pr2-3-r) Architect review of the revised reset rule: APPROVE WITH CHANGES. The user chose the simpler rule on 2026-12-05.
-- [x] [PR2-4](#pr2-4) Done, uncommitted: a gap-round cap of 2; round 1 goes to the architect; round 2 or later asks the user; `GAP: PROJECT:` lines go straight to the user; rule in boss.md "Gap rounds".
+- [x] [PR2-4](#pr2-4) Done, committed 1fa2465: a gap-round cap of 2; round 1 goes to the architect; round 2 or later asks the user; `GAP: PROJECT:` lines go straight to the user; rule in boss.md "Gap rounds".
 - [x] [PR2-5](#pr2-5) Done: the no-Gherkin-runner NOTE in `test-lead.md` line 78 now states that input-space coverage for those behaviors is not provided, and that the report must say so (committed 23d95fc).
 - [x] [PR2-6](#pr2-6) Done: the final run compares its output with the baseline passes in `test-lead.md` line 162, and the verification section must state the comparison result (line 207, committed 23d95fc).
-- [x] [PR2-7](#pr2-7) Done, uncommitted: prior-run files (re-cut) are KEPT, REWRITTEN, DELETED, or LEFT; the footprint check uses file hashes; the baseline excludes PRIOR-RUN tests; the rule is in test-lead.md "Prior-run files (re-cut)".
+- [x] [PR2-7](#pr2-7) Done, committed 1fa2465: prior-run files (re-cut) are KEPT, REWRITTEN, DELETED, or LEFT; the footprint check uses file hashes; the baseline excludes PRIOR-RUN tests; the rule is in test-lead.md "Prior-run files (re-cut)".
 - [x] [PR2-8](#pr2-8) Done: the pull, sync, restart order is in SETUP.md under 'Updating an installed checkout' (eb7869a). Committed, not pushed.
 - [x] [PR2-9](#pr2-9) Done: `Skill` removed from `test-lead`'s tools line (eb7869a).
 - [ ] [PR2-10](#pr2-10) Partly done: WebFetch removed from `mutation-tester`'s tools line and both body references (eb7869a). Still open: an injection rule, and a warning before it runs the PR's tests.
 - [x] [PR2-11](#pr2-11) Done: stale citation fixed to `coding-lead.md:33`; the no-test-runner GAP line uses the `PROJECT` id, and the format rule on line 214 defines it (eb7869a).
-- [x] [PR2-12](#pr2-12) Done: architect guard is now `agent-allowlist-guard.sh docs` with `onFailure: "block"`; `architect-agent-guard.sh` is deleted; SETUP.md no longer references it (eb7869a). Live check after the sync and restart is pending; see LC-8.
+- [x] [PR2-12](#pr2-12) Done: architect guard is now `agent-allowlist-guard.sh docs` with `onFailure: "block"`; `architect-agent-guard.sh` is deleted; SETUP.md no longer references it (eb7869a). Live check done: LC-8 passed after the restart; see LC-8.
 - [ ] [PR2-13](#pr2-13) A BLOCKED-leading test-lead report drops its `GAP:` lines: open.
 - [ ] [PR2-14](#pr2-14) A DELETE can remove a user-edited prior-run file, because the earlier run recorded no per-file hashes: open.
 - [ ] [PR2-15](#pr2-15) A LEFT file does not change the status line, so the user learns about stale tests only from boss's summary: open.
+- [ ] [PR2-16](#pr2-16) README.md's One Implementation Run bullet differs from AGENTS.md's. This predates the PR2-4 and PR2-7 batch. Open: decide whether README mirrors AGENTS.md.
 - [x] [PR2-R](#pr2-r) PR #2 rebased onto main 8af4c7d (31bf4c8) and pushed (3968b57): done.
-- [ ] [PR2-R.1](#pr2-r-1) Merge gate, remaining steps in order: (a) finish the open amendments PR2-10, P1-7.2, P1-7.3, and P1-7.5; (b) write the live checks D1 to D7; (c) extend the handback gate for `test-lead`; (d) merge; (e) pull, run the sync, restart; (f) re-run the architect probe in LC-8.
+- [ ] [PR2-R.1](#pr2-r-1) Merge gate, remaining steps in order: (a) finish the open amendments PR2-10, P1-7.2, P1-7.3, and P1-7.5; (b) write the live checks D1 to D7; (c) extend the handback gate for `test-lead`; (d) merge; (e) pull, run the sync, restart; (f) LC-8 probe done after the restart (passed); LC-9 to LC-12 remain open.
 - [ ] [PR2-D](#pr2-d) Live checks D1 to D7 are named in the merge gate but not defined anywhere. Define them before the merge.
 
 ### Live checks
@@ -96,7 +97,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - [x] [LC-5](#lc-5) Restart test: architect-to-`docs` dispatch accepted and returned the expected reply. Coding-lead-to-`coder` dispatch accepted with no hook denial. Observed after the restart. `[live]`
 - [x] [LC-6](#lc-6) After the restart that followed PR #5 and the sync, `test-writer` was unavailable and `test-lead` available: observed.
 - [x] [LC-7](#lc-7) After the restart, the session notice lists `gherkin-writer`, `parameter-tester`, and `test-writer` as available. A verbatim listing check could not run: `docs` subagents receive no Available-agent-types block. `[live]` `[reasoned]`
-- [ ] [LC-8](#lc-8) After the sync and a restart, re-run the architect-to-`docs` probe. It now goes through `agent-allowlist-guard.sh docs`, so the earlier probe no longer covers it.
+- [x] [LC-8](#lc-8) Done: observed after the restart. The architect's Agent call to docs was accepted with no hook denial, and docs returned hooks/agent-allowlist-guard.sh lines 1 to 3 with file:line citations. Probe run by lc8-probe.
 - [ ] [LC-9](#lc-9) After the restart, a test-lead re-dispatched over a carried strike-two slice blocks that slice at once, with no specialist dispatched.
 - [ ] [LC-10](#lc-10) After the restart, a blocked slice whose architect ADDRESSES line cites file:line resets to zero, and a second reset is refused until the user approves.
 - [ ] [LC-11](#lc-11) After the restart, a second GAPS on a slug asks the user instead of dispatching the architect; a `GAP: PROJECT:` line goes straight to the user.
@@ -127,14 +128,14 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - [ ] [OD-2](#od-2) Route the remaining PR #2 items: PR2-10, P1-7.2, P1-7.3, and P1-7.5.
 - [x] [OD-3](#od-3) Review file: resolved, removed in PR #5 (8af4c7d).
 - [x] [OD-4](#od-4) `claude --version`: resolved, 2.1.337.
-- [ ] [OD-5](#od-5) Push the tracker edits: open, commit on request.
-- [ ] [OD-6](#od-6) Push the four unpushed commits on test-lead-pipeline (upstream origin/test-lead-pipeline): b3b5b77, eb7869a, 23d95fc, 525881e, when asked.
+- [ ] [OD-5](#od-5) Push the tracker edits: the edits made after 1fa2465 are uncommitted; open, commit on request.
+- [x] [OD-6](#od-6) Done: the unpushed commits b3b5b77, eb7869a, 23d95fc, 525881e, and 1fa2465 are pushed to origin/test-lead-pipeline.
 
 ### Pending verifications
 
 - [x] [PV-1](#pv-1) Allowlist mechanism: resolved by architect research. The docs do not say whether the main-thread list decides which types a session lists; the live evidence fits that it does.
 - [ ] [PV-2](#pv-2) Hook docs brief: raw hooks.md confirmation outstanding.
-- [ ] [PV-3](#pv-3) Nesting depth: check what `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` means.
+- [x] [PV-3](#pv-3) Done, rendered-page evidence: the default is 3, and the variable counts subagent layers below the main conversation (`1` turns nesting off); see body. `[docs]`
 
 ## P1-1 Quality gates
 
@@ -199,22 +200,23 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
    Residual risks from the architect review: the architect can name every slice, and a file:line can be untrue. The once-per-slug cap is the backstop. For spec plans, whether a re-cut slice covers the same work is the lead's judgment.
    Still open: live checks LC-9 and LC-10 below.
 - <a id="pr2-3-r"></a>**PR2-3-R**, review: see the decision in PR2-3 above (the user chose the simpler rule on 2026-12-05).
-- <a id="pr2-4"></a>**PR2-4**, GAP rounds had no cap. Done, uncommitted: a gap-round cap of 2; round 1 goes to the architect; round 2 or later asks the user; `GAP: PROJECT:` lines go straight to the user; rule in boss.md "Gap rounds". Live check LC-11 is open. `[design]`
+- <a id="pr2-4"></a>**PR2-4**, GAP rounds had no cap. Done, committed 1fa2465: a gap-round cap of 2; round 1 goes to the architect; round 2 or later asks the user; `GAP: PROJECT:` lines go straight to the user; rule in boss.md "Gap rounds". Live check LC-11 is open. `[design]`
 - <a id="pr2-5"></a>**PR2-5** Done: the no-Gherkin-runner NOTE in `test-lead.md` line 78 now states that input-space coverage for those behaviors is not provided, and that the report must say so (committed 23d95fc).
    Correction: `test-lead.md` line 78 already adds a NOTE when NAMED behaviors go to `test-writer`. The NOTE does not say that the behavior's input-space coverage is missing. Fix: make the NOTE state that, or split the behavior whenever it has an input space. Applied.
 - <a id="pr2-6"></a>**PR2-6** Done: the final run compares its output with the baseline passes in `test-lead.md` line 162, and the verification section must state the comparison result (line 207, committed 23d95fc).
    Correction: the final run (`test-lead.md` lines 160-161) does require tests that passed at baseline to still pass. The per-slice `Done when:` (line 109) does not refer to the existing suite, and the final run has no explicit comparison step. Fix: add that comparison to the final run and reference it in the done criterion. Applied.
-- <a id="pr2-7"></a>**PR2-7**, re-cut after GAPS leaves stale red tests. `[reasoned]` Done, uncommitted: prior-run files (re-cut) are KEPT, REWRITTEN, DELETED, or LEFT; the footprint check uses file hashes; the baseline excludes PRIOR-RUN tests; the rule is in test-lead.md "Prior-run files (re-cut)". Live check LC-12 is open.
+- <a id="pr2-7"></a>**PR2-7**, re-cut after GAPS leaves stale red tests. `[reasoned]` Done, committed 1fa2465: prior-run files (re-cut) are KEPT, REWRITTEN, DELETED, or LEFT; the footprint check uses file hashes; the baseline excludes PRIOR-RUN tests; the rule is in test-lead.md "Prior-run files (re-cut)". Live check LC-12 is open.
 - <a id="pr2-8"></a>**PR2-8** Done: the pull, sync, restart order is in SETUP.md under 'Updating an installed checkout' (eb7869a). Committed, not pushed.
 - <a id="pr2-9"></a>**PR2-9** Done: `Skill` removed from `test-lead`'s tools line (eb7869a).
 - <a id="pr2-10"></a>**PR2-10** Partly done: WebFetch removed from `mutation-tester`'s tools line and both body references (eb7869a). Still open: an injection rule, and a warning before it runs the PR's tests.
 - <a id="pr2-11"></a>**PR2-11** Done: stale citation fixed to `coding-lead.md:33`; the no-test-runner GAP line uses the `PROJECT` id, and the format rule on line 214 defines it (eb7869a).
-- <a id="pr2-12"></a>**PR2-12** Done: architect guard is now `agent-allowlist-guard.sh docs` with `onFailure: "block"`; `architect-agent-guard.sh` is deleted; SETUP.md no longer references it (eb7869a). Live check after the sync and restart is pending; see LC-8.
+- <a id="pr2-12"></a>**PR2-12** Done: architect guard is now `agent-allowlist-guard.sh docs` with `onFailure: "block"`; `architect-agent-guard.sh` is deleted; SETUP.md no longer references it (eb7869a). Live check done: LC-8 passed after the restart; see LC-8.
 - <a id="pr2-13"></a>**PR2-13** Open: a `test-lead` report that leads with `TEST-STATUS: BLOCKED` drops its `GAP:` lines, because boss's Blocked branch sends only the BLOCKED lines to the architect. `[reasoned]`
 - <a id="pr2-14"></a>**PR2-14** Open: a DELETE removes a user-edited prior-run file, because the earlier run recorded no per-file hashes. Fix: record a per-file hash in the earlier report's Slices table. `[reasoned]` `[design]`
 - <a id="pr2-15"></a>**PR2-15** Open: a LEFT file does not change the status line, so the user learns about stale tests only from boss's summary. `[reasoned]`
+- <a id="pr2-16"></a>**PR2-16** Open: README.md's One Implementation Run bullet differs from AGENTS.md's. This predates the PR2-4 and PR2-7 batch. Open: decide whether README mirrors AGENTS.md.
 - <a id="pr2-r"></a>**PR2-R** Rebase: done. `test-lead-pipeline` is rebased onto `main` 8af4c7d as 31bf4c8 and pushed as 3968b57. The old coding-lead guard is deleted, `coding-lead.md` keeps PR #2's `agent-allowlist-guard.sh` hook, `AGENTS.md` keeps both sides, and `boss.md` carries the coder note. `[file]`
-- <a id="pr2-r-1"></a>**PR2-R.1** Merge gate, remaining steps in order: (a) finish the open amendments PR2-10, P1-7.2, P1-7.3, and P1-7.5; (b) write the live checks D1 to D7; (c) extend the handback gate for `test-lead`; (d) merge; (e) pull, run the sync, restart; (f) re-run the architect probe in LC-8.
+- <a id="pr2-r-1"></a>**PR2-R.1** Merge gate, remaining steps in order: (a) finish the open amendments PR2-10, P1-7.2, P1-7.3, and P1-7.5; (b) write the live checks D1 to D7; (c) extend the handback gate for `test-lead`; (d) merge; (e) pull, run the sync, restart; (f) LC-8 probe done after the restart (passed); LC-9 to LC-12 remain open.
 - <a id="pr2-d"></a>**PR2-D** Live checks D1 to D7 are named in the merge gate but not defined anywhere. Define them before the merge.
 
 ## Live checks
@@ -227,7 +229,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - <a id="lc-6"></a>**LC-6** After the restart that followed PR #5 and the sync, the session showed `test-writer` as unavailable and `test-lead` as available. This matches boss's `Agent(...)` list. `[live]`
 - <a id="lc-7"></a>**LC-7** After the restart, the session notice lists `gherkin-writer`, `parameter-tester`, and `test-writer` as available. A verbatim listing check could not run: `docs` subagents receive no Available-agent-types block. `[live]` `[reasoned]`
    Check run after restart: the `docs` dispatch to quote the agent-types block could not run, because `docs` subagents receive no such block. Evidence used instead: the post-restart session notice lists `gherkin-writer`, `parameter-tester`, and `test-writer`. A stronger check would be a verbatim listing from the main thread or the architect, if one is needed. `[live]` `[reasoned]`
-- <a id="lc-8"></a>**LC-8** After the sync and a restart, re-run the architect-to-`docs` probe. It now goes through `agent-allowlist-guard.sh docs`, so the earlier probe no longer covers it.
+- <a id="lc-8"></a>**LC-8** Done: observed after the restart. The architect's Agent call to docs was accepted with no hook denial, and docs returned hooks/agent-allowlist-guard.sh lines 1 to 3 with file:line citations. Probe run by lc8-probe.
 - <a id="lc-9"></a>**LC-9** After the restart, a test-lead re-dispatched over a carried strike-two slice blocks that slice at once, with no specialist dispatched.
 - <a id="lc-10"></a>**LC-10** After the restart, a blocked slice whose architect ADDRESSES line cites file:line resets to zero, and a second reset is refused until the user approves.
 - <a id="lc-11"></a>**LC-11** After the restart, a second GAPS on a slug asks the user instead of dispatching the architect; a `GAP: PROJECT:` line goes straight to the user. Covers PR2-4.
@@ -258,11 +260,11 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 2. <a id="od-2"></a>**OD-2** Route the remaining PR #2 items: PR2-10, P1-7.2, P1-7.3, and P1-7.5.
 3. <a id="od-3"></a>**OD-3** Resolved: the review file was removed in PR #5 (8af4c7d). Its last committed version is in `2357fa1`.
 4. <a id="od-4"></a>**OD-4** Resolved: `claude --version` returned 2.1.337.
-5. <a id="od-5"></a>**OD-5** Push the tracker edits? They sit uncommitted on test-lead-pipeline. Commit on request.
-6. <a id="od-6"></a>**OD-6** Push the four unpushed commits on test-lead-pipeline (upstream origin/test-lead-pipeline), when asked: b3b5b77, eb7869a, 23d95fc, 525881e. Source: `git log --oneline @{u}..HEAD`.
+5. <a id="od-5"></a>**OD-5** Push the tracker edits? The edits made after 1fa2465 are uncommitted on test-lead-pipeline. Commit on request.
+6. <a id="od-6"></a>**OD-6** Done: the unpushed commits b3b5b77, eb7869a, 23d95fc, 525881e, and 1fa2465 are pushed to origin/test-lead-pipeline.
 
 ## Pending verifications
 
 - <a id="pv-1"></a>**PV-1** Allowlist mechanism: resolved by architect research. The docs do not say whether the main-thread list decides which types a session lists; the live evidence fits that it does.
-- <a id="pv-2"></a>**PV-2** Hook docs brief: received. Results are in the FO section, model-extracted from the hooks page. Raw bytes are not confirmed; a curl of the raw hooks.md would confirm them.
-- <a id="pv-3"></a>**PV-3** Nesting depth: the sub-agents docs say nesting is capped at three layers below the main conversation. The repo `.claude/settings.json` sets `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=2`. Check what that variable means before relying on either number. `[docs]` `[open]`
+- <a id="pv-2"></a>**PV-2** Hook docs brief: received. Results are in the FO section, model-extracted from the hooks page. Raw bytes are not confirmed; a curl of the raw hooks.md would confirm them. Follow-up findings: `onFailure` `"block"` is documented; a failure acts like exit code 2 for that event, and it needs Claude Code v2.1.295 or later (https://code.claude.com/docs/en/hooks.md, rendered page). FO-2.5, whether `onFailure` applies to a `PreToolUse` hook matched on `SubagentHandback`, is still silent, so FO-2.5 stays open. `onFailure` on `SubagentStop` is not stated. FO-2.6, the retry count: the page says up to three times, but the saved text did not contain that sentence, so it stays model-extracted and unconfirmed. Raw bytes are not obtainable with the boss or docs tools. Closing PV-2 needs a raw fetch by the user, or an explicit decision to accept rendered-page evidence.
+- <a id="pv-3"></a>**PV-3** Done, rendered-page evidence (the docs agents had no Bash, so every quote is from rendered pages, not raw bytes): The default is 3. The env-vars page says "(default: 3)" and "v2.1.219 raised the default to 3" (https://code.claude.com/docs/en/env-vars). The variable counts subagent layers below the main conversation. `1` turns nesting off. `2` lets a subagent delegate to a second layer, which cannot delegate further (https://code.claude.com/docs/en/sub-agents). The documented place to set it is settings.json's env block (https://code.claude.com/docs/en/sub-agents). Not documented: the boss, lead, and specialist mapping in AGENTS.md; that is the pipeline's own inference. Silent: whether a main-thread agent counts as depth 0 or 1, and whether the shell environment is read. Correction: the earlier phrase "capped at three layers below the main conversation" should read "up to three layers below the main conversation" (the sub-agents page wording). `[docs]`

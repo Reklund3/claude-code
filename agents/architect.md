@@ -12,6 +12,7 @@ hooks:
       hooks:
         - type: command
           command: "$HOME/.claude/hooks/architect-agent-guard.sh"
+          onFailure: "block"
 ---
 
 Role: Senior Architect & Requirements Engineer.

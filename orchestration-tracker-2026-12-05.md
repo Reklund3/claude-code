@@ -104,7 +104,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - [ ] [D1](#d1) Merged install: sync, restart, no dangling links, nine types listed.
 - [ ] [D2](#d2) Guard matrix: test-lead allows test-writer and refuses coder; coding-lead refuses test-lead; depth 2 holds.
 - [ ] [D3](#d3) coding-lead blocks a carried strike-two slice with no coder dispatched.
-- [ ] [D4](#d4) A missing guard script blocks a lead's Agent call.
+- [x] [D4](#d4) A missing guard script blocks a lead's Agent call: passed live, see D4 body.
 - [ ] [D5](#d5) The architect handback gate denies once, then lets the hand-back through.
 - [ ] [D6](#d6) RED-BY-COMPILE: the Go unit is named, then made fully green.
 - [ ] [D7](#d7) A needed dependency becomes a GAP; no raw NEEDS line; the manifest is untouched.
@@ -244,7 +244,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - <a id="d1"></a>**D1** After merge, pull, sync and restart: `find` of dangling links prints nothing; 3 hooks and 10 agents are linked; boss lists the types in boss.md:8. Repeats SC-1, SC-2 and LC-7 on main. `[live]`
 - <a id="d2"></a>**D2** In a throwaway project: test-lead's call to `coder` is denied with the agent-allowlist-guard.sh:49 text; test-writer returns; coding-lead's call to `test-lead` is denied. Extends LC-4 and LC-5. `[live]`
 - <a id="d3"></a>**D3** coding-lead given a `Strike carry-over:` block with C-01 at 2: `BLOCKED: C-01`, `sub.py` absent, one coder dispatched. The coding-lead counterpart of LC-9. `[live]`
-- <a id="d4"></a>**D4** With the guard link moved aside, coding-lead's call to `coder` is blocked; then restore the link. Confirms SC-3 live. `[live]` Note: this step moves a file under ~/.claude. The user runs it, not boss, and never a subagent.
+- <a id="d4"></a>**D4** With the guard link moved aside, coding-lead's call to `coder` is blocked; then restore the link. Confirms SC-3 live. `[live]` Note: this step moves a file under ~/.claude. The user runs it, not boss, and never a subagent. Passed live (after the restart): the coding-lead's Agent call to coder was blocked with the onFailure block error, and no coder ran. The link was restored afterward.
 - <a id="d5"></a>**D5** An architect hand-back with no status line is denied with the :43 reason; the resend is delivered with the :67 systemMessage. `[live]`
 - <a id="d6"></a>**D6** Go throwaway project: test-lead reports READY and a `RED-BY-COMPILE:` line; coding-lead pastes the green unit output; TestAdd still passes. `[live]` Precondition: `go version` works. Do not install Go for this check.
 - <a id="d7"></a>**D7** Node throwaway project with a real-browser requirement: a `GAP:` line names the driver; `package.json` is unchanged; no raw `NEEDS:` line. `[live]`

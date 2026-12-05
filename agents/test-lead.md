@@ -194,8 +194,8 @@ When you stop a slice on strike two, report it on its own line beginning `BLOCKE
 ## Output format
 
 The first line is exactly one of:
-- `TEST-STATUS: GAPS`, if any `GAP:` line exists;
-- otherwise `TEST-STATUS: BLOCKED`, if any `BLOCKED:` line exists;
+- `TEST-STATUS: BLOCKED`, if any `BLOCKED:` line exists;
+- otherwise `TEST-STATUS: GAPS`, if any `GAP:` line exists;
 - otherwise `TEST-STATUS: READY`.
 
 Then, in this order:

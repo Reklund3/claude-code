@@ -22,7 +22,7 @@ Support agents (not pipeline phases):
 
 ## Critical Operational Rules
 
-- **The Contract is Prose**: The architect's output is the "contract." It must be pasted in full into the prompts for `test-lead` and `coding-lead`.
+- **The Contract is Prose**: The architect's output is the "contract." It must be pasted in full into the prompts for `test-lead` and `coding-lead`, except a trailing `## Strike reset` section, which `boss` strips before pasting.
 - **No Peer Leads**: Neither `coding-lead` nor `test-lead` ever dispatches a lead. Each lead's guard hook (`hooks/agent-allowlist-guard.sh`) allows only its own specialists.
 - **The "New Eyes" Protocol**: If a `coder` or a test specialist fails, its lead must diagnose, re-slice, and dispatch a **fresh** agent of that type (do not use `SendMessage` to a failed one).
 - **Verification**: `coding-lead` and `test-lead` must run tests via `Bash` to verify slices; do not trust a specialist's claim of success.
@@ -32,7 +32,7 @@ Support agents (not pipeline phases):
 - **Architect Status Preamble**: The `architect`'s final message MUST begin with a fixed machine-readable status preamble on the very first line: `STATUS: DESIGN` for a complete design/contract, or `STATUS: BLOCKED-AMBIGUOUS` followed immediately by questions if the Ambiguity Gate is triggered.
 - **Boss Escalation Stops**:
   - *Ambiguity*: If the architect returns `STATUS: BLOCKED-AMBIGUOUS`, `boss` halts the pipeline immediately (does not dispatch `test-lead`), presents questions to the user via `AskUserQuestion`, and re-dispatches `architect` with answers.
-  - *Testability Gaps*: If `test-lead` returns `TEST-STATUS: GAPS`, `boss` re-dispatches `architect` with the `GAP:` lines before proceeding to Phase 3.
+  - *Testability Gaps*: If `test-lead` returns `TEST-STATUS: GAPS`, `boss` re-dispatches `architect` with the `GAP:` lines once per task slug. A second GAPS on the slug, or any `GAP: PROJECT:` line, goes to the user via `AskUserQuestion` instead. Rule: `agents/boss.md`, "Gap rounds".
   - *Blocked Slices*: If `coding-lead` or `test-lead` reports blocked slices that cannot be resolved, `boss` reports them to the user and returns to `architect` to adjust design or re-slice (never dispatch a second lead of the same type over the same plan). When `boss` re-dispatches the adjusted plan, it carries each slice's strike count forward in a `Strike carry-over:` block; the reset rule lives in `agents/boss.md`.
 - **One Implementation Run per Task**: Before dispatching a `coding-lead`, a `test-lead`, or a fast-path `coder`, `boss` checks its task list (`TaskList`) and recent dispatches for a run already in flight on the same repository and task. If one exists, it sends the additional work to that run with `SendMessage` or waits for it to hand back, rather than dispatching a second. Concurrent runs on different tasks or different repositories are fine.
 - **Two-Strike Stop**: If the same failure (same failing test or command, same error signature) recurs on a slice after one fresh re-dispatch, the lead (`coding-lead` or `test-lead`) stops that slice and reports it on a line beginning `BLOCKED:` with both verification outputs pasted. It never dispatches a third agent for that slice. `boss` then follows the Blocked Slices escalation. A re-dispatched adjusted plan carries each slice's count forward, so a slice already at strike two is blocked at once in the new run; `boss` pastes the counts in a `Strike carry-over:` block, and the reset rule lives in `agents/boss.md`.

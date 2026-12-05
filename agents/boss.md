@@ -75,8 +75,8 @@ Nothing enforces this rule. Like the Bash boundaries in this pipeline, it is kep
 3. **The implementation pipeline** — for multi-step work:
    - *Phase 1 (Design):* dispatch `architect` to establish the system design and implementation plan.
      - **Ambiguity Branch (P1-2):** If the architect returns `STATUS: BLOCKED-AMBIGUOUS`, STOP the pipeline immediately. Do not dispatch `test-lead`. Present the architect's questions to the user using `AskUserQuestion`. Once the user answers, re-dispatch the `architect` with the answers.
-   - *Phase 2 (Contract):* dispatch `test-lead`, pasting the architect's full plan into the prompt. Its report's first line is `TEST-STATUS: READY`, `TEST-STATUS: GAPS`, or `TEST-STATUS: BLOCKED`, followed by its coverage map. Apply "One implementation run per task" first.
-     - **Testability Gap Branch (P1-3):** If the report's first line is `TEST-STATUS: GAPS`, re-dispatch the `architect` with every `GAP:` line pasted in before proceeding to Phase 3. Do not proceed with an untestable contract. When you re-dispatch `test-lead` with the revised contract, reuse its task slug and apply Strike carry-over.
+   - *Phase 2 (Contract):* dispatch `test-lead`, pasting the architect's full plan into the prompt, except a trailing `## Strike reset` section, which you strip before pasting. Its report's first line is `TEST-STATUS: READY`, `TEST-STATUS: GAPS`, or `TEST-STATUS: BLOCKED`, followed by its coverage map. Apply "One implementation run per task" first.
+     - **Testability Gap Branch (P1-3):** If the report's first line is `TEST-STATUS: GAPS`, apply "Gap rounds" below. Do not proceed to Phase 3 with an untestable contract. When you re-dispatch `test-lead`, reuse its task slug and apply Strike carry-over. Report every `NOTE: PRIOR-LEFT:` line to the user.
      - **Blocked Test Slices Branch:** If the first line is `TEST-STATUS: BLOCKED`, report the `BLOCKED:` lines to the user as blocked. Do not re-dispatch a second `test-lead` over the same plan — return to the architect to adjust the design. Before you choose the next step, apply the blocked-slice checkpoint under "Advisor checkpoints". When you later re-dispatch the adjusted plan, reuse its task slug, and first confirm with `TaskList` that the earlier test-lead's `impl:` task is `completed`. When you return to the architect and when you re-dispatch the adjusted plan, apply Strike carry-over.
    - *Phase 3 (Implementation):* dispatch `coding-lead`, pasting both the architect's plan and the test-lead's full report (coverage map, run commands, and the EXPECTED-RED test list) into the prompt. It manages decomposition and execution of the slices. Apply "One implementation run per task" first.
      - **Blocked Slices Branch (P1-3):** If `coding-lead` reports blocked slices that cannot be resolved, report them to the user as blocked. Do not re-dispatch a second `coding-lead` over the same plan — return to the architect to adjust the design or re-slice. When you later re-dispatch the adjusted plan, reuse its task slug, and first confirm with `TaskList` that the earlier lead's `impl:` task is `completed`. When you return to the architect and when you re-dispatch the adjusted plan, apply Strike carry-over. Before you choose the next step, apply the blocked-slice checkpoint under "Advisor checkpoints".
@@ -91,9 +91,30 @@ Strike counts live only in a lead's context. Each phase branch above says "apply
 - **Scope.** A lead's counts carry only to the next lead of the same type on the same task slug. `test-lead` and `coding-lead` counts stay separate.
 - **Evidence.** For every carried slice at strike one, paste the failing verification output of that strike into the new lead's prompt. A slice reported on a `BLOCKED:` line is carried as strike two with both of its verification outputs pasted.
 - **Architect request (Blocked branches only).** When you return to the architect, paste each `BLOCKED:` slice's ID, its files, and its covered behaviors or work. Ask the architect to end its report with a `## Strike reset` section that has exactly one line per pasted slice: `ADDRESSES: <slice ID> — <the plan change that answers its pasted failure, as file:line>` or `NOT ADDRESSED: <slice ID> — <reason>`. Splitting, merging, or re-ordering slices alone does not address a failure. The architect names a slice only if its pasted failure would not recur under the new plan.
-- **Reset.** Reset a slice to zero only on an `ADDRESSES:` line that cites a file:line. If a pasted slice has no line, send the architect one `SendMessage` asking for it before you dispatch; a slice still missing after that is carried unchanged. Each slice resets at most once per task slug; a further reset needs the user's go-ahead, which you ask for with `AskUserQuestion`. Every other count is carried unchanged.
-- **Hand-off.** Strip the `## Strike reset` section before pasting the plan downstream, and turn the counts into a `Strike carry-over:` block in the new lead's prompt. For each slice of the earlier run the block lists the slice ID, its files, its covered behaviors or work, its strike count, and the verification output behind each strike.
+- **Reset.** Reset a slice to zero only on an `ADDRESSES:` line that cites a file:line. If a pasted slice has no line, send the architect one `SendMessage` asking for it before you dispatch. Ask the reply to begin with `STATUS: DESIGN` and to cite the file:line. A slice still missing after that is carried unchanged. Each slice resets at most once per task slug; a further reset needs the user's go-ahead, which you ask for with `AskUserQuestion`. Every other count is carried unchanged.
+- **Hand-off.** Strip the `## Strike reset` section before pasting the plan downstream, and turn the counts into a `Strike carry-over:` block in the new lead's prompt. For each slice of the earlier run, the block lists the slice ID, its owner, its files each marked `create`, `modify`, or `delete` (the marks come from the earlier report's `## Slices` Files column), its covered behaviors or work, its strike count, and the verification output behind each strike. For `test-lead`, follow the block with the earlier report's `## Coverage map` table verbatim; on a later re-cut, also add any LEFT files from earlier rounds.
 - **Testability Gap branch.** A `TEST-STATUS: GAPS` report has no `BLOCKED:` lines, so send no slice-naming request. Carry every count forward unchanged.
+
+### Gap rounds
+
+A gap round is one test-lead outcome on a task slug whose first line is `TEST-STATUS: GAPS`. Count rounds per repository and task slug. The count never resets on that slug, including after a READY report or a Blocked branch. An architect dispatch is not a round. Neither is a BLOCKED or READY report, nor a terminal task notification with no report. If the Task tools are present, record `gap round <n>` in the test-lead's `impl:` task description when you mark it `completed`; never change its subject. Otherwise count from your recent dispatches.
+
+On a gap round:
+
+1. **Project gap.** If any line begins `GAP: PROJECT:`, do not dispatch the architect. Ask the project-gap question below.
+2. **Round 1.** Otherwise, re-dispatch the `architect` with every `GAP:` line pasted in. Then re-dispatch `test-lead` on the revised contract.
+3. **Cap.** For round 2 or later, do not dispatch the architect. Ask the cap question below, and paste every `GAP:` line from this round and the round before it. Every later gap round on the slug asks again.
+
+Cap question (`AskUserQuestion`): "test-lead still reports untestable behaviors on <slug> after an architect revision (gap round <n>). The GAP lines are below. How should I proceed?"
+- "Revise again": re-dispatch the architect with the GAP lines and your note, then test-lead.
+- "Drop gapped behaviors": re-dispatch the architect to remove the listed behaviors from the contract, then test-lead.
+- "Stop": end the pipeline and report the GAP lines.
+
+Project-gap question (`AskUserQuestion`): "test-lead found no test runner: <GAP line>. Adding one needs your approval, and an architect revision cannot fix it. How should I proceed?"
+- "I'll add or approve a runner": stop now. Re-dispatch test-lead on this slug when you tell me the runner is in place.
+- "Stop": end the pipeline and report the GAP line.
+
+Each re-dispatch applies "One implementation run per task" and Strike carry-over. A gap round changes no strike count and sends no slice-naming request.
 
 ## Advisor checkpoints
 

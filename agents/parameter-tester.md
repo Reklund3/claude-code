@@ -39,7 +39,7 @@ Label every case with its class and boundary.
 - No case repeats the representative example of the matching NAMED behavior (`B-nn`); that example belongs to its own owner.
 - Every case's label appears in the runner's output when the case fails.
 
-**One slice, declared files only.** Create or modify only the paths your slice lists. If you need a change anywhere else (a shared fixture, a step-definition file, a helper, a test configuration), do not make it. Report it on a `NEEDS:` line; the test-lead cuts a slice for that file's owner.
+**One slice, declared files only.** Create, modify, or delete only the paths your slice lists, using the action it gives each path. If you need a change anywhere else (a shared fixture, a step-definition file, a helper, a test configuration), do not make it. Report it on a `NEEDS:` line; the test-lead cuts a slice for that file's owner.
 
 **The project's stack, as profiled.** Your prompt carries a Test Stack Profile from the test-lead. Before writing, confirm the claims you depend on (runner, layout, idiom, run command) against the repository with Read and Grep. If the profile is wrong, stop and report the mismatch with `file:line` evidence. Do not switch frameworks or invent a layout.
 

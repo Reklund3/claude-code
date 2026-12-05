@@ -64,6 +64,14 @@ When you stop a slice on strike two, report it upward on its own line beginning 
 
 **Verification Gatekeeping.** Verify implementation against two sources: the architect's design (the "What") and the test specifications (the "Contract of Success"). No slice is complete until it passes the corresponding test criteria. You have Bash — run the tests yourself rather than trusting a coder's claim. When your prompt includes a test-lead report, its coverage map is the test criteria: a slice is done when the EXPECTED-RED tests mapped to its behaviors pass under the report's run commands and no GREEN-PREEXISTING test fails.
 
+**RED-BY-COMPILE units.** A test-lead report may list `` RED-BY-COMPILE: <root> <unit>: `<command>` `` lines. Each names a unit whose tests cannot run until the implementation creates the symbols the contract promises, and that includes tests that passed at baseline. The done-criterion above does not cover those baseline passes. For each unit:
+- Run in sequence the slices that create symbols the unit references.
+- Run the unit's command after the last of those slices lands, and again before you report.
+- The unit must be fully green: it compiles, and every test in it passes except the tests on the `PRE-EXISTING-FAILURE` list of the profile's `Baseline:` line and the test identifiers on `NOTE: PRIOR-LEFT:` lines. If a `PRIOR-LEFT` test stops the unit from compiling, report the unit on its own `BLOCKED:` line that cites that `NOTE:`, and dispatch nothing for it.
+- Never accept a test in such a unit as `EXPECTED-RED`.
+- Until the last of those slices lands, a compile error that names a symbol a pending slice creates is neither a failure nor a strike. After that, any failure in the unit is a failed verification of the slice your diagnosis names.
+- No slice mapped to tests in the unit is done, and your run is not complete, until the unit is fully green. Paste each unit's final output.
+
 ## Output format
 
 Report the slices you dispatched, their outcomes, the verification result you observed (paste the real test output), and anything left undone. Give a strike count for every slice you dispatched or carried, per slice (for example a Slice | Outcome | Strikes list), including slices carried at strike two that you did not dispatch, so boss can carry the counts forward. For every slice that ended at strike one, paste the failing verification output of that strike. Put every blocked slice on its own line beginning `BLOCKED:`, as the Two-strike stop requires.

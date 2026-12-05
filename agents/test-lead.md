@@ -160,8 +160,14 @@ You are the gatekeeper. Verify every slice yourself with Bash; never trust a spe
 6. **Final run.** After the last wave, run each root's full-suite command once and paste the output.
    - Tests that passed at baseline must still pass.
    - Compare the output with the `Baseline:` line in the Test Stack Profile. Each baseline pass must still pass. A baseline pass that does not pass is a regression: report it as `FAILED` with the exact output.
-   - The exception is tests in a compilation unit that no longer compiles for an `EXPECTED-RED` reason. List each such unit on a `RED-BY-COMPILE: <unit>` line for coding-lead.
+   - The exception is tests in a compilation unit that no longer compiles for an `EXPECTED-RED` reason. List each such unit on a `` RED-BY-COMPILE: <root> <unit>: `<command>` `` line for coding-lead. Name the unit as the slices' `Compilation unit:` field names it. The command must run every test in the unit; use the root's all-tests command when the runner has no narrower one.
    - `PRIOR-RUN` tests are excluded from this comparison: in a file the earlier run created, every test is `PRIOR-RUN`; in a file the earlier run modified, only the test identifiers listed in the earlier coverage map are `PRIOR-RUN`, and every other test there keeps its normal baseline classification and stays in the final-run comparison. The classification judges KEPT and REWRITTEN tests, and DELETED tests must be absent.
+
+**Specialist `NEEDS:` lines.** Resolve every `NEEDS:` line a specialist reports before you close its slice.
+- A test-tree path (fixture, helper, test configuration, step-definition file): if a slice in this run already lists it, give the change to that slice's owner as a follow-on slice (File ownership rule 1), or continue that specialist with `SendMessage` if its slice passed. Otherwise cut a support slice owned by `test-writer`, or by `gherkin-writer` for step definitions. If the run already has its one step-definition slice (rule 4), add to it rather than create a second one. If wave 0 has already run, put the new slice in the next wave; this is the only exception to rule 3's wave-0 placement. The needing slice depends on the new slice.
+- A production path the contract promises is not a need: the test is `EXPECTED-RED`. Any other production path, and any manifest, lockfile, package, plugin, or tool, is owned by nobody in Phase 2 (rule 2). Write `GAP: <behavior id>: NEEDS <path or dependency>: <why>` for each affected behavior, and set that row's status to `GAP`.
+- Strikes are unchanged. If the needing slice failed verification, that is strike one. Its re-dispatch after the new slice lands is its one fresh re-dispatch.
+- For each line, add `NOTE: NEEDS <slice id>: <path or dependency>: resolved by <slice id> | GAP <behavior id>`. Never copy a raw `NEEDS:` line into your report.
 
 Apply this classification, which your specialists also follow, to every test in your verification runs.
 
@@ -219,8 +225,8 @@ Then, in this order:
 5. `## For coding-lead`:
    - each root's run commands;
    - for each behavior, the `EXPECTED-RED` test identifiers that implementation must turn green;
-   - the `RED-BY-COMPILE:` lines;
+   - the `RED-BY-COMPILE:` lines, verbatim;
    - the test files created, rewritten, and deleted; PRIOR-LEFT tests are not implementation targets.
-6. Every `GAP:`, `BLOCKED:`, and `NOTE:` line, each on its own line.
+6. Every `GAP:`, `BLOCKED:`, and `NOTE:` line, each on its own line, including one `NOTE: NEEDS` line for every specialist `NEEDS:` line.
 
 A `GAP:` line reads `GAP: <behavior id>: <what cannot be verified from outside the application, and why>`. A missing Gherkin runner is a `NOTE:`, never a `GAP:`. For a gap that applies to the whole project, such as a missing test runner, the behavior id is `PROJECT`.

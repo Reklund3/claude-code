@@ -28,13 +28,13 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 
 ### P1-7 EXPECTED-RED
 
-- [ ] [P1-7](#p1-7-expected-red-1) EXPECTED-RED: open on PR #2, done on main.
+- [x] [P1-7](#p1-7-expected-red-1) EXPECTED-RED: Done, uncommitted on PR #2: P1-7.1 done, P1-7.4 moot, and P1-7.2, P1-7.3, and P1-7.5 done (see those entries).
 
 - [x] [P1-7.1](#p1-7-1) EXPECTED-RED defined on main: done.
-- [ ] [P1-7.2](#p1-7-2) `test-lead.md:212` does not handle `NEEDS:` lines: open on PR #2.
-- [ ] [P1-7.3](#p1-7-3) `RED-BY-COMPILE` produced but not consumed by `coding-lead.md`: open on PR #2.
+- [x] [P1-7.2](#p1-7-2) Done, uncommitted: test-lead handles `NEEDS:` lines (see P1-7.5).
+- [x] [P1-7.3](#p1-7-3) Done, uncommitted: coding-lead consumes `RED-BY-COMPILE` (see P1-7.5).
 - [x] [P1-7.4](#p1-7-4) Moot: `architect-agent-guard.sh` is deleted and SETUP.md no longer refers to it (PR2-12, eb7869a).
-- [ ] [P1-7.5](#p1-7-5) Fix for P1-7.2 to P1-7.4: designed, not applied.
+- [x] [P1-7.5](#p1-7-5) Done, uncommitted: `NEEDS:` handler in test-lead; `RED-BY-COMPILE` consumer and line format; no SETUP.md change (that part was P1-7.4's fix, and P1-7.4 is moot).
 
 ### Fail-open guards (FO)
 
@@ -85,7 +85,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - [ ] [PR2-15](#pr2-15) A LEFT file does not change the status line, so the user learns about stale tests only from boss's summary: open.
 - [ ] [PR2-16](#pr2-16) README.md's One Implementation Run bullet differs from AGENTS.md's. This predates the PR2-4 and PR2-7 batch. Open: decide whether README mirrors AGENTS.md.
 - [x] [PR2-R](#pr2-r) PR #2 rebased onto main 8af4c7d (31bf4c8) and pushed (3968b57): done.
-- [ ] [PR2-R.1](#pr2-r-1) Merge gate, remaining steps in order: (a) finish the open amendments PR2-10, P1-7.2, P1-7.3, and P1-7.5; (b) write the live checks D1 to D7; (c) extend the handback gate for `test-lead`; (d) merge; (e) pull, run the sync, restart; (f) LC-8 probe done after the restart (passed); LC-9 to LC-12 remain open.
+- [ ] [PR2-R.1](#pr2-r-1) Merge gate, remaining steps in order: (a) finish the open amendment PR2-10; (b) write the live checks D1 to D7; (c) extend the handback gate for `test-lead`; (d) merge; (e) pull, run the sync, restart; (f) LC-8 probe done after the restart (passed); LC-9 to LC-12 remain open.
 - [ ] [PR2-D](#pr2-d) Live checks D1 to D7 are named in the merge gate but not defined anywhere. Define them before the merge.
 
 ### Live checks
@@ -125,7 +125,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 ### Open decisions for the user
 
 - [x] [OD-1](#od-1) FO fix: resolved, merged to main in PR #5.
-- [ ] [OD-2](#od-2) Route the remaining PR #2 items: PR2-10, P1-7.2, P1-7.3, and P1-7.5.
+- [ ] [OD-2](#od-2) Route the remaining PR #2 item: PR2-10.
 - [x] [OD-3](#od-3) Review file: resolved, removed in PR #5 (8af4c7d).
 - [x] [OD-4](#od-4) `claude --version`: resolved, 2.1.337.
 - [ ] [OD-5](#od-5) Push the tracker edits: the edits made after 1fa2465 are uncommitted; open, commit on request.
@@ -154,10 +154,10 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 ## P1-7 EXPECTED-RED
 
 - <a id="p1-7-1"></a>**P1-7.1** Main: `agents/test-writer.md:33` defines EXPECTED-RED. Effectively done. `[file]`
-- <a id="p1-7-2"></a>**P1-7.2** PR #2, `test-lead.md:212`: the output list does not handle `NEEDS:` lines from specialists. `[file]`
-- <a id="p1-7-3"></a>**P1-7.3** PR #2, `test-lead.md:162` and `:210`: `RED-BY-COMPILE` is produced, but `coding-lead.md` does not consume it. `[file]`
+- <a id="p1-7-2"></a>**P1-7.2** PR #2, `test-lead.md:212`: the output list does not handle `NEEDS:` lines from specialists. `[file]` Done, uncommitted (P1-7.5).
+- <a id="p1-7-3"></a>**P1-7.3** PR #2, `test-lead.md:162` and `:210`: `RED-BY-COMPILE` is produced, but `coding-lead.md` does not consume it. `[file]` Done, uncommitted (P1-7.5).
 - <a id="p1-7-4"></a>**P1-7.4** Moot: `architect-agent-guard.sh` is deleted and SETUP.md no longer refers to it (PR2-12, eb7869a).
-- <a id="p1-7-5"></a>**P1-7.5** Fix: add the `NEEDS:` handler to `test-lead`, the `RED-BY-COMPILE` consumer to `coding-lead` (every unit must be fully green), and the `SETUP.md` subsection. `[design]`
+- <a id="p1-7-5"></a>**P1-7.5** Done, uncommitted: `NEEDS:` handler in test-lead; `RED-BY-COMPILE` consumer and line format; no SETUP.md change (that part was P1-7.4's fix, and P1-7.4 is moot). Residual: a dependency `NEEDS` becomes a per-behavior `GAP:` line, so it reaches the architect in round 1 although only the user can approve it. `[design]`
 
 ## Fail-open guards (FO)
 
@@ -216,7 +216,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - <a id="pr2-15"></a>**PR2-15** Open: a LEFT file does not change the status line, so the user learns about stale tests only from boss's summary. `[reasoned]`
 - <a id="pr2-16"></a>**PR2-16** Open: README.md's One Implementation Run bullet differs from AGENTS.md's. This predates the PR2-4 and PR2-7 batch. Open: decide whether README mirrors AGENTS.md.
 - <a id="pr2-r"></a>**PR2-R** Rebase: done. `test-lead-pipeline` is rebased onto `main` 8af4c7d as 31bf4c8 and pushed as 3968b57. The old coding-lead guard is deleted, `coding-lead.md` keeps PR #2's `agent-allowlist-guard.sh` hook, `AGENTS.md` keeps both sides, and `boss.md` carries the coder note. `[file]`
-- <a id="pr2-r-1"></a>**PR2-R.1** Merge gate, remaining steps in order: (a) finish the open amendments PR2-10, P1-7.2, P1-7.3, and P1-7.5; (b) write the live checks D1 to D7; (c) extend the handback gate for `test-lead`; (d) merge; (e) pull, run the sync, restart; (f) LC-8 probe done after the restart (passed); LC-9 to LC-12 remain open.
+- <a id="pr2-r-1"></a>**PR2-R.1** Merge gate, remaining steps in order: (a) finish the open amendment PR2-10; (b) write the live checks D1 to D7; (c) extend the handback gate for `test-lead`; (d) merge; (e) pull, run the sync, restart; (f) LC-8 probe done after the restart (passed); LC-9 to LC-12 remain open.
 - <a id="pr2-d"></a>**PR2-D** Live checks D1 to D7 are named in the merge gate but not defined anywhere. Define them before the merge.
 
 ## Live checks
@@ -257,7 +257,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 ## Open decisions for the user
 
 1. <a id="od-1"></a>**OD-1** Resolved: FO fix merged to main in PR #5.
-2. <a id="od-2"></a>**OD-2** Route the remaining PR #2 items: PR2-10, P1-7.2, P1-7.3, and P1-7.5.
+2. <a id="od-2"></a>**OD-2** Route the remaining PR #2 item: PR2-10.
 3. <a id="od-3"></a>**OD-3** Resolved: the review file was removed in PR #5 (8af4c7d). Its last committed version is in `2357fa1`.
 4. <a id="od-4"></a>**OD-4** Resolved: `claude --version` returned 2.1.337.
 5. <a id="od-5"></a>**OD-5** Push the tracker edits? The edits made after 1fa2465 are uncommitted on test-lead-pipeline. Commit on request.

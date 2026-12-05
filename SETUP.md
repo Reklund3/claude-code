@@ -48,22 +48,23 @@ If `~/.claude/settings.json` already has content (e.g. an `env` block — see st
 
 ## 2. Install the hooks
 
-The `hooks/` directory has three scripts, all stable and documented below.
+The `hooks/` directory has four scripts, all stable and documented below.
 
 | Script | Status |
 | :--- | :--- |
 | `coding-lead-agent-guard.sh` | Stable |
+| `architect-agent-guard.sh` | Stable |
 | `post-edit-format.sh` | Stable |
 | `pre-handback-architect-gate.sh` | Stable |
 
-For all three stable hooks: copy the script to the hooks directory for your chosen scope, and make it executable.
+For all four stable hooks: copy the script to the hooks directory for your chosen scope, and make it executable.
 
 **Global:**
 
 ```bash
 mkdir -p ~/.claude/hooks
-cp hooks/coding-lead-agent-guard.sh hooks/post-edit-format.sh hooks/pre-handback-architect-gate.sh ~/.claude/hooks/
-chmod +x ~/.claude/hooks/coding-lead-agent-guard.sh ~/.claude/hooks/post-edit-format.sh ~/.claude/hooks/pre-handback-architect-gate.sh
+cp hooks/coding-lead-agent-guard.sh hooks/architect-agent-guard.sh hooks/post-edit-format.sh hooks/pre-handback-architect-gate.sh ~/.claude/hooks/
+chmod +x ~/.claude/hooks/coding-lead-agent-guard.sh ~/.claude/hooks/architect-agent-guard.sh ~/.claude/hooks/post-edit-format.sh ~/.claude/hooks/pre-handback-architect-gate.sh
 ```
 
 *(Or run `./scripts/sync-claude-config.sh` once instead of the manual steps above — see the shortcut note in step 1.)*
@@ -72,8 +73,8 @@ chmod +x ~/.claude/hooks/coding-lead-agent-guard.sh ~/.claude/hooks/post-edit-fo
 
 ```bash
 mkdir -p .claude/hooks
-cp hooks/coding-lead-agent-guard.sh hooks/post-edit-format.sh hooks/pre-handback-architect-gate.sh .claude/hooks/
-chmod +x .claude/hooks/coding-lead-agent-guard.sh .claude/hooks/post-edit-format.sh .claude/hooks/pre-handback-architect-gate.sh
+cp hooks/coding-lead-agent-guard.sh hooks/architect-agent-guard.sh hooks/post-edit-format.sh hooks/pre-handback-architect-gate.sh .claude/hooks/
+chmod +x .claude/hooks/coding-lead-agent-guard.sh .claude/hooks/architect-agent-guard.sh .claude/hooks/post-edit-format.sh .claude/hooks/pre-handback-architect-gate.sh
 ```
 
 ### `coding-lead-agent-guard.sh`

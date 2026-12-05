@@ -14,7 +14,7 @@ The pipeline follows a strict sequence to ensure design-led implementation:
 
 Support agent (not a pipeline phase):
 
-- **`docs` (Reference lookup)**: Read-only (`Read`, `Grep`, `Glob`, `LSP`, `WebFetch`, `WebSearch`; no Bash, Edit, Write, or Agent). `boss` dispatches it to pull reference text verbatim with source URLs. `coding-lead` cannot dispatch it, because its guard hook allows only `coder`.
+- **`docs` (Reference lookup)**: Read-only (`Read`, `Grep`, `Glob`, `LSP`, `WebFetch`, `WebSearch`; no Bash, Edit, Write, or Agent). `boss` and `architect` dispatch it to pull reference text verbatim with source URLs. `coding-lead` cannot dispatch it, because its guard hook allows only `coder`.
 
 ## Critical Operational Rules
 
@@ -33,7 +33,7 @@ Support agent (not a pipeline phase):
 
 ## Known Constraints & Quirks
 
-- **Bash Boundary**: `architect` and `coding-lead` hold `Bash` access (for research/inspection and verification respectively), but refraining from altering the codebase or implementing code is an operational boundary kept by the role, not a structural restriction enforced by the tool grant.
+- **Bash Boundary**: `architect` is read-only by tool grant: it holds no `Bash`, `Edit`, or `Write`. `coding-lead` holds `Bash` for verification, so for `coding-lead` refraining from altering the codebase or implementing code remains an operational boundary kept by the role, not a structural restriction enforced by the tool grant.
 - **Duplicate-Dispatch Boundary**: The one-run-per-task rule is kept by `boss`'s judgment, not enforced by any hook or tool grant; nothing technically stops a second `coding-lead` over the same task. A hook-enforced version was designed and tested but deferred.
 - **Subagent Deadlock Rule**: Subagents (`architect`, `test-writer`, `coding-lead`, `coder`, `docs`) have no interactive channel to the user (cannot use `AskUserQuestion`) and must NEVER pause to wait for user approval; any ambiguities or blockers must be returned directly in the final report to halt execution cleanly rather than guessing speculatively or causing deadlocks.
 - **Context Loss**: Subagents do not inherit the main conversation's "auto memory."

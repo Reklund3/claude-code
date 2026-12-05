@@ -26,7 +26,7 @@ The pipeline follows a three-phase execution model:
 | **`test-writer`** | Senior SDET | Implements reliable test suites that verify the application against the design. |
 | **`coding-lead`** | Technical Lead | Manages implementation by slicing tasks and overseeing `coder` agents. |
 | **`coder`** | Implementation Specialist | Executes specific, atomic slices of code with minimal side effects. |
-| **`docs`** | Reference Lookup | Pulls API reference pages verbatim, read-only, for `boss`. |
+| **`docs`** | Reference Lookup | Pulls API reference pages verbatim, read-only, for `boss` and `architect`. |
 
 ## Key Principles
 
@@ -49,7 +49,7 @@ The pipeline follows a three-phase execution model:
 ## Guards & Operational Boundaries
 
 - **Structural Guard (`coding-lead`)**: Hook enforcement via `hooks/coding-lead-agent-guard.sh` ensures `coding-lead` may only spawn `coder` (preventing peer lead re-dispatch or unauthorized subagent dispatch).
-- **Bash Boundary**: Operational role boundary rather than structural tool restriction: `architect` and `coding-lead` hold `Bash` tool access (for research/inspection and verification respectively), but refraining from altering codebase files or writing implementation code is an operational boundary maintained by role discipline, not a structural tool restriction.
+- **Bash Boundary**: `architect` is read-only by tool grant: it holds no `Bash`, `Edit`, or `Write`. `coding-lead` holds `Bash` for verification, so for `coding-lead` refraining from altering codebase files or writing implementation code is an operational boundary maintained by role discipline, not a structural tool restriction.
 
 ## Usage
 

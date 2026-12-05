@@ -1,123 +1,232 @@
 # Orchestration Tracker
 
-Last updated: 2026-12-05. Source: the orchestration research run in this session. Items the user has said they care about are first: P1-1 (quality gates), P1-4 (persisted contract), P1-7 (EXPECTED-RED). Other items from the older review are out of scope unless the user reopens them. The older review file `orchestration-review-2026-09-14.md` was removed from the working tree; its only commit is `2357fa1`.
+Last updated: 2026-12-05. Source: the orchestration research run in this session. Items the user has said they care about are first: P1-1 (quality gates), P1-4 (persisted contract), P1-7 (EXPECTED-RED). Other items from the older review are out of scope unless the user reopens them. The older review file `orchestration-review-2026-09-14.md` was removed in PR #5 (8af4c7d); its only commit is `2357fa1`.
 
 Evidence tags: `[file]` checked in the repo; `[docs]` Claude Code documentation; `[live]` observed in this session; `[reasoned]` inferred from files; `[design]` proposed decision; `[speculative]` unconfirmed; `[pending]` verification in progress.
 
-## Status summary
+## Index
 
-| ID | Item | Status |
-|---|---|---|
-| P1-1 | Quality gates | Open. Blocked on PR #2 amendment. |
-| P1-4 | Persisted contract | Deferred by decision. |
-| P1-7 | EXPECTED-RED | Open on PR #2. Done on main. |
-| FO-1 | Architect guard fails open | Fixed on main, uncommitted. `jq` check, parse-failure exit 2, and `onFailure: "block"` added. Verified. |
-| FO-2 | Coding-lead guard fails open on main | Fixed on main, uncommitted. Same three changes. Verified. |
-| FO-3 | Claude Code version at or above 2.1.295 | Resolved. `claude --version` returned `2.1.337 (Claude Code)`. |
-| BA-1 | Boss allowlist must keep `coder` and `docs` | Done: `boss.md:23` and the `AGENTS.md` bullet. Docs silent on mechanism; observed live. |
-| PR2-1 | PR #2 boss allowlist omits types test-lead dispatches | Open. Add the three types as a precaution. |
-| PR2-2 | PR #2 TEST-STATUS ranks GAPS above BLOCKED | Open. Blocks merge. |
+Checked means the finding needs no further work: it was fixed, merged, pushed, or decided, or it is a verified fact with no action attached. Unchecked means work or a decision is still open. A pending live check is written in the line's text and does not uncheck a finding whose work is done.
+
+### P1-1 Quality gates
+
+- [ ] [P1-1](#p1-1-quality-gates-1) Quality gates: open. Needs the test-lead extension of the handback gate and the PR #2 amendments.
+
+- [x] [P1-1.1](#p1-1-1) No `SubagentStop` hooks on main or PR #2: verified fact.
+- [x] [P1-1.2](#p1-1-2) `onFailure` has no effect on `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle`: docs fact, raw bytes not confirmed.
+- [x] [P1-1.3](#p1-1-3) Full report arrives as `tool_input.message` on a PreToolUse hook matched to `SubagentHandback`: docs fact.
+- [ ] [P1-1.4](#p1-1-4) Extend the handback gate to cover `test-lead` instead of adding `SubagentStop`: decided, not built.
+- [ ] [P1-1.5](#p1-1-5) Gate rule for `test-lead`: designed, not built.
+- [ ] [P1-1.6](#p1-1-6) Double wiring of the gate, possible counter conflict: unconfirmed.
+
+### P1-4 Persisted contract
+
+- [ ] [P1-4](#p1-4-persisted-contract-1) Persisted contract: deferred by decision, not built.
+
+- [ ] [P1-4.1](#p1-4-1) Persisted contract not implemented: deferred.
+- [x] [P1-4.2](#p1-4-2) Decision: defer, keep the contract as pasted prose.
+
+### P1-7 EXPECTED-RED
+
+- [ ] [P1-7](#p1-7-expected-red-1) EXPECTED-RED: open on PR #2, done on main.
+
+- [x] [P1-7.1](#p1-7-1) EXPECTED-RED defined on main: done.
+- [ ] [P1-7.2](#p1-7-2) `test-lead.md:212` does not handle `NEEDS:` lines: open on PR #2.
+- [ ] [P1-7.3](#p1-7-3) `RED-BY-COMPILE` produced but not consumed by `coding-lead.md`: open on PR #2.
+- [ ] [P1-7.4](#p1-7-4) `SETUP.md` has no `architect-agent-guard.sh` subsection: open on PR #2.
+- [ ] [P1-7.5](#p1-7-5) Fix for P1-7.2 to P1-7.4: designed, not applied.
+
+### Fail-open guards (FO)
+
+- [x] [FO-1](#fo-1) Architect guard fails open: fixed on main in PR #5 (8af4c7d). Live check pending: the first architect-to-`docs` dispatch after a restart.
+- [x] [FO-1.1](#fo-1-1) Architect's own `Agent(docs)` type list is ignored, so the guard hook is the only control: docs fact.
+- [x] [FO-2](#fo-2) Coding-lead guard fails open on main: fixed on main in PR #5 (8af4c7d). On PR #2 the coding-lead guard is `agent-allowlist-guard.sh`, which uses the same fail-closed pattern. Live check pending.
+- [x] [FO-2.1](#fo-2-1) Same holds for `coding-lead`'s `Agent(coder)`: docs fact.
+- [x] [FO-2.2](#fo-2-2) Evidence before the fix: `onFailure` absent on main: recorded.
+- [x] [FO-2.3](#fo-2-3) Fix merged to main in PR #5 (8af4c7d), verified by guard runs.
+- [x] [FO-2.4](#fo-2-4) `onFailure` field needs Claude Code v2.1.295 or later: docs fact, raw bytes not confirmed.
+- [ ] [FO-2.5](#fo-2-5) Docs silent on whether `onFailure` applies to a PreToolUse hook matched on `SubagentHandback`: unanswered.
+- [ ] [FO-2.6](#fo-2-6) `SubagentHandback` deny count (docs: up to three) versus `MAX_DENIES=1`: decide whether the gate should match.
+- [x] [FO-2.7](#fo-2-7) Docs silent on `deny` for background `Agent` calls; the architect guard was observed denying a non-docs call: recorded.
+- [x] [FO-3](#fo-3) Claude Code version at or above 2.1.295: resolved, `claude --version` returned `2.1.337 (Claude Code)`.
+
+### BA-1 Boss allowlist and session-visible agent types
+
+- [x] [BA-1.1](#ba-1-1) Retraction: `coder` must stay in boss's `Agent(...)` list.
+- [x] [BA-1.2](#ba-1-2) Live evidence: omitting `coder` made a coding-lead report that `coder` did not exist.
+- [x] [BA-1.3](#ba-1-3) Docs on `Agent(...)` restrictions for main-thread agents and subagents: docs fact, silent on the session list.
+- [x] [BA-1](#ba-1) Boss allowlist must keep `coder` and `docs`: done on main (PR #5) and on test-lead-pipeline (3968b57). Mechanism still open, see BA-1.7.
+- [x] [BA-1.4](#ba-1-4) `agents/boss.md:23` says `coder` must stay in the allowlist: done.
+- [x] [BA-1.5](#ba-1-5) `AGENTS.md` "Agent Allowlist in boss" bullet: done.
+- [x] [BA-1.6](#ba-1-6) `boss.md` on test-lead-pipeline lists the three specialist types (3968b57): done.
+- [ ] [BA-1.7](#ba-1-7) Architect research on the visibility mechanism: pending.
+- [x] [BA-1.8](#ba-1-8) History: `coder` and `Explore` entered the list in `47693d0`.
+
+### PR2 PR #2 (test-lead-pipeline)
+
+- [x] [PR2-1](#pr2-1) PR #2 boss allowlist omits types test-lead dispatches: done on test-lead-pipeline in 3968b57, pushed. Live check pending a restart.
+- [ ] [PR2-2](#pr2-2) TEST-STATUS ranks GAPS above BLOCKED: open, blocks merge.
+- [ ] [PR2-3](#pr2-3) Re-dispatched `test-lead` starts at zero strikes: open.
+- [ ] [PR2-4](#pr2-4) GAP rounds have no cap: open, proposal recorded.
+- [ ] [PR2-5](#pr2-5) Fallback drops input-space coverage without saying so: open.
+- [ ] [PR2-6](#pr2-6) Phase 3 done check ignores the existing suite: open.
+- [ ] [PR2-7](#pr2-7) Re-cut after GAPS leaves stale red tests: open.
+- [ ] [PR2-8](#pr2-8) Sync before pull breaks Phase 2: open.
+- [ ] [PR2-9](#pr2-9) `Skill` in `test-lead` may bypass the guard: open, drop it.
+- [ ] [PR2-10](#pr2-10) `mutation-tester` has `Bash` and `WebFetch` with no injection rule: open.
+- [ ] [PR2-11](#pr2-11) Nits: stale citation and a GAP line without a behavior id: open.
+- [ ] [PR2-12](#pr2-12) Move the architect guard onto `agent-allowlist-guard.sh` and delete `architect-agent-guard.sh`: open.
+- [x] [PR2-R](#pr2-r) PR #2 rebased onto main 8af4c7d (31bf4c8) and pushed (3968b57): done.
+- [ ] [PR2-R.1](#pr2-r-1) Merge gate: rebase, amendments, live checks D1-D7, merge, then extend the handback gate: open.
+
+### Live checks
+
+- [x] [LC-1](#lc-1) Before the restart the architect ran with `Bash`, `WebFetch`, and no `Agent`: observed.
+- [x] [LC-2](#lc-2) After the restart the architect's tools match its file: observed.
+- [x] [LC-3](#lc-3) `docs` delegation works: observed.
+- [x] [LC-4](#lc-4) The guard refuses non-`docs` types for the architect: observed.
+- [ ] [LC-5](#lc-5) Restart test: first architect-to-`docs` and coding-lead-to-`coder` dispatch after a restart: pending.
+- [x] [LC-6](#lc-6) After the restart that followed PR #5 and the sync, `test-writer` was unavailable and `test-lead` available: observed.
+- [ ] [LC-7](#lc-7) Restart after 3968b57 to confirm the three specialist types appear: pending.
+
+### Scripts
+
+- [x] [SC-1](#sc-1) `sync-claude-config.sh` linking behavior; the run on test-lead-pipeline pruned the old guard link: done.
+- [x] [SC-2](#sc-2) Run the sync from the main checkout after changes under `agents/` or `hooks/`: done after the restart.
+- [x] [SC-3](#sc-3) Allowlist guard exits 2 on bad input; fail-open depends on `onFailure` wiring: recorded.
+- [x] [SC-4](#sc-4) Both guard scripts are `100755`: verified.
+
+### Mutation tester
+
+- [x] [MT-1](#mt-1) Keep it outside the pipeline: decided.
+- [x] [MT-2](#mt-2) Boss offers its command after Phase 3: decided.
+- [ ] [MT-3](#mt-3) Swap `WebFetch` for `docs`: open.
+
+### Deferred by user
+
+- [ ] [DF-1](#df-1) Prompt-injection defenses for `docs` web fetches: deferred.
+- [ ] [DF-2](#df-2) Docs access for `test-writer`: deferred.
+- [ ] [DF-3](#df-3) Communication patterns (status tokens, JSON trailer, test handoff by path): deferred.
+
+### Open decisions for the user
+
+- [x] [OD-1](#od-1) FO fix: resolved, merged to main in PR #5.
+- [ ] [OD-2](#od-2) Route PR2-2 through PR2-12, starting with PR2-2: open.
+- [x] [OD-3](#od-3) Review file: resolved, removed in PR #5 (8af4c7d).
+- [x] [OD-4](#od-4) `claude --version`: resolved, 2.1.337.
+- [ ] [OD-5](#od-5) Push the tracker edits: open, commit on request.
+
+### Pending verifications
+
+- [ ] [PV-1](#pv-1) Allowlist mechanism: architect research in progress.
+- [ ] [PV-2](#pv-2) Hook docs brief: raw hooks.md confirmation outstanding.
+- [ ] [PV-3](#pv-3) Nesting depth: check what `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` means.
 
 ## P1-1 Quality gates
 
-- No `SubagentStop` hooks exist on main or PR #2. `[file]`
-- `onFailure` has no effect on `Stop`, `SubagentStop`, `TaskCompleted`, or `TeammateIdle` hooks. `[docs]`, model-extracted from the hooks page; raw bytes not confirmed.
-- With `auto` mode, `last_assistant_message` holds only the closing text. The full report arrives as `tool_input.message` on a PreToolUse hook matched to `SubagentHandback`. `[docs]`
-- Decision: do not add `SubagentStop`. Extend the existing handback gate (`hooks/pre-handback-architect-gate.sh`) to cover `test-lead`. `[design]`
-- Gate rule for `test-lead`: the first line must agree with the GAP and BLOCKED lines present. READY requires a verification block with fenced output. `[design]`
-- Double wiring: the gate is referenced in both `~/.claude/settings.json` and the repo `.claude/settings.json`, and both share one counter file. Possible counter conflict. `[speculative]`
+- <a id="p1-1-1"></a>**P1-1.1** No `SubagentStop` hooks exist on main or PR #2. `[file]`
+- <a id="p1-1-2"></a>**P1-1.2** `onFailure` has no effect on `Stop`, `SubagentStop`, `TaskCompleted`, or `TeammateIdle` hooks. `[docs]`, model-extracted from the hooks page; raw bytes not confirmed.
+- <a id="p1-1-3"></a>**P1-1.3** With `auto` mode, `last_assistant_message` holds only the closing text. The full report arrives as `tool_input.message` on a PreToolUse hook matched to `SubagentHandback`. `[docs]`
+- <a id="p1-1-4"></a>**P1-1.4** Decision: do not add `SubagentStop`. Extend the existing handback gate (`hooks/pre-handback-architect-gate.sh`) to cover `test-lead`. `[design]`
+- <a id="p1-1-5"></a>**P1-1.5** Gate rule for `test-lead`: the first line must agree with the GAP and BLOCKED lines present. READY requires a verification block with fenced output. `[design]`
+- <a id="p1-1-6"></a>**P1-1.6** Double wiring: the gate is referenced in both `~/.claude/settings.json` and the repo `.claude/settings.json`, and both share one counter file. Possible counter conflict. `[speculative]`
 
 ## P1-4 Persisted contract
 
-- Not implemented. The architect holds no `Write`, so nothing can write the contract file. `[file]`
-- Decision: defer. Keep the contract as pasted prose. `[design]`
+- <a id="p1-4-1"></a>**P1-4.1** Not implemented. The architect holds no `Write`, so nothing can write the contract file. `[file]`
+- <a id="p1-4-2"></a>**P1-4.2** Decision: defer. Keep the contract as pasted prose. `[design]`
 
 ## P1-7 EXPECTED-RED
 
-- Main: `agents/test-writer.md:33` defines EXPECTED-RED. Effectively done. `[file]`
-- PR #2, `test-lead.md:212`: the output list does not handle `NEEDS:` lines from specialists. `[file]`
-- PR #2, `test-lead.md:162` and `:210`: `RED-BY-COMPILE` is produced, but `coding-lead.md` does not consume it. `[file]`
-- PR #2, `SETUP.md`: no subsection for `architect-agent-guard.sh`, though it says four scripts are documented. `[file]`
-- Fix: add the `NEEDS:` handler to `test-lead`, the `RED-BY-COMPILE` consumer to `coding-lead` (every unit must be fully green), and the `SETUP.md` subsection. `[design]`
+- <a id="p1-7-1"></a>**P1-7.1** Main: `agents/test-writer.md:33` defines EXPECTED-RED. Effectively done. `[file]`
+- <a id="p1-7-2"></a>**P1-7.2** PR #2, `test-lead.md:212`: the output list does not handle `NEEDS:` lines from specialists. `[file]`
+- <a id="p1-7-3"></a>**P1-7.3** PR #2, `test-lead.md:162` and `:210`: `RED-BY-COMPILE` is produced, but `coding-lead.md` does not consume it. `[file]`
+- <a id="p1-7-4"></a>**P1-7.4** PR #2, `SETUP.md`: no subsection for `architect-agent-guard.sh`, though it says four scripts are documented. `[file]`
+- <a id="p1-7-5"></a>**P1-7.5** Fix: add the `NEEDS:` handler to `test-lead`, the `RED-BY-COMPILE` consumer to `coding-lead` (every unit must be fully green), and the `SETUP.md` subsection. `[design]`
 
 ## Fail-open guards (FO)
 
-- FO-1, architect: before the fix, `agents/architect.md` ran `architect-agent-guard.sh` with no `onFailure`, and the script had no `jq` check, so the restriction to `docs` failed open. `[file]`. Per the hooks docs, a non-2 exit, a missing script, invalid JSON, and a timeout proceed unless `onFailure` is `"block"`. `[docs]`, model-extracted. A missing `jq` exits 127, which the docs do not name but which falls under "failing to start." `[reasoned]`. Fixed on main, uncommitted. See the Fix bullet.
-- Docs: the architect is a subagent, so its own `Agent(docs)` type list is ignored. The guard hook is the only control on what the architect can spawn. This raises the stakes of FO-1. `[docs]`
-- FO-2, coding-lead: before the fix, `agents/coding-lead.md` had no `onFailure`, and `hooks/coding-lead-agent-guard.sh` had no `jq` check. `[file]`. Fixed on main, uncommitted. See the Fix bullet.
-- Docs: the same holds for `coding-lead`'s `Agent(coder)`. Its guard hook is its only control. `[docs]`
-- Evidence, before the fix: `onFailure` appeared on main nowhere in `agents/`, `hooks/`, or `.claude/`. On PR #2 it appears only at `coding-lead.md:16` and `test-lead.md:16`. `[file]`. The fix is now on main, uncommitted.
-- Fix applied on main, uncommitted: `hooks/architect-agent-guard.sh` and `hooks/coding-lead-agent-guard.sh` each gained a `jq` presence check and a parse-failure check, both exiting 2 with a stderr reason. `agents/architect.md` and `agents/coding-lead.md` gained `onFailure: "block"` after `command:`. Verified by the guard-fail-closed run: jq removed from PATH gives exit 2; invalid JSON gives exit 2; allowed types give exit 0 with no output; refused types give a JSON deny. `[file]`, `[live]` (guard runs, not a live session)
+- <a id="fo-1"></a>**FO-1**, architect: before the fix, `agents/architect.md` ran `architect-agent-guard.sh` with no `onFailure`, and the script had no `jq` check, so the restriction to `docs` failed open. `[file]`. Per the hooks docs, a non-2 exit, a missing script, invalid JSON, and a timeout proceed unless `onFailure` is `"block"`. `[docs]`, model-extracted. A missing `jq` exits 127, which the docs do not name but which falls under "failing to start." `[reasoned]`. Merged to main in PR #5 (8af4c7d). See the Fix bullet.
+- <a id="fo-1-1"></a>**FO-1.1** Docs: the architect is a subagent, so its own `Agent(docs)` type list is ignored. The guard hook is the only control on what the architect can spawn. This raises the stakes of FO-1. `[docs]`
+- <a id="fo-2"></a>**FO-2**, coding-lead: before the fix, `agents/coding-lead.md` had no `onFailure`, and `hooks/coding-lead-agent-guard.sh` had no `jq` check. `[file]`. Merged to main in PR #5 (8af4c7d). See the Fix bullet.
+- <a id="fo-2-1"></a>**FO-2.1** Docs: the same holds for `coding-lead`'s `Agent(coder)`. Its guard hook is its only control. `[docs]`
+- <a id="fo-2-2"></a>**FO-2.2** Evidence, before the fix: `onFailure` appeared on main nowhere in `agents/`, `hooks/`, or `.claude/`. On PR #2 it appears only at `coding-lead.md:16` and `test-lead.md:16`. `[file]`. The fix is now merged to main in PR #5 (8af4c7d).
+- <a id="fo-2-3"></a>**FO-2.3** Fix merged to main in PR #5 (8af4c7d). `hooks/architect-agent-guard.sh` and `hooks/coding-lead-agent-guard.sh` each gained a `jq` presence check and a parse-failure check, both exiting 2 with a stderr reason. `agents/architect.md` and `agents/coding-lead.md` gained `onFailure: "block"` after `command:`. Verified by the guard-fail-closed run: jq removed from PATH gives exit 2; invalid JSON gives exit 2; allowed types give exit 0 with no output; refused types give a JSON deny. `[file]`, `[live]` (guard runs, not a live session)
    Note: the guards are live through symlinks in `~/.claude/hooks`, so the script change took effect at once. The agent definitions load only in new sessions. `[design]`
-- `onFailure` is a field on command and HTTP hooks and requires Claude Code v2.1.295 or later. The docs give no explicit default; they describe only the unset case. `[docs]`, model-extracted; raw bytes not confirmed.
-- Docs silent: whether `onFailure` applies to a PreToolUse hook matched on `SubagentHandback`. The general rule would apply. `[docs]`
-- Docs say a `SubagentHandback` deny makes Claude tell the subagent its report was not delivered, up to three times. Our `hooks/pre-handback-architect-gate.sh` uses `MAX_DENIES=1`, which is stricter than that count. `[docs]`, model-extracted. `[design]`: decide whether the gate should match.
-- Docs silent: whether a PreToolUse `deny` is enforced for background `Agent` calls, and whether a denied `Agent` call is re-prompted. `[docs]`. The architect guard was observed denying a non-docs call from a subagent. `[live]`
-- FO-3, version: `claude --version` returned `2.1.337 (Claude Code)` (direct command output, exit status inferred as 0). This is above the 2.1.295 minimum for `onFailure`. `[file]`
+- <a id="fo-2-4"></a>**FO-2.4** `onFailure` is a field on command and HTTP hooks and requires Claude Code v2.1.295 or later. The docs give no explicit default; they describe only the unset case. `[docs]`, model-extracted; raw bytes not confirmed.
+- <a id="fo-2-5"></a>**FO-2.5** Docs silent: whether `onFailure` applies to a PreToolUse hook matched on `SubagentHandback`. The general rule would apply. `[docs]`
+- <a id="fo-2-6"></a>**FO-2.6** Docs say a `SubagentHandback` deny makes Claude tell the subagent its report was not delivered, up to three times. Our `hooks/pre-handback-architect-gate.sh` uses `MAX_DENIES=1`, which is stricter than that count. `[docs]`, model-extracted. `[design]`: decide whether the gate should match.
+- <a id="fo-2-7"></a>**FO-2.7** Docs silent: whether a PreToolUse `deny` is enforced for background `Agent` calls, and whether a denied `Agent` call is re-prompted. `[docs]`. The architect guard was observed denying a non-docs call from a subagent. `[live]`
+- <a id="fo-3"></a>**FO-3**, version: `claude --version` returned `2.1.337 (Claude Code)` (direct command output, exit status inferred as 0). This is above the 2.1.295 minimum for `onFailure`. `[file]`
 
 ## BA-1 Boss allowlist and session-visible agent types
 
-- RETRACTED: an earlier finding said `boss.md` still lists `coder` as a fail-open defect. That was wrong. `coder` must stay in boss's `Agent(...)` list. `[retraction]`
-- Live evidence: when boss's list omitted `coder`, a coding-lead reported that `coder` did not exist. `[live]` (user report)
-- Docs (allowlist brief, `[docs]`, model-extracted from the sub-agents page): `Agent(...)` in `tools:` restricts which types a main-thread agent run with `claude --agent` can spawn. For a subagent, a type list inside `Agent(...)` is ignored and only the depth limit applies. The docs do not say whether the main thread's list also decides which types the session lists. `[docs]` silent on that point. The `coder` symptom is therefore observed live and not explained by the docs. `[live]`
-- The boss list must cover every type any subagent dispatches: `coder` (coding-lead), `docs` (architect). `[design]`
-- Done: `agents/boss.md:23` now says `coder` must stay in the `Agent(...)` allowlist, with the live symptom as the reason. `[file]`
-- Done: `AGENTS.md` Known Constraints has an "Agent Allowlist in boss" bullet, between "Duplicate-Dispatch Boundary" and "Subagent Deadlock Rule". `[file]`
-- History: `coder` and `Explore` entered the list in commit `47693d0`. `[file]`
+- <a id="ba-1-1"></a>**BA-1.1** RETRACTED: an earlier finding said `boss.md` still lists `coder` as a fail-open defect. That was wrong. `coder` must stay in boss's `Agent(...)` list. `[retraction]`
+- <a id="ba-1-2"></a>**BA-1.2** Live evidence: when boss's list omitted `coder`, a coding-lead reported that `coder` did not exist. `[live]` (user report)
+- <a id="ba-1-3"></a>**BA-1.3** Docs (allowlist brief, `[docs]`, model-extracted from the sub-agents page): `Agent(...)` in `tools:` restricts which types a main-thread agent run with `claude --agent` can spawn. For a subagent, a type list inside `Agent(...)` is ignored and only the depth limit applies. The docs do not say whether the main thread's list also decides which types the session lists. `[docs]` silent on that point. The `coder` symptom is therefore observed live and not explained by the docs. `[live]`
+- <a id="ba-1"></a>**BA-1** The boss list must cover every type any subagent dispatches: `coder` (coding-lead), `docs` (architect). `[design]`
+- <a id="ba-1-4"></a>**BA-1.4** Done: `agents/boss.md:23` now says `coder` must stay in the `Agent(...)` allowlist, with the live symptom as the reason. `[file]`
+- <a id="ba-1-5"></a>**BA-1.5** Done: `AGENTS.md` Known Constraints has an "Agent Allowlist in boss" bullet, between "Duplicate-Dispatch Boundary" and "Subagent Deadlock Rule". `[file]`
+- <a id="ba-1-6"></a>**BA-1.6** Done on test-lead-pipeline: `boss.md` tools line lists the three specialist types (3968b57). `[file]`
+- <a id="ba-1-7"></a>**BA-1.7** Architect research on the visibility mechanism is pending; its result will be recorded here. `[pending]`
+- <a id="ba-1-8"></a>**BA-1.8** History: `coder` and `Explore` entered the list in commit `47693d0`. `[file]`
 
 ## PR2 PR #2 (test-lead-pipeline)
 
-- PR2-1, boss allowlist: PR #2 `agents/boss.md` lists `Agent(architect, test-lead, coding-lead, coder, Explore, docs)`. `test-lead.md:8` dispatches `gherkin-writer`, `parameter-tester`, and `test-writer`, and those three are not in boss's list. Per the docs, a subagent's own type list is ignored, so the list on `test-lead` does not restrict it. Whether boss's list must name those types is undocumented, and the `coder` symptom suggests it might. `[docs]` silent, `[live]` by analogy. Decision: add `gherkin-writer`, `parameter-tester`, and `test-writer` to PR #2's boss list as a precaution, and cover it in the live checks. `[design]`
-- PR2-2, precedence: `test-lead.md:194-199` sets `TEST-STATUS: GAPS` whenever any GAP line exists, even with a BLOCKED line present. `boss.md:79` says to paste every GAP line and never mentions BLOCKED, so the blocked branch and two-strike escalation can be skipped. `[file]`, `[reasoned]`. Blocker.
-- PR2-3, re-dispatch: a re-dispatched `test-lead` starts at zero strikes. `[reasoned]` (architect reading)
-- PR2-4, GAP rounds: no cap. Proposed: after a second GAPS on the same slug, ask the user. `[design]`
-- PR2-5, fallback: drops input-space coverage without saying so. `[reasoned]` (adversarial reading)
-- PR2-6, Phase 3 done check ignores the existing suite. `[reasoned]`
-- PR2-7, re-cut after GAPS leaves stale red tests. `[reasoned]`
-- PR2-8, sync before pull breaks Phase 2. `[reasoned]`
-- PR2-9, `Skill` in `test-lead`: may bypass the guard. Drop it. `[speculative]` / `[design]`
-- PR2-10, `mutation-tester`: `Bash` and `WebFetch` with no injection rule. It runs the PR's tests without warning. A default session can dispatch it. `[file]` (`mutation-tester.md:8`), `[reasoned]`
-- PR2-11, nits: stale citation at `test-lead.md:121` (should point at `coding-lead.md:33`); a GAP line without a behavior id. `[file]`
-- PR2-12, move the architect guard onto `agent-allowlist-guard.sh` with docs as the only allowed type and `onFailure: "block"`, then delete `architect-agent-guard.sh`. `[design]`
-- Rebase note: on rebase onto main, `hooks/coding-lead-agent-guard.sh` will conflict (modified on main, deleted on PR #2). Take PR #2's deletion. The `boss.md:23` and `AGENTS.md` bullets carry over. PR2-1 (the three missing types in boss's list) must land with the `AGENTS.md` bullet, or PR #2 breaks the rule it inherits. `[design]`
-- Merge gate: rebase on main, apply the amendments above, run live checks D1-D7 in a throwaway project, merge, then extend the handback gate. `[design]`
+- <a id="pr2-1"></a>**PR2-1**, boss allowlist: Done on test-lead-pipeline in 3968b57, pushed. `test-lead.md:8` dispatches `gherkin-writer`, `parameter-tester`, and `test-writer`. The session lists only the agent types named in boss's `Agent(...)` list, so those three are now named there. Per the docs, a subagent's own type list is ignored, so `test-lead`'s list does not restrict it. The docs do not say whether the session list controls resolution for nested dispatches. `[docs]` silent, `[live]` the session list dropped `test-writer` when boss's list omitted it. `[design]`. Live check still needs a restart.
+- <a id="pr2-2"></a>**PR2-2**, precedence: `test-lead.md:194-199` sets `TEST-STATUS: GAPS` whenever any GAP line exists, even with a BLOCKED line present. `boss.md:79` says to paste every GAP line and never mentions BLOCKED, so the blocked branch and two-strike escalation can be skipped. `[file]`, `[reasoned]`. Blocker.
+- <a id="pr2-3"></a>**PR2-3**, re-dispatch: a re-dispatched `test-lead` starts at zero strikes. `[reasoned]` (architect reading)
+- <a id="pr2-4"></a>**PR2-4**, GAP rounds: no cap. Proposed: after a second GAPS on the same slug, ask the user. `[design]`
+- <a id="pr2-5"></a>**PR2-5**, fallback: drops input-space coverage without saying so. `[reasoned]` (adversarial reading)
+- <a id="pr2-6"></a>**PR2-6**, Phase 3 done check ignores the existing suite. `[reasoned]`
+- <a id="pr2-7"></a>**PR2-7**, re-cut after GAPS leaves stale red tests. `[reasoned]`
+- <a id="pr2-8"></a>**PR2-8**, sync before pull breaks Phase 2. `[reasoned]`
+- <a id="pr2-9"></a>**PR2-9**, `Skill` in `test-lead`: may bypass the guard. Drop it. `[speculative]` / `[design]`
+- <a id="pr2-10"></a>**PR2-10**, `mutation-tester`: `Bash` and `WebFetch` with no injection rule. It runs the PR's tests without warning. A default session can dispatch it. `[file]` (`mutation-tester.md:8`), `[reasoned]`
+- <a id="pr2-11"></a>**PR2-11**, nits: stale citation at `test-lead.md:121` (should point at `coding-lead.md:33`); a GAP line without a behavior id. `[file]`
+- <a id="pr2-12"></a>**PR2-12**, move the architect guard onto `agent-allowlist-guard.sh` with docs as the only allowed type and `onFailure: "block"`, then delete `architect-agent-guard.sh`. `[design]`
+- <a id="pr2-r"></a>**PR2-R** Rebase: done. `test-lead-pipeline` is rebased onto `main` 8af4c7d as 31bf4c8 and pushed as 3968b57. The old coding-lead guard is deleted, `coding-lead.md` keeps PR #2's `agent-allowlist-guard.sh` hook, `AGENTS.md` keeps both sides, and `boss.md` carries the coder note. `[file]`
+- <a id="pr2-r-1"></a>**PR2-R.1** Merge gate: rebase on main, apply the amendments above, run live checks D1-D7 in a throwaway project, merge, then extend the handback gate. `[design]`
 
 ## Live checks
 
-- Before the restart, the architect ran with `Bash`, `WebFetch`, and no `Agent`. Its definition file did not match. `[live]` The two reviews under that grant ran only read-only commands. `[live]`
-- After the restart, the architect's tools match its file. `[live]`
-- `docs` delegation works. The result arrived as a hand-back after an async launch. `[live]`
-- The guard refuses non-`docs` types for the architect. `[live]`
-- Restart test: after a new session starts, the first architect-to-`docs` dispatch and the first coding-lead-to-`coder` dispatch are the real test of `onFailure`. If either shows a hook-failed block, delete the two `onFailure` lines to roll back. The `jq` checks do not depend on `onFailure` and stay. `[design]`
+- <a id="lc-1"></a>**LC-1** Before the restart, the architect ran with `Bash`, `WebFetch`, and no `Agent`. Its definition file did not match. `[live]` The two reviews under that grant ran only read-only commands. `[live]`
+- <a id="lc-2"></a>**LC-2** After the restart, the architect's tools match its file. `[live]`
+- <a id="lc-3"></a>**LC-3** `docs` delegation works. The result arrived as a hand-back after an async launch. `[live]`
+- <a id="lc-4"></a>**LC-4** The guard refuses non-`docs` types for the architect. `[live]`
+- <a id="lc-5"></a>**LC-5** Restart test: after a new session starts, the first architect-to-`docs` dispatch and the first coding-lead-to-`coder` dispatch are the real test of `onFailure`. If either shows a hook-failed block, delete the two `onFailure` lines to roll back. The `jq` checks do not depend on `onFailure` and stay. `[design]`
+- <a id="lc-6"></a>**LC-6** After the restart that followed PR #5 and the sync, the session showed `test-writer` as unavailable and `test-lead` as available. This matches boss's `Agent(...)` list. `[live]`
+- <a id="lc-7"></a>**LC-7** Restart after 3968b57 is still needed to confirm `gherkin-writer`, `parameter-tester`, and `test-writer` appear in the Agent types. `[design]`
 
 ## Scripts
 
-- `scripts/sync-claude-config.sh` links `agents/*.md` into `~/.claude/agents` and `hooks/*.sh` into `~/.claude/hooks` with `ln -sf`. PR #2 adds pruning of dangling links that point into the repo. Safe once a shim keeps `coding-lead-agent-guard.sh` for older checkouts. `[reasoned]`
-- Run the sync only from the main checkout, and only after PR #2 merges. `[design]`
-- The allowlist guard exits 2 on bad input. Whether it fails open depends on the `onFailure` wiring, not the script. `[reasoned]`
-- Mode check: both guard scripts are `100755` in the index and on disk after the fix. `[file]`
+- <a id="sc-1"></a>**SC-1** `scripts/sync-claude-config.sh` links `agents/*.md` into `~/.claude/agents` and `hooks/*.sh` into `~/.claude/hooks` with `ln -sf`. The PR #2 version prunes dangling links that point into the repo. The run on test-lead-pipeline pruned the `coding-lead-agent-guard.sh` link. No shim is kept. `[file]` `[live]`
+- <a id="sc-2"></a>**SC-2** Run `scripts/sync-claude-config.sh` from the main checkout after any pull or checkout that adds, removes, or renames files under `agents/` or `hooks/`. It was run on test-lead-pipeline after the restart. `[design]` `[live]`
+- <a id="sc-3"></a>**SC-3** The allowlist guard exits 2 on bad input. Whether it fails open depends on the `onFailure` wiring, not the script. `[reasoned]`
+- <a id="sc-4"></a>**SC-4** Mode check: both guard scripts are `100755` in the index and on disk after the fix. `[file]`
 
 ## Mutation tester
 
-- Keep it outside the pipeline. Phase 2 has nothing to mutate, the baseline is red by design, and it asks before installing dependencies. `[design]`
-- Boss offers its command after Phase 3. `[design]`
-- Swap `WebFetch` for `docs`. `[design]`
+- <a id="mt-1"></a>**MT-1** Keep it outside the pipeline. Phase 2 has nothing to mutate, the baseline is red by design, and it asks before installing dependencies. `[design]`
+- <a id="mt-2"></a>**MT-2** Boss offers its command after Phase 3. `[design]`
+- <a id="mt-3"></a>**MT-3** Swap `WebFetch` for `docs`. `[design]`
 
 ## Deferred by user
 
-- Prompt-injection defenses for `docs` web fetches.
-- Docs access for `test-writer`.
-- Communication patterns: status tokens, JSON trailer, test handoff by path.
+- <a id="df-1"></a>**DF-1** Prompt-injection defenses for `docs` web fetches.
+- <a id="df-2"></a>**DF-2** Docs access for `test-writer`.
+- <a id="df-3"></a>**DF-3** Communication patterns: status tokens, JSON trailer, test handoff by path.
 
 ## Open decisions for the user
 
-1. Resolved: the FO-1 and FO-2 fix is applied on main, uncommitted. Commit it on a branch when asked. Its rebase against PR #2 conflicts on the guard scripts; PR #2 deletes `coding-lead-agent-guard.sh`.
-2. Route the PR #2 amendment (PR2-1 through PR2-12)?
-3. Review file removed. `orchestration-review-2026-09-14.md` was deleted from the working tree; its last committed version is in `2357fa1`. The uncommitted status header was discarded with it. Nothing to decide unless the deletion should be committed.
-4. Resolved: `claude --version` returned 2.1.337.
+1. <a id="od-1"></a>**OD-1** Resolved: FO fix merged to main in PR #5.
+2. <a id="od-2"></a>**OD-2** PR2-1 done. PR2-2 through PR2-12 still open. Route next, starting with PR2-2.
+3. <a id="od-3"></a>**OD-3** Resolved: the review file was removed in PR #5 (8af4c7d). Its last committed version is in `2357fa1`.
+4. <a id="od-4"></a>**OD-4** Resolved: `claude --version` returned 2.1.337.
+5. <a id="od-5"></a>**OD-5** Push the tracker edits? They sit uncommitted on test-lead-pipeline. Commit on request.
 
 ## Pending verifications
 
-- Allowlist docs brief: received. The docs do not say whether a main agent's list decides which types a session lists. This is open for BA-1 and PR2-1. The `coder` symptom is the only evidence. `[docs]` silent.
-- Hook docs brief: received. Results are in the FO section, model-extracted from the hooks page. Raw bytes are not confirmed; a curl of the raw hooks.md would confirm them.
-- Nesting depth: the sub-agents docs say nesting is capped at three layers below the main conversation. The repo `.claude/settings.json` sets `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=2`. Check what that variable means before relying on either number. `[docs]` `[open]`
+- <a id="pv-1"></a>**PV-1** Allowlist mechanism: architect research in progress. Options and recommendation will be recorded here.
+- <a id="pv-2"></a>**PV-2** Hook docs brief: received. Results are in the FO section, model-extracted from the hooks page. Raw bytes are not confirmed; a curl of the raw hooks.md would confirm them.
+- <a id="pv-3"></a>**PV-3** Nesting depth: the sub-agents docs say nesting is capped at three layers below the main conversation. The repo `.claude/settings.json` sets `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=2`. Check what that variable means before relying on either number. `[docs]` `[open]`

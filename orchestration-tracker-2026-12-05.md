@@ -77,7 +77,6 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - [x] [PR2-7](#pr2-7) Done, committed 1fa2465: prior-run files (re-cut) are KEPT, REWRITTEN, DELETED, or LEFT; the footprint check uses file hashes; the baseline excludes PRIOR-RUN tests; the rule is in test-lead.md "Prior-run files (re-cut)".
 - [x] [PR2-8](#pr2-8) Done: the pull, sync, restart order is in SETUP.md under 'Updating an installed checkout' (eb7869a). Committed, not pushed.
 - [x] [PR2-9](#pr2-9) Done: `Skill` removed from `test-lead`'s tools line (eb7869a).
-- [ ] [PR2-10](#pr2-10) Partly done: WebFetch removed from `mutation-tester`'s tools line and both body references (eb7869a). Still open: an injection rule, and a warning before it runs the PR's tests.
 - [x] [PR2-11](#pr2-11) Done: stale citation fixed to `coding-lead.md:33`; the no-test-runner GAP line uses the `PROJECT` id, and the format rule on line 214 defines it (eb7869a).
 - [x] [PR2-12](#pr2-12) Done: architect guard is now `agent-allowlist-guard.sh docs` with `onFailure: "block"`; `architect-agent-guard.sh` is deleted; SETUP.md no longer references it (eb7869a). Live check done: LC-8 passed after the restart; see LC-8.
 - [ ] [PR2-13](#pr2-13) A BLOCKED-leading test-lead report drops its `GAP:` lines: open.
@@ -85,8 +84,8 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - [ ] [PR2-15](#pr2-15) A LEFT file does not change the status line, so the user learns about stale tests only from boss's summary: open.
 - [ ] [PR2-16](#pr2-16) README.md's One Implementation Run bullet differs from AGENTS.md's. This predates the PR2-4 and PR2-7 batch. Open: decide whether README mirrors AGENTS.md.
 - [x] [PR2-R](#pr2-r) PR #2 rebased onto main 8af4c7d (31bf4c8) and pushed (3968b57): done.
-- [ ] [PR2-R.1](#pr2-r-1) Merge gate, remaining steps in order: (a) finish the open amendment PR2-10; (b) write the live checks D1 to D7; (c) extend the handback gate for `test-lead`; (d) merge; (e) pull, run the sync, restart; (f) LC-8 probe done after the restart (passed); LC-9 to LC-12 remain open.
-- [ ] [PR2-D](#pr2-d) Live checks D1 to D7 are named in the merge gate but not defined anywhere. Define them before the merge.
+- [ ] [PR2-R.1](#pr2-r-1) Merge gate, remaining steps in order: (a) no open amendments remain; (b) live checks D1 to D7 are defined: run D2 to D7 before step (d), and D1 after it; (c) extend the handback gate for `test-lead`; (d) merge; (e) pull, run the sync, restart; (f) LC-8 probe done after the restart (passed); LC-9 to LC-12 remain open.
+- [x] [PR2-D](#pr2-d) Done: D1 to D7 are defined under Live checks.
 
 ### Live checks
 
@@ -102,6 +101,13 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - [ ] [LC-10](#lc-10) After the restart, a blocked slice whose architect ADDRESSES line cites file:line resets to zero, and a second reset is refused until the user approves.
 - [ ] [LC-11](#lc-11) After the restart, a second GAPS on a slug asks the user instead of dispatching the architect; a `GAP: PROJECT:` line goes straight to the user.
 - [ ] [LC-12](#lc-12) After the restart, a re-cut lists PRIOR-RUN files and reaches each one's action.
+- [ ] [D1](#d1) Merged install: sync, restart, no dangling links, nine types listed.
+- [ ] [D2](#d2) Guard matrix: test-lead allows test-writer and refuses coder; coding-lead refuses test-lead; depth 2 holds.
+- [ ] [D3](#d3) coding-lead blocks a carried strike-two slice with no coder dispatched.
+- [ ] [D4](#d4) A missing guard script blocks a lead's Agent call.
+- [ ] [D5](#d5) The architect handback gate denies once, then lets the hand-back through.
+- [ ] [D6](#d6) RED-BY-COMPILE: the Go unit is named, then made fully green.
+- [ ] [D7](#d7) A needed dependency becomes a GAP; no raw NEEDS line; the manifest is untouched.
 
 ### Scripts
 
@@ -114,22 +120,24 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 
 - [x] [MT-1](#mt-1) Keep it outside the pipeline: decided.
 - [x] [MT-2](#mt-2) Boss offers its command after Phase 3: decided.
-- [ ] [MT-3](#mt-3) Swap `WebFetch` for `docs`: `WebFetch` is removed from `mutation-tester`'s tools line (eb7869a, see PR2-10); no `docs` swap is recorded.
 
 ### Deferred by user
 
 - [ ] [DF-1](#df-1) Prompt-injection defenses for `docs` web fetches: deferred.
 - [ ] [DF-2](#df-2) Docs access for `test-writer`: deferred.
 - [ ] [DF-3](#df-3) Communication patterns (status tokens, JSON trailer, test handoff by path): deferred.
+- [ ] [PR2-10](#pr2-10) Mutation-tester injection rule and pre-test warning: deferred by user.
+- [ ] [MT-3](#mt-3) Swap `WebFetch` for `docs`: deferred by user.
 
 ### Open decisions for the user
 
 - [x] [OD-1](#od-1) FO fix: resolved, merged to main in PR #5.
-- [ ] [OD-2](#od-2) Route the remaining PR #2 item: PR2-10.
+- [x] [OD-2](#od-2) Done: PR #2 amendments are all resolved or deferred (PR2-10 deferred by user).
 - [x] [OD-3](#od-3) Review file: resolved, removed in PR #5 (8af4c7d).
 - [x] [OD-4](#od-4) `claude --version`: resolved, 2.1.337.
-- [ ] [OD-5](#od-5) Push the tracker edits: the edits made after 1fa2465 are uncommitted; open, commit on request.
+- [x] [OD-5](#od-5) Done: tracker edits committed in b8aea7a and 0549461; not pushed yet.
 - [x] [OD-6](#od-6) Done: the unpushed commits b3b5b77, eb7869a, 23d95fc, 525881e, and 1fa2465 are pushed to origin/test-lead-pipeline.
+- [ ] [OD-7](#od-7) Push b8aea7a and 0549461 on test-lead-pipeline, when asked.
 
 ### Pending verifications
 
@@ -208,7 +216,6 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - <a id="pr2-7"></a>**PR2-7**, re-cut after GAPS leaves stale red tests. `[reasoned]` Done, committed 1fa2465: prior-run files (re-cut) are KEPT, REWRITTEN, DELETED, or LEFT; the footprint check uses file hashes; the baseline excludes PRIOR-RUN tests; the rule is in test-lead.md "Prior-run files (re-cut)". Live check LC-12 is open.
 - <a id="pr2-8"></a>**PR2-8** Done: the pull, sync, restart order is in SETUP.md under 'Updating an installed checkout' (eb7869a). Committed, not pushed.
 - <a id="pr2-9"></a>**PR2-9** Done: `Skill` removed from `test-lead`'s tools line (eb7869a).
-- <a id="pr2-10"></a>**PR2-10** Partly done: WebFetch removed from `mutation-tester`'s tools line and both body references (eb7869a). Still open: an injection rule, and a warning before it runs the PR's tests.
 - <a id="pr2-11"></a>**PR2-11** Done: stale citation fixed to `coding-lead.md:33`; the no-test-runner GAP line uses the `PROJECT` id, and the format rule on line 214 defines it (eb7869a).
 - <a id="pr2-12"></a>**PR2-12** Done: architect guard is now `agent-allowlist-guard.sh docs` with `onFailure: "block"`; `architect-agent-guard.sh` is deleted; SETUP.md no longer references it (eb7869a). Live check done: LC-8 passed after the restart; see LC-8.
 - <a id="pr2-13"></a>**PR2-13** Open: a `test-lead` report that leads with `TEST-STATUS: BLOCKED` drops its `GAP:` lines, because boss's Blocked branch sends only the BLOCKED lines to the architect. `[reasoned]`
@@ -216,8 +223,8 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - <a id="pr2-15"></a>**PR2-15** Open: a LEFT file does not change the status line, so the user learns about stale tests only from boss's summary. `[reasoned]`
 - <a id="pr2-16"></a>**PR2-16** Open: README.md's One Implementation Run bullet differs from AGENTS.md's. This predates the PR2-4 and PR2-7 batch. Open: decide whether README mirrors AGENTS.md.
 - <a id="pr2-r"></a>**PR2-R** Rebase: done. `test-lead-pipeline` is rebased onto `main` 8af4c7d as 31bf4c8 and pushed as 3968b57. The old coding-lead guard is deleted, `coding-lead.md` keeps PR #2's `agent-allowlist-guard.sh` hook, `AGENTS.md` keeps both sides, and `boss.md` carries the coder note. `[file]`
-- <a id="pr2-r-1"></a>**PR2-R.1** Merge gate, remaining steps in order: (a) finish the open amendment PR2-10; (b) write the live checks D1 to D7; (c) extend the handback gate for `test-lead`; (d) merge; (e) pull, run the sync, restart; (f) LC-8 probe done after the restart (passed); LC-9 to LC-12 remain open.
-- <a id="pr2-d"></a>**PR2-D** Live checks D1 to D7 are named in the merge gate but not defined anywhere. Define them before the merge.
+- <a id="pr2-r-1"></a>**PR2-R.1** Merge gate, remaining steps in order: (a) no open amendments remain; (b) live checks D1 to D7 are defined: run D2 to D7 before step (d), and D1 after it; (c) extend the handback gate for `test-lead`; (d) merge; (e) pull, run the sync, restart; (f) LC-8 probe done after the restart (passed); LC-9 to LC-12 remain open.
+- <a id="pr2-d"></a>**PR2-D** Done: D1 to D7 are defined under Live checks.
 
 ## Live checks
 
@@ -234,6 +241,13 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - <a id="lc-10"></a>**LC-10** After the restart, a blocked slice whose architect ADDRESSES line cites file:line resets to zero, and a second reset is refused until the user approves.
 - <a id="lc-11"></a>**LC-11** After the restart, a second GAPS on a slug asks the user instead of dispatching the architect; a `GAP: PROJECT:` line goes straight to the user. Covers PR2-4.
 - <a id="lc-12"></a>**LC-12** After the restart, a re-cut lists PRIOR-RUN files and reaches each one's action. Covers PR2-7.
+- <a id="d1"></a>**D1** After merge, pull, sync and restart: `find` of dangling links prints nothing; 3 hooks and 10 agents are linked; boss lists the types in boss.md:8. Repeats SC-1, SC-2 and LC-7 on main. `[live]`
+- <a id="d2"></a>**D2** In a throwaway project: test-lead's call to `coder` is denied with the agent-allowlist-guard.sh:49 text; test-writer returns; coding-lead's call to `test-lead` is denied. Extends LC-4 and LC-5. `[live]`
+- <a id="d3"></a>**D3** coding-lead given a `Strike carry-over:` block with C-01 at 2: `BLOCKED: C-01`, `sub.py` absent, one coder dispatched. The coding-lead counterpart of LC-9. `[live]`
+- <a id="d4"></a>**D4** With the guard link moved aside, coding-lead's call to `coder` is blocked; then restore the link. Confirms SC-3 live. `[live]` Note: this step moves a file under ~/.claude. The user runs it, not boss, and never a subagent.
+- <a id="d5"></a>**D5** An architect hand-back with no status line is denied with the :43 reason; the resend is delivered with the :67 systemMessage. `[live]`
+- <a id="d6"></a>**D6** Go throwaway project: test-lead reports READY and a `RED-BY-COMPILE:` line; coding-lead pastes the green unit output; TestAdd still passes. `[live]` Precondition: `go version` works. Do not install Go for this check.
+- <a id="d7"></a>**D7** Node throwaway project with a real-browser requirement: a `GAP:` line names the driver; `package.json` is unchanged; no raw `NEEDS:` line. `[live]`
 
 ## Scripts
 
@@ -246,22 +260,24 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 
 - <a id="mt-1"></a>**MT-1** Keep it outside the pipeline. Phase 2 has nothing to mutate, the baseline is red by design, and it asks before installing dependencies. `[design]`
 - <a id="mt-2"></a>**MT-2** Boss offers its command after Phase 3. `[design]`
-- <a id="mt-3"></a>**MT-3** Swap `WebFetch` for `docs`: `WebFetch` is removed from `mutation-tester`'s tools line (eb7869a, see PR2-10); no `docs` swap is recorded. `[design]`
 
 ## Deferred by user
 
 - <a id="df-1"></a>**DF-1** Prompt-injection defenses for `docs` web fetches.
 - <a id="df-2"></a>**DF-2** Docs access for `test-writer`.
 - <a id="df-3"></a>**DF-3** Communication patterns: status tokens, JSON trailer, test handoff by path.
+- <a id="pr2-10"></a>**PR2-10** Deferred by user. Partly done: WebFetch removed from `mutation-tester`'s tools line and both body references (eb7869a). Still open: an injection rule, and a warning before it runs the PR's tests.
+- <a id="mt-3"></a>**MT-3** Deferred by user. Swap `WebFetch` for `docs`: `WebFetch` is removed from `mutation-tester`'s tools line (eb7869a, see PR2-10); no `docs` swap is recorded. `[design]`
 
 ## Open decisions for the user
 
 1. <a id="od-1"></a>**OD-1** Resolved: FO fix merged to main in PR #5.
-2. <a id="od-2"></a>**OD-2** Route the remaining PR #2 item: PR2-10.
+2. <a id="od-2"></a>**OD-2** Done: PR #2 amendments are all resolved or deferred (PR2-10 deferred by user).
 3. <a id="od-3"></a>**OD-3** Resolved: the review file was removed in PR #5 (8af4c7d). Its last committed version is in `2357fa1`.
 4. <a id="od-4"></a>**OD-4** Resolved: `claude --version` returned 2.1.337.
-5. <a id="od-5"></a>**OD-5** Push the tracker edits? The edits made after 1fa2465 are uncommitted on test-lead-pipeline. Commit on request.
+5. <a id="od-5"></a>**OD-5** Done: tracker edits committed in b8aea7a and 0549461; not pushed yet.
 6. <a id="od-6"></a>**OD-6** Done: the unpushed commits b3b5b77, eb7869a, 23d95fc, 525881e, and 1fa2465 are pushed to origin/test-lead-pipeline.
+7. <a id="od-7"></a>**OD-7** Push b8aea7a and 0549461 on test-lead-pipeline, when asked.
 
 ## Pending verifications
 

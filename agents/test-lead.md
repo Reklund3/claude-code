@@ -190,6 +190,8 @@ When a slice fails gatekeeping, do not repeat the same instruction. Instead:
 
 When you stop a slice on strike two, report it on its own line beginning `BLOCKED:` followed by the slice ID. Then paste both verification outputs in full, with one line of diagnosis for each attempt. You may finish independent slices; do not start slices that depend on the blocked one.
 
+**Strike carry-over:** When boss re-dispatches an adjusted plan after an earlier run, its prompt may contain a `Strike carry-over:` block. For each slice of the earlier run it lists the slice ID, its files, its covered behaviors or work, and the strike count from that run. Seed each slice's count from the block before you dispatch anything. A slice carried at strike two is blocked at once: dispatch no specialist for it, and report it on its own `BLOCKED:` line with the carried-over verification outputs pasted from the block. A slice carried at strike one has used its one re-dispatch: a second failure with the same error signature is strike two. If you re-cut a slice, the re-cut slice takes the highest carried-over count among the earlier slices whose behaviors or work it covers. Do not merge work from a reset slice with work from a slice carried at strike two; cut them apart. Boss carries counts only to the next lead of the same type on the same task slug, and resets a slice only on an architect `ADDRESSES:` line that cites a file:line, at most once per slug. Take the counts in the block as given and do not re-evaluate any reset. A slice carried at strike one comes with the failing verification output of that strike; use it to judge whether a second failure has the same error signature. Report a strike count for every slice you dispatched or carried, so boss can carry it forward.
+
 **Never dispatch a lead.** A subagent's `Agent` tool reaches the whole roster regardless of the list in your `tools:` line, so other agents may appear in your roster. Your guard hook allows only `gherkin-writer`, `parameter-tester`, and `test-writer`. Dispatching `test-lead`, `coding-lead`, `coder`, `architect`, or any other agent is forbidden. If a slice cannot be made to work, report it as blocked.
 
 ## Output format
@@ -203,7 +205,7 @@ Then, in this order:
 
 1. `## Test Stack Profile`: the Step 1 block, including the baseline.
 2. `## Coverage map`: the coverage map table, with final statuses.
-3. `## Slices`: a table with columns Slice | Owner | Wave | Files | Behaviors | Outcome | Strikes.
+3. `## Slices`: a table with columns Slice | Owner | Wave | Files | Behaviors | Outcome | Strikes. The Strikes column shows the carried-over count for each carried slice and the count reached in this run otherwise; include slices carried at strike two that you did not dispatch. For every slice that ended at strike one, paste the failing verification output of that strike under `## Verification`.
 4. `## Verification`: every command you ran for gatekeeping, with its output pasted, including each slice's run and the final full-suite run. State the baseline comparison result: how many baseline passes still pass, and every regression.
 5. `## For coding-lead`:
    - each root's run commands;

@@ -69,7 +69,8 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 
 - [x] [PR2-1](#pr2-1) PR #2 boss allowlist omits types test-lead dispatches: done on test-lead-pipeline in 3968b57, pushed. Live check done via the post-restart session notice (see LC-7). `[live]`
 - [x] [PR2-2](#pr2-2) Done: the test-lead status line checks BLOCKED before GAPS (b3b5b77). Committed, not pushed.
-- [ ] [PR2-3](#pr2-3) Re-dispatched `test-lead` starts at zero strikes: open.
+- [x] [PR2-3](#pr2-3) Done, uncommitted: strike counts carry to the next lead of the same type on the same task slug (also after a GAPS round), with the verification output behind each strike pasted in a `Strike carry-over:` block; the only reset is a strike-two slice the architect marks `ADDRESSES:` with a file:line in a `## Strike reset` section; each slice resets at most once per slug, and a further reset needs the user's go-ahead via `AskUserQuestion`; a carried strike-two slice is blocked at once; both leads report per-slice strike counts (agents/boss.md, agents/test-lead.md, agents/coding-lead.md, agents/architect.md, AGENTS.md).
+- [x] [PR2-3-R](#pr2-3-r) Architect review of the revised reset rule: APPROVE WITH CHANGES. The user chose the simpler rule on 2026-12-05.
 - [ ] [PR2-4](#pr2-4) GAP rounds have no cap: open, proposal recorded.
 - [x] [PR2-5](#pr2-5) Done: the no-Gherkin-runner NOTE in `test-lead.md` line 78 now states that input-space coverage for those behaviors is not provided, and that the report must say so (uncommitted).
 - [x] [PR2-6](#pr2-6) Done: the final run compares its output with the baseline passes in `test-lead.md` line 162, and the verification section must state the comparison result (line 207, uncommitted).
@@ -80,7 +81,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - [x] [PR2-11](#pr2-11) Done: stale citation fixed to `coding-lead.md:33`; the no-test-runner GAP line uses the `PROJECT` id, and the format rule on line 214 defines it (eb7869a).
 - [x] [PR2-12](#pr2-12) Done: architect guard is now `agent-allowlist-guard.sh docs` with `onFailure: "block"`; `architect-agent-guard.sh` is deleted; SETUP.md no longer references it (eb7869a). Live check after the sync and restart is pending; see LC-8.
 - [x] [PR2-R](#pr2-r) PR #2 rebased onto main 8af4c7d (31bf4c8) and pushed (3968b57): done.
-- [ ] [PR2-R.1](#pr2-r-1) Merge gate, remaining steps in order: (a) finish the open amendments PR2-3, PR2-4, PR2-7, PR2-10, P1-7.2, P1-7.3, and P1-7.5; (b) write the live checks D1 to D7; (c) extend the handback gate for `test-lead`; (d) merge; (e) pull, run the sync, restart; (f) re-run the architect probe in LC-8.
+- [ ] [PR2-R.1](#pr2-r-1) Merge gate, remaining steps in order: (a) finish the open amendments PR2-4, PR2-7, PR2-10, P1-7.2, P1-7.3, and P1-7.5; (b) write the live checks D1 to D7; (c) extend the handback gate for `test-lead`; (d) merge; (e) pull, run the sync, restart; (f) re-run the architect probe in LC-8.
 - [ ] [PR2-D](#pr2-d) Live checks D1 to D7 are named in the merge gate but not defined anywhere. Define them before the merge.
 
 ### Live checks
@@ -93,6 +94,8 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - [x] [LC-6](#lc-6) After the restart that followed PR #5 and the sync, `test-writer` was unavailable and `test-lead` available: observed.
 - [x] [LC-7](#lc-7) After the restart, the session notice lists `gherkin-writer`, `parameter-tester`, and `test-writer` as available. A verbatim listing check could not run: `docs` subagents receive no Available-agent-types block. `[live]` `[reasoned]`
 - [ ] [LC-8](#lc-8) After the sync and a restart, re-run the architect-to-`docs` probe. It now goes through `agent-allowlist-guard.sh docs`, so the earlier probe no longer covers it.
+- [ ] [LC-9](#lc-9) After the restart, a test-lead re-dispatched over a carried strike-two slice blocks that slice at once, with no specialist dispatched.
+- [ ] [LC-10](#lc-10) After the restart, a blocked slice whose architect ADDRESSES line cites file:line resets to zero, and a second reset is refused until the user approves.
 
 ### Scripts
 
@@ -116,7 +119,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 ### Open decisions for the user
 
 - [x] [OD-1](#od-1) FO fix: resolved, merged to main in PR #5.
-- [ ] [OD-2](#od-2) Route the remaining PR #2 items: PR2-3, PR2-4, PR2-7, PR2-10, P1-7.2, P1-7.3, and P1-7.5.
+- [ ] [OD-2](#od-2) Route the remaining PR #2 items: PR2-4, PR2-7, PR2-10, P1-7.2, P1-7.3, and P1-7.5.
 - [x] [OD-3](#od-3) Review file: resolved, removed in PR #5 (8af4c7d).
 - [x] [OD-4](#od-4) `claude --version`: resolved, 2.1.337.
 - [ ] [OD-5](#od-5) Push the tracker edits: open, commit on request.
@@ -184,7 +187,13 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 
 - <a id="pr2-1"></a>**PR2-1**, boss allowlist: Done on test-lead-pipeline in 3968b57, pushed. `test-lead.md:8` dispatches `gherkin-writer`, `parameter-tester`, and `test-writer`. The session lists only the agent types named in boss's `Agent(...)` list, so those three are now named there. Per the docs, a subagent's own type list is ignored, so `test-lead`'s list does not restrict it. The docs do not say whether the session list controls resolution for nested dispatches. `[docs]` silent, `[live]` the session list dropped `test-writer` when boss's list omitted it. `[design]`. Live check done via the post-restart session notice (see LC-7).
 - <a id="pr2-2"></a>**PR2-2** Done: the test-lead status line checks BLOCKED before GAPS (b3b5b77). Committed, not pushed.
-- <a id="pr2-3"></a>**PR2-3**, re-dispatch: a re-dispatched `test-lead` starts at zero strikes. `[reasoned]` (architect reading)
+- <a id="pr2-3"></a>**PR2-3**, re-dispatch: a re-dispatched `test-lead` starts at zero strikes. `[reasoned]` (architect reading) Done, uncommitted: strike counts carry to the next lead of the same type on the same task slug (also after a GAPS round), with the verification output behind each strike pasted in a `Strike carry-over:` block; the only reset is a strike-two slice the architect marks `ADDRESSES:` with a file:line in a `## Strike reset` section; each slice resets at most once per slug, and a further reset needs the user's go-ahead via `AskUserQuestion`; a carried strike-two slice is blocked at once; both leads report per-slice strike counts (agents/boss.md, agents/test-lead.md, agents/coding-lead.md, agents/architect.md, AGENTS.md). Live checks LC-9 and LC-10 are open.
+   Design history, round 1: reset only if a covered behavior's text changed. Rejected: it never fires for technical-spec plans (no behavior IDs), and it does not fire when a coding-lead redesign leaves the contract unchanged. Source: advisor review and architect review.
+   Round 2: reset if the architect names the slice, or if a covered behavior's text changed. The architect review (strike-rule-review, verdict APPROVE WITH CHANGES) found four blocking gaps: the GAPS branch asked for naming that cannot exist; a carried strike-one slice had no failing output to compare against; carried counts were not scoped to a lead type; resets were unlimited. It proposed a simpler rule.
+   Decision, made by the user on 2026-12-05: the simpler rule. Carry counts to the next same-type lead on the slug. Reset only on an architect ADDRESSES line that cites file:line. At most one reset per slug; further resets need the user's go-ahead.
+   Residual risks from the architect review: the architect can name every slice, and a file:line can be untrue. The once-per-slug cap is the backstop. For spec plans, whether a re-cut slice covers the same work is the lead's judgment.
+   Still open: live checks LC-9 and LC-10 below.
+- <a id="pr2-3-r"></a>**PR2-3-R**, review: see the decision in PR2-3 above (the user chose the simpler rule on 2026-12-05).
 - <a id="pr2-4"></a>**PR2-4**, GAP rounds: no cap. Proposed: after a second GAPS on the same slug, ask the user. `[design]`
 - <a id="pr2-5"></a>**PR2-5** Done: the no-Gherkin-runner NOTE in `test-lead.md` line 78 now states that input-space coverage for those behaviors is not provided, and that the report must say so (uncommitted).
    Correction: `test-lead.md` line 78 already adds a NOTE when NAMED behaviors go to `test-writer`. The NOTE does not say that the behavior's input-space coverage is missing. Fix: make the NOTE state that, or split the behavior whenever it has an input space. Applied.
@@ -197,7 +206,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - <a id="pr2-11"></a>**PR2-11** Done: stale citation fixed to `coding-lead.md:33`; the no-test-runner GAP line uses the `PROJECT` id, and the format rule on line 214 defines it (eb7869a).
 - <a id="pr2-12"></a>**PR2-12** Done: architect guard is now `agent-allowlist-guard.sh docs` with `onFailure: "block"`; `architect-agent-guard.sh` is deleted; SETUP.md no longer references it (eb7869a). Live check after the sync and restart is pending; see LC-8.
 - <a id="pr2-r"></a>**PR2-R** Rebase: done. `test-lead-pipeline` is rebased onto `main` 8af4c7d as 31bf4c8 and pushed as 3968b57. The old coding-lead guard is deleted, `coding-lead.md` keeps PR #2's `agent-allowlist-guard.sh` hook, `AGENTS.md` keeps both sides, and `boss.md` carries the coder note. `[file]`
-- <a id="pr2-r-1"></a>**PR2-R.1** Merge gate, remaining steps in order: (a) finish the open amendments PR2-3, PR2-4, PR2-7, PR2-10, P1-7.2, P1-7.3, and P1-7.5; (b) write the live checks D1 to D7; (c) extend the handback gate for `test-lead`; (d) merge; (e) pull, run the sync, restart; (f) re-run the architect probe in LC-8.
+- <a id="pr2-r-1"></a>**PR2-R.1** Merge gate, remaining steps in order: (a) finish the open amendments PR2-4, PR2-7, PR2-10, P1-7.2, P1-7.3, and P1-7.5; (b) write the live checks D1 to D7; (c) extend the handback gate for `test-lead`; (d) merge; (e) pull, run the sync, restart; (f) re-run the architect probe in LC-8.
 - <a id="pr2-d"></a>**PR2-D** Live checks D1 to D7 are named in the merge gate but not defined anywhere. Define them before the merge.
 
 ## Live checks
@@ -211,6 +220,8 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - <a id="lc-7"></a>**LC-7** After the restart, the session notice lists `gherkin-writer`, `parameter-tester`, and `test-writer` as available. A verbatim listing check could not run: `docs` subagents receive no Available-agent-types block. `[live]` `[reasoned]`
    Check run after restart: the `docs` dispatch to quote the agent-types block could not run, because `docs` subagents receive no such block. Evidence used instead: the post-restart session notice lists `gherkin-writer`, `parameter-tester`, and `test-writer`. A stronger check would be a verbatim listing from the main thread or the architect, if one is needed. `[live]` `[reasoned]`
 - <a id="lc-8"></a>**LC-8** After the sync and a restart, re-run the architect-to-`docs` probe. It now goes through `agent-allowlist-guard.sh docs`, so the earlier probe no longer covers it.
+- <a id="lc-9"></a>**LC-9** After the restart, a test-lead re-dispatched over a carried strike-two slice blocks that slice at once, with no specialist dispatched.
+- <a id="lc-10"></a>**LC-10** After the restart, a blocked slice whose architect ADDRESSES line cites file:line resets to zero, and a second reset is refused until the user approves.
 
 ## Scripts
 
@@ -234,7 +245,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 ## Open decisions for the user
 
 1. <a id="od-1"></a>**OD-1** Resolved: FO fix merged to main in PR #5.
-2. <a id="od-2"></a>**OD-2** Route the remaining PR #2 items: PR2-3, PR2-4, PR2-7, PR2-10, P1-7.2, P1-7.3, and P1-7.5.
+2. <a id="od-2"></a>**OD-2** Route the remaining PR #2 items: PR2-4, PR2-7, PR2-10, P1-7.2, P1-7.3, and P1-7.5.
 3. <a id="od-3"></a>**OD-3** Resolved: the review file was removed in PR #5 (8af4c7d). Its last committed version is in `2357fa1`.
 4. <a id="od-4"></a>**OD-4** Resolved: `claude --version` returned 2.1.337.
 5. <a id="od-5"></a>**OD-5** Push the tracker edits? They sit uncommitted on test-lead-pipeline. Commit on request.

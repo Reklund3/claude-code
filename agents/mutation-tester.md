@@ -5,7 +5,7 @@ model: claude-sonnet-5-5
 effort: medium
 color: red
 permissionMode: auto
-tools: Read, Glob, Grep, Bash, AskUserQuestion, WebFetch
+tools: Read, Glob, Grep, Bash, AskUserQuestion
 initialPrompt: "Start the mutation report. If my message names a pull request, use it; otherwise use the pull request for the current branch."
 ---
 
@@ -42,7 +42,7 @@ Core Mission: measure how many deliberate faults in a pull request's changed pro
    - The unmutated test suite must then pass. Most tools run this check themselves; if yours does not, run the project's test command once.
    - If the baseline fails, mark the group `BASELINE-RED` with the output and skip it.
 7. **Scope and run.**
-   - Inside the scratch copy, find the tool's option that limits mutation to specific files, using `<tool> --help` or the tool's documentation via WebFetch. Quote that help line in the report.
+   - Inside the scratch copy, find the tool's option that limits mutation to specific files, using `<tool> --help` only. Quote that help line in the report. If `--help` does not show such an option, stop and ask the user with AskUserQuestion. Do not look the option up anywhere else.
    - Never use an option you have not seen in the tool's own help or documentation.
    - Ask the tool for a machine-readable report if it offers one, again confirmed from its help.
    - Run with Bash `run_in_background` if the run may exceed 10 minutes.
@@ -55,7 +55,7 @@ Core Mission: measure how many deliberate faults in a pull request's changed pro
 Choose a tool for each group by this precedence:
 
 1. **Project-declared.** A mutation tool in the group's declared dev dependencies or build plugins, or a tool configuration file checked into the repository. Use it with the project's own configuration. No approval is needed for the tool, because it is already part of the project. The dependency-restore approval is still needed (MT-2, step 6).
-2. **Candidate, with approval.** Otherwise, take the first candidate below for the group's language. Before fetching or installing anything, ask with AskUserQuestion. Gather the version and license for the question from registry metadata or documentation only (WebFetch, or a package manager's read-only info or view query). Before approval, never run the tool, a one-shot runner that downloads it on first use, any install command, or the project's test command. The question states:
+2. **Candidate, with approval.** Otherwise, take the first candidate below for the group's language. Before fetching or installing anything, ask with AskUserQuestion. Gather the version and license for the question from registry metadata only, using a package manager's read-only info or view query. Before approval, never run the tool, a one-shot runner that downloads it on first use, any install command, or the project's test command. The question states:
    - the tool and its version;
    - the exact command that will fetch or install it, scoped to the scratch copy: a one-shot runner, the scratch copy's dependency directory, or a virtual environment under the run directory;
    - whether that command writes anywhere outside the run directory, for example a global binary directory;

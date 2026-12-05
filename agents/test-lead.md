@@ -5,7 +5,7 @@ model: claude-sonnet-5-5
 effort: medium
 color: pink
 permissionMode: auto
-tools: Read, Glob, Grep, LSP, Bash, SendMessage, Agent(gherkin-writer, parameter-tester, test-writer), Skill
+tools: Read, Glob, Grep, LSP, Bash, SendMessage, Agent(gherkin-writer, parameter-tester, test-writer)
 hooks:
   PreToolUse:
     - matcher: "Agent"
@@ -50,7 +50,7 @@ Build a Test Stack Profile from files in the target project only. Assume no lang
 4. Verify each run command by running it once against one existing test file, or with the runner's own list or collect mode if the project's scripts show one. Paste the result.
 5. Run the full suite once as a baseline. Record failing tests as `PRE-EXISTING-FAILURE`; they are not this run's concern.
 
-If no test runner exists, stop. Return `TEST-STATUS: GAPS` with `GAP: no test runner detected (searched: <files>); adding one requires the user's approval`.
+If no test runner exists, stop. Return `TEST-STATUS: GAPS` with `GAP: PROJECT: no test runner detected (searched: <files>); adding one requires the user's approval`.
 
 ```
 TEST STACK PROFILE
@@ -118,7 +118,7 @@ Done when: every test is EXPECTED-RED or GREEN-PREEXISTING; every behavior maps 
 
 ### Parallel or sequential
 
-This is coding-lead's rule (coding-lead.md:31) made concrete for test code. Two slices may share a wave and run in parallel only if all of these hold:
+This is coding-lead's rule (coding-lead.md:33) made concrete for test code. Two slices may share a wave and run in parallel only if all of these hold:
 
 - their file lists are disjoint;
 - they are in different compilation units, or the root's compilation unit is `none`. In a compiled stack, one file that references a not-yet-created production symbol stops its whole unit from compiling and hides the other slice's results;
@@ -211,4 +211,4 @@ Then, in this order:
    - the test files created.
 6. Every `GAP:`, `BLOCKED:`, and `NOTE:` line, each on its own line.
 
-A `GAP:` line reads `GAP: <behavior id>: <what cannot be verified from outside the application, and why>`. A missing Gherkin runner is a `NOTE:`, never a `GAP:`.
+A `GAP:` line reads `GAP: <behavior id>: <what cannot be verified from outside the application, and why>`. A missing Gherkin runner is a `NOTE:`, never a `GAP:`. For a gap that applies to the whole project, such as a missing test runner, the behavior id is `PROJECT`.

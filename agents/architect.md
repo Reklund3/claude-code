@@ -11,7 +11,7 @@ hooks:
     - matcher: "Agent"
       hooks:
         - type: command
-          command: "$HOME/.claude/hooks/architect-agent-guard.sh"
+          command: "$HOME/.claude/hooks/agent-allowlist-guard.sh docs"
           onFailure: "block"
 ---
 

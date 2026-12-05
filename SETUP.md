@@ -11,6 +11,14 @@ The same global-vs-project split applies to hooks and settings below. Pick one s
 
 **Shortcut:** for a **global** install, you can skip the manual `cp` commands in this section and in step 2 below by running `./scripts/sync-claude-config.sh` once after cloning. It symlinks every file in `agents/*.md` and `hooks/*.sh` (including `coding-lead.md` and `test-lead.md`) into `~/.claude/agents/` and `~/.claude/hooks/`, so `git pull` alone keeps their content current afterward — re-run the script only if agent or hook *files* are added, removed, or renamed upstream, not for ordinary edits to existing files. It only supports the global scope; for a project-scoped install, use the manual steps below instead (see the note on `coding-lead.md` and `test-lead.md` in the Project-scoped block just below).
 
+### Updating an installed checkout
+
+1. `git pull` in the repo checkout.
+2. Run `scripts/sync-claude-config.sh` from the same checkout.
+3. Restart Claude Code before starting any new session.
+
+Do not sync before pulling. The sync links only the files that are present in the checkout at that moment. If a pull adds a new guard script, such as `agent-allowlist-guard.sh`, and the sync has not run after the pull, every `Agent` call from `test-lead` or `coding-lead` is refused, because those guards use `onFailure: "block"`.
+
 Pick one:
 
 **Global (all projects, all sessions):**
@@ -48,23 +56,22 @@ If `~/.claude/settings.json` already has content (e.g. an `env` block — see st
 
 ## 2. Install the hooks
 
-The `hooks/` directory has four scripts, all stable and documented below.
+The `hooks/` directory has three scripts, all stable and documented below.
 
 | Script | Status |
 | :--- | :--- |
-| `agent-allowlist-guard.sh` | Stable |
-| `architect-agent-guard.sh` | Stable |
+| `agent-allowlist-guard.sh` | Stable (also the architect's guard, with `docs`) |
 | `post-edit-format.sh` | Stable |
 | `pre-handback-architect-gate.sh` | Stable |
 
-For all four stable hooks: copy the script to the hooks directory for your chosen scope, and make it executable.
+For all three stable hooks: copy the script to the hooks directory for your chosen scope, and make it executable.
 
 **Global:**
 
 ```bash
 mkdir -p ~/.claude/hooks
-cp hooks/agent-allowlist-guard.sh hooks/architect-agent-guard.sh hooks/post-edit-format.sh hooks/pre-handback-architect-gate.sh ~/.claude/hooks/
-chmod +x ~/.claude/hooks/agent-allowlist-guard.sh ~/.claude/hooks/architect-agent-guard.sh ~/.claude/hooks/post-edit-format.sh ~/.claude/hooks/pre-handback-architect-gate.sh
+cp hooks/agent-allowlist-guard.sh hooks/post-edit-format.sh hooks/pre-handback-architect-gate.sh ~/.claude/hooks/
+chmod +x ~/.claude/hooks/agent-allowlist-guard.sh ~/.claude/hooks/post-edit-format.sh ~/.claude/hooks/pre-handback-architect-gate.sh
 ```
 
 *(Or run `./scripts/sync-claude-config.sh` once instead of the manual steps above — see the shortcut note in step 1.)*
@@ -73,8 +80,8 @@ chmod +x ~/.claude/hooks/agent-allowlist-guard.sh ~/.claude/hooks/architect-agen
 
 ```bash
 mkdir -p .claude/hooks
-cp hooks/agent-allowlist-guard.sh hooks/architect-agent-guard.sh hooks/post-edit-format.sh hooks/pre-handback-architect-gate.sh .claude/hooks/
-chmod +x .claude/hooks/agent-allowlist-guard.sh .claude/hooks/architect-agent-guard.sh .claude/hooks/post-edit-format.sh .claude/hooks/pre-handback-architect-gate.sh
+cp hooks/agent-allowlist-guard.sh hooks/post-edit-format.sh hooks/pre-handback-architect-gate.sh .claude/hooks/
+chmod +x .claude/hooks/agent-allowlist-guard.sh .claude/hooks/post-edit-format.sh .claude/hooks/pre-handback-architect-gate.sh
 ```
 
 ### `agent-allowlist-guard.sh`
@@ -219,7 +226,7 @@ If `~/.claude/settings.json` already has other top-level keys (e.g. `agent` from
 
 ## 4. Verify the install
 
-- `ls -la ~/.claude/hooks/` (or `.claude/hooks/`) — confirm all four hook scripts are present and executable (`-rwxr-xr-x`).
+- `ls -la ~/.claude/hooks/` (or `.claude/hooks/`) — confirm all three hook scripts are present and executable (`-rwxr-xr-x`).
 - `ls ~/.claude/agents/` (or `.claude/agents/`) — confirm all ten `agents/*.md` files copied over. A global install made with `scripts/sync-claude-config.sh` before `agents/docs.md` existed needs the script re-run once (see step 1).
 - Start a session and confirm `boss` is the active agent (it should identify itself as the executive orchestrator, not dispatch tests/code before decomposing the request).
 - Give `boss` a trivial multi-step request and confirm the pipeline actually reaches `coding-lead`, and that `coding-lead` can successfully dispatch a `coder` (i.e. `agent-allowlist-guard.sh` isn't blocking the one `subagent_type` it's supposed to allow). Also confirm that Phase 2 reaches `test-lead`, that `test-lead` can dispatch `gherkin-writer`, `parameter-tester`, and `test-writer`, and that it is refused `coder`.

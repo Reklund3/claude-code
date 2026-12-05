@@ -14,7 +14,7 @@ The pipeline follows a strict sequence to ensure design-led implementation:
 
 Support agent (not a pipeline phase):
 
-- **`docs` (Reference lookup)**: Read-only (`Read`, `WebFetch`, `WebSearch`). `boss` dispatches it to pull API reference pages verbatim with source URLs. `coding-lead` cannot dispatch it, because its guard hook allows only `coder`.
+- **`docs` (Reference lookup)**: Read-only (`Read`, `Grep`, `Glob`, `LSP`, `WebFetch`, `WebSearch`; no Bash, Edit, Write, or Agent). `boss` dispatches it to pull reference text verbatim with source URLs. `coding-lead` cannot dispatch it, because its guard hook allows only `coder`.
 
 ## Critical Operational Rules
 

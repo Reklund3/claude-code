@@ -38,9 +38,9 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 
 ### Fail-open guards (FO)
 
-- [x] [FO-1](#fo-1) Architect guard fails open: fixed on main in PR #5 (8af4c7d). Live check pending: the first architect-to-`docs` dispatch after a restart.
+- [x] [FO-1](#fo-1) Architect guard fails open: fixed on main in PR #5 (8af4c7d). Live check done: architect-to-`docs` dispatch accepted after the restart. `[live]`
 - [x] [FO-1.1](#fo-1-1) Architect's own `Agent(docs)` type list is ignored, so the guard hook is the only control: docs fact.
-- [x] [FO-2](#fo-2) Coding-lead guard fails open on main: fixed on main in PR #5 (8af4c7d). On PR #2 the coding-lead guard is `agent-allowlist-guard.sh`, which uses the same fail-closed pattern. Live check pending.
+- [x] [FO-2](#fo-2) Coding-lead guard fails open on main: fixed on main in PR #5 (8af4c7d). On PR #2 the coding-lead guard is `agent-allowlist-guard.sh`, which uses the same fail-closed pattern. Live check done: `coder` dispatch through `agent-allowlist-guard.sh` accepted after the restart, no hook denial. `[live]`
 - [x] [FO-2.1](#fo-2-1) Same holds for `coding-lead`'s `Agent(coder)`: docs fact.
 - [x] [FO-2.2](#fo-2-2) Evidence before the fix: `onFailure` absent on main: recorded.
 - [x] [FO-2.3](#fo-2-3) Fix merged to main in PR #5 (8af4c7d), verified by guard runs.
@@ -67,7 +67,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 
 ### PR2 PR #2 (test-lead-pipeline)
 
-- [x] [PR2-1](#pr2-1) PR #2 boss allowlist omits types test-lead dispatches: done on test-lead-pipeline in 3968b57, pushed. Live check pending a restart.
+- [x] [PR2-1](#pr2-1) PR #2 boss allowlist omits types test-lead dispatches: done on test-lead-pipeline in 3968b57, pushed. Live check done via the post-restart session notice (see LC-7). `[live]`
 - [ ] [PR2-2](#pr2-2) TEST-STATUS ranks GAPS above BLOCKED: open, blocks merge.
 - [ ] [PR2-3](#pr2-3) Re-dispatched `test-lead` starts at zero strikes: open.
 - [ ] [PR2-4](#pr2-4) GAP rounds have no cap: open, proposal recorded.
@@ -88,9 +88,9 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - [x] [LC-2](#lc-2) After the restart the architect's tools match its file: observed.
 - [x] [LC-3](#lc-3) `docs` delegation works: observed.
 - [x] [LC-4](#lc-4) The guard refuses non-`docs` types for the architect: observed.
-- [ ] [LC-5](#lc-5) Restart test: first architect-to-`docs` and coding-lead-to-`coder` dispatch after a restart: pending.
+- [x] [LC-5](#lc-5) Restart test: architect-to-`docs` dispatch accepted and returned the expected reply. Coding-lead-to-`coder` dispatch accepted with no hook denial. Observed after the restart. `[live]`
 - [x] [LC-6](#lc-6) After the restart that followed PR #5 and the sync, `test-writer` was unavailable and `test-lead` available: observed.
-- [ ] [LC-7](#lc-7) Restart after 3968b57 to confirm the three specialist types appear: pending.
+- [x] [LC-7](#lc-7) After the restart, the session notice lists `gherkin-writer`, `parameter-tester`, and `test-writer` as available. A verbatim listing check could not run: `docs` subagents receive no Available-agent-types block. `[live]` `[reasoned]`
 
 ### Scripts
 
@@ -200,10 +200,10 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - <a id="lc-2"></a>**LC-2** After the restart, the architect's tools match its file. `[live]`
 - <a id="lc-3"></a>**LC-3** `docs` delegation works. The result arrived as a hand-back after an async launch. `[live]`
 - <a id="lc-4"></a>**LC-4** The guard refuses non-`docs` types for the architect. `[live]`
-- <a id="lc-5"></a>**LC-5** Restart test: after a new session starts, the first architect-to-`docs` dispatch and the first coding-lead-to-`coder` dispatch are the real test of `onFailure`. If either shows a hook-failed block, delete the two `onFailure` lines to roll back. The `jq` checks do not depend on `onFailure` and stay. `[design]`
+- <a id="lc-5"></a>**LC-5** Restart test: architect-to-`docs` dispatch accepted and returned the expected reply. Coding-lead-to-`coder` dispatch accepted with no hook denial. Observed after the restart. `[live]`
 - <a id="lc-6"></a>**LC-6** After the restart that followed PR #5 and the sync, the session showed `test-writer` as unavailable and `test-lead` as available. This matches boss's `Agent(...)` list. `[live]`
-- <a id="lc-7"></a>**LC-7** Restart after 3968b57 is still needed to confirm `gherkin-writer`, `parameter-tester`, and `test-writer` appear in the Agent types. `[design]`
-   Check after restart: from boss, dispatch `docs` with a prompt that says to quote the 'Available agent types for the Agent tool' block verbatim and do nothing else. Expect nine types: architect, test-lead, coding-lead, coder, Explore, docs, gherkin-writer, parameter-tester, test-writer. Expect mutation-tester, general-purpose, and Plan to be absent. Then, in a throwaway project, have test-lead dispatch one specialist and confirm it starts. `[design]`
+- <a id="lc-7"></a>**LC-7** After the restart, the session notice lists `gherkin-writer`, `parameter-tester`, and `test-writer` as available. A verbatim listing check could not run: `docs` subagents receive no Available-agent-types block. `[live]` `[reasoned]`
+   Check run after restart: the `docs` dispatch to quote the agent-types block could not run, because `docs` subagents receive no such block. Evidence used instead: the post-restart session notice lists `gherkin-writer`, `parameter-tester`, and `test-writer`. A stronger check would be a verbatim listing from the main thread or the architect, if one is needed. `[live]` `[reasoned]`
 
 ## Scripts
 

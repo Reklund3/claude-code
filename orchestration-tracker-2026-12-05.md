@@ -55,12 +55,15 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - [x] [BA-1.1](#ba-1-1) Retraction: `coder` must stay in boss's `Agent(...)` list.
 - [x] [BA-1.2](#ba-1-2) Live evidence: omitting `coder` made a coding-lead report that `coder` did not exist.
 - [x] [BA-1.3](#ba-1-3) Docs on `Agent(...)` restrictions for main-thread agents and subagents: docs fact, silent on the session list.
-- [x] [BA-1](#ba-1) Boss allowlist must keep `coder` and `docs`: done on main (PR #5) and on test-lead-pipeline (3968b57). Mechanism still open, see BA-1.7.
+- [x] [BA-1](#ba-1) Boss allowlist must keep `coder` and `docs`: done on main (PR #5) and on test-lead-pipeline (3968b57). Mechanism researched; see BA-1.7.
 - [x] [BA-1.4](#ba-1-4) `agents/boss.md:23` says `coder` must stay in the allowlist: done.
 - [x] [BA-1.5](#ba-1-5) `AGENTS.md` "Agent Allowlist in boss" bullet: done.
 - [x] [BA-1.6](#ba-1-6) `boss.md` on test-lead-pipeline lists the three specialist types (3968b57): done.
-- [ ] [BA-1.7](#ba-1-7) Architect research on the visibility mechanism: pending.
+- [x] [BA-1.7](#ba-1-7) Architect research on the visibility mechanism: done. Recommendation is to keep the specialists in boss's list (3968b57). No documented way to decouple them was found.
 - [x] [BA-1.8](#ba-1-8) History: `coder` and `Explore` entered the list in `47693d0`.
+- [x] [BA-1.9](#ba-1-9) Options considered for decoupling the specialist types from boss's list: all rejected or not viable.
+- [x] [BA-1.10](#ba-1-10) Live evidence fits a fixed session list: the architect's session still lists the six pre-3968b57 types until a restart.
+- [x] [BA-1.11](#ba-1-11) Effective set for a lead: session set, filtered by boss's list, intersected with the lead's guard.
 
 ### PR2 PR #2 (test-lead-pipeline)
 
@@ -118,7 +121,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 
 ### Pending verifications
 
-- [ ] [PV-1](#pv-1) Allowlist mechanism: architect research in progress.
+- [x] [PV-1](#pv-1) Allowlist mechanism: resolved by architect research. The docs do not say whether the main-thread list decides which types a session lists; the live evidence fits that it does.
 - [ ] [PV-2](#pv-2) Hook docs brief: raw hooks.md confirmation outstanding.
 - [ ] [PV-3](#pv-3) Nesting depth: check what `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` means.
 
@@ -168,8 +171,11 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - <a id="ba-1-4"></a>**BA-1.4** Done: `agents/boss.md:23` now says `coder` must stay in the `Agent(...)` allowlist, with the live symptom as the reason. `[file]`
 - <a id="ba-1-5"></a>**BA-1.5** Done: `AGENTS.md` Known Constraints has an "Agent Allowlist in boss" bullet, between "Duplicate-Dispatch Boundary" and "Subagent Deadlock Rule". `[file]`
 - <a id="ba-1-6"></a>**BA-1.6** Done on test-lead-pipeline: `boss.md` tools line lists the three specialist types (3968b57). `[file]`
-- <a id="ba-1-7"></a>**BA-1.7** Architect research on the visibility mechanism is pending; its result will be recorded here. `[pending]`
+- <a id="ba-1-7"></a>**BA-1.7** Architect research on the visibility mechanism: done. Recommendation is to keep the specialists in boss's list (3968b57). No documented way to decouple them was found.
 - <a id="ba-1-8"></a>**BA-1.8** History: `coder` and `Explore` entered the list in commit `47693d0`. `[file]`
+- <a id="ba-1-9"></a>**BA-1.9** Options considered. (b1) permissions allow or deny rules: a deny stops a subagent but the docs do not say it hides the type; it cannot decouple. (b2) bare Agent on boss with a PreToolUse guard: relies on a summary-only docs claim about `agent_type`; it would also fire inside subagents; rejected for now. (b3) no main-thread agent: loses the boss role; not viable. (c) `claude --agent test-lead` as its own session: loses the automatic boss-to-test-lead handoff and the GAPS and BLOCKED escalations. (d) non-subagent specialists: changes the design; rejected. (e1) `--agents` or scope priority: decides definitions only, not the listing. (e2) agent teams: undocumented for type resolution. `[docs-extracted]`, `[reasoned]`.
+- <a id="ba-1-10"></a>**BA-1.10** Live evidence fits a fixed list. The architect's own session listing shows the six types from before 3968b57 (architect, coder, coding-lead, docs, Explore, test-lead). That matches the session start before the boss.md change. A restart is needed for the nine-type list to load. `[live]`, `[reasoned]`.
+- <a id="ba-1-11"></a>**BA-1.11** Effective set for a lead: the session set, filtered by boss's list, intersected with that lead's guard. The lead's own `Agent(...)` list does not filter at runtime. `[live]`, `[reasoned]`.
 
 ## PR2 PR #2 (test-lead-pipeline)
 
@@ -197,6 +203,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - <a id="lc-5"></a>**LC-5** Restart test: after a new session starts, the first architect-to-`docs` dispatch and the first coding-lead-to-`coder` dispatch are the real test of `onFailure`. If either shows a hook-failed block, delete the two `onFailure` lines to roll back. The `jq` checks do not depend on `onFailure` and stay. `[design]`
 - <a id="lc-6"></a>**LC-6** After the restart that followed PR #5 and the sync, the session showed `test-writer` as unavailable and `test-lead` as available. This matches boss's `Agent(...)` list. `[live]`
 - <a id="lc-7"></a>**LC-7** Restart after 3968b57 is still needed to confirm `gherkin-writer`, `parameter-tester`, and `test-writer` appear in the Agent types. `[design]`
+   Check after restart: from boss, dispatch `docs` with a prompt that says to quote the 'Available agent types for the Agent tool' block verbatim and do nothing else. Expect nine types: architect, test-lead, coding-lead, coder, Explore, docs, gherkin-writer, parameter-tester, test-writer. Expect mutation-tester, general-purpose, and Plan to be absent. Then, in a throwaway project, have test-lead dispatch one specialist and confirm it starts. `[design]`
 
 ## Scripts
 
@@ -227,6 +234,6 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 
 ## Pending verifications
 
-- <a id="pv-1"></a>**PV-1** Allowlist mechanism: architect research in progress. Options and recommendation will be recorded here.
+- <a id="pv-1"></a>**PV-1** Allowlist mechanism: resolved by architect research. The docs do not say whether the main-thread list decides which types a session lists; the live evidence fits that it does.
 - <a id="pv-2"></a>**PV-2** Hook docs brief: received. Results are in the FO section, model-extracted from the hooks page. Raw bytes are not confirmed; a curl of the raw hooks.md would confirm them.
 - <a id="pv-3"></a>**PV-3** Nesting depth: the sub-agents docs say nesting is capped at three layers below the main conversation. The repo `.claude/settings.json` sets `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=2`. Check what that variable means before relying on either number. `[docs]` `[open]`

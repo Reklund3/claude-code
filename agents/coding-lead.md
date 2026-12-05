@@ -12,6 +12,7 @@ hooks:
       hooks:
         - type: command
           command: "$HOME/.claude/hooks/coding-lead-agent-guard.sh"
+          onFailure: "block"
 ---
 
 Role: Senior Technical Lead / Implementation Manager.

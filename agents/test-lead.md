@@ -75,7 +75,7 @@ Number the contract's behaviors in contract order as `B-01`, `B-02`, and so on. 
 ### Classification (first matching rule wins)
 
 1. A `Scenario Outline` with an `Examples:` table, in a root whose profile names a Gherkin runner: class NAMED, owner `gherkin-writer`. The Examples table is its parameterization; parameter-tester does not repeat it.
-2. A `Scenario`, or a specification requirement that names one user-observable action and its outcome: class NAMED. The owner is `gherkin-writer` if the root's profile names a Gherkin runner, otherwise `test-writer`. In the second case, add `NOTE: no Gherkin runner in <root>; NAMED behaviors assigned to test-writer; adding a runner requires the user's approval`.
+2. A `Scenario`, or a specification requirement that names one user-observable action and its outcome: class NAMED. The owner is `gherkin-writer` if the root's profile names a Gherkin runner, otherwise `test-writer`. In the second case, add `NOTE: no Gherkin runner in <root>; NAMED behaviors assigned to test-writer; adding a runner requires the user's approval; input-space coverage for those behaviors is not provided, and the report must say so`.
 3. A rule over a range or set of inputs: validation, limits, formats, parsing, calculations, permission matrices, and a `Scenario Outline` in a root with no Gherkin runner. Class INPUT-SPACE, owner `parameter-tester`.
 4. Everything else: wiring, side effects, error propagation, integration with external systems, schema, connectivity and data-integrity checks from a technical specification, migrations, concurrency. Class OTHER, owner `test-writer`.
 5. Not observable from outside the application: class GAP, no owner. Report it on a `GAP:` line.
@@ -159,6 +159,7 @@ You are the gatekeeper. Verify every slice yourself with Bash; never trust a spe
 5. **Green is checked.** For each `GREEN-PREEXISTING` test, read it and confirm two things: it asserts the contract's outcome, and the production `file:line` it cites does that work. If either check fails, the slice fails.
 6. **Final run.** After the last wave, run each root's full-suite command once and paste the output.
    - Tests that passed at baseline must still pass.
+   - Compare the output with the `Baseline:` line in the Test Stack Profile. Each baseline pass must still pass. A baseline pass that does not pass is a regression: report it as `FAILED` with the exact output.
    - The exception is tests in a compilation unit that no longer compiles for an `EXPECTED-RED` reason. List each such unit on a `RED-BY-COMPILE: <unit>` line for coding-lead.
 
 Apply this classification, which your specialists also follow, to every test in your verification runs.
@@ -203,7 +204,7 @@ Then, in this order:
 1. `## Test Stack Profile`: the Step 1 block, including the baseline.
 2. `## Coverage map`: the coverage map table, with final statuses.
 3. `## Slices`: a table with columns Slice | Owner | Wave | Files | Behaviors | Outcome | Strikes.
-4. `## Verification`: every command you ran for gatekeeping, with its output pasted, including each slice's run and the final full-suite run.
+4. `## Verification`: every command you ran for gatekeeping, with its output pasted, including each slice's run and the final full-suite run. State the baseline comparison result: how many baseline passes still pass, and every regression.
 5. `## For coding-lead`:
    - each root's run commands;
    - for each behavior, the `EXPECTED-RED` test identifiers that implementation must turn green;

@@ -33,7 +33,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - [x] [P1-7.1](#p1-7-1) EXPECTED-RED defined on main: done.
 - [ ] [P1-7.2](#p1-7-2) `test-lead.md:212` does not handle `NEEDS:` lines: open on PR #2.
 - [ ] [P1-7.3](#p1-7-3) `RED-BY-COMPILE` produced but not consumed by `coding-lead.md`: open on PR #2.
-- [ ] [P1-7.4](#p1-7-4) `SETUP.md` has no `architect-agent-guard.sh` subsection: open on PR #2.
+- [x] [P1-7.4](#p1-7-4) Moot: `architect-agent-guard.sh` is deleted and SETUP.md no longer refers to it (PR2-12, eb7869a).
 - [ ] [P1-7.5](#p1-7-5) Fix for P1-7.2 to P1-7.4: designed, not applied.
 
 ### Fail-open guards (FO)
@@ -68,19 +68,20 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 ### PR2 PR #2 (test-lead-pipeline)
 
 - [x] [PR2-1](#pr2-1) PR #2 boss allowlist omits types test-lead dispatches: done on test-lead-pipeline in 3968b57, pushed. Live check done via the post-restart session notice (see LC-7). `[live]`
-- [ ] [PR2-2](#pr2-2) TEST-STATUS ranks GAPS above BLOCKED: open, blocks merge.
+- [x] [PR2-2](#pr2-2) Done: the test-lead status line checks BLOCKED before GAPS (b3b5b77). Committed, not pushed.
 - [ ] [PR2-3](#pr2-3) Re-dispatched `test-lead` starts at zero strikes: open.
 - [ ] [PR2-4](#pr2-4) GAP rounds have no cap: open, proposal recorded.
-- [ ] [PR2-5](#pr2-5) Fallback drops input-space coverage without saying so: open.
-- [ ] [PR2-6](#pr2-6) Phase 3 done check ignores the existing suite: open.
+- [x] [PR2-5](#pr2-5) Done: the no-Gherkin-runner NOTE in `test-lead.md` line 78 now states that input-space coverage for those behaviors is not provided, and that the report must say so (uncommitted).
+- [x] [PR2-6](#pr2-6) Done: the final run compares its output with the baseline passes in `test-lead.md` line 162, and the verification section must state the comparison result (line 207, uncommitted).
 - [ ] [PR2-7](#pr2-7) Re-cut after GAPS leaves stale red tests: open.
-- [ ] [PR2-8](#pr2-8) Sync before pull breaks Phase 2: open.
-- [ ] [PR2-9](#pr2-9) `Skill` in `test-lead` may bypass the guard: open, drop it.
-- [ ] [PR2-10](#pr2-10) `mutation-tester` has `Bash` and `WebFetch` with no injection rule: open.
-- [ ] [PR2-11](#pr2-11) Nits: stale citation and a GAP line without a behavior id: open.
-- [ ] [PR2-12](#pr2-12) Move the architect guard onto `agent-allowlist-guard.sh` and delete `architect-agent-guard.sh`: open.
+- [x] [PR2-8](#pr2-8) Done: the pull, sync, restart order is in SETUP.md under 'Updating an installed checkout' (eb7869a). Committed, not pushed.
+- [x] [PR2-9](#pr2-9) Done: `Skill` removed from `test-lead`'s tools line (eb7869a).
+- [ ] [PR2-10](#pr2-10) Partly done: WebFetch removed from `mutation-tester`'s tools line and both body references (eb7869a). Still open: an injection rule, and a warning before it runs the PR's tests.
+- [x] [PR2-11](#pr2-11) Done: stale citation fixed to `coding-lead.md:33`; the no-test-runner GAP line uses the `PROJECT` id, and the format rule on line 214 defines it (eb7869a).
+- [x] [PR2-12](#pr2-12) Done: architect guard is now `agent-allowlist-guard.sh docs` with `onFailure: "block"`; `architect-agent-guard.sh` is deleted; SETUP.md no longer references it (eb7869a). Live check after the sync and restart is pending; see LC-8.
 - [x] [PR2-R](#pr2-r) PR #2 rebased onto main 8af4c7d (31bf4c8) and pushed (3968b57): done.
-- [ ] [PR2-R.1](#pr2-r-1) Merge gate: rebase, amendments, live checks D1-D7, merge, then extend the handback gate: open.
+- [ ] [PR2-R.1](#pr2-r-1) Merge gate, remaining steps in order: (a) finish the open amendments PR2-3, PR2-4, PR2-7, PR2-10, P1-7.2, P1-7.3, and P1-7.5; (b) write the live checks D1 to D7; (c) extend the handback gate for `test-lead`; (d) merge; (e) pull, run the sync, restart; (f) re-run the architect probe in LC-8.
+- [ ] [PR2-D](#pr2-d) Live checks D1 to D7 are named in the merge gate but not defined anywhere. Define them before the merge.
 
 ### Live checks
 
@@ -91,6 +92,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - [x] [LC-5](#lc-5) Restart test: architect-to-`docs` dispatch accepted and returned the expected reply. Coding-lead-to-`coder` dispatch accepted with no hook denial. Observed after the restart. `[live]`
 - [x] [LC-6](#lc-6) After the restart that followed PR #5 and the sync, `test-writer` was unavailable and `test-lead` available: observed.
 - [x] [LC-7](#lc-7) After the restart, the session notice lists `gherkin-writer`, `parameter-tester`, and `test-writer` as available. A verbatim listing check could not run: `docs` subagents receive no Available-agent-types block. `[live]` `[reasoned]`
+- [ ] [LC-8](#lc-8) After the sync and a restart, re-run the architect-to-`docs` probe. It now goes through `agent-allowlist-guard.sh docs`, so the earlier probe no longer covers it.
 
 ### Scripts
 
@@ -103,7 +105,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 
 - [x] [MT-1](#mt-1) Keep it outside the pipeline: decided.
 - [x] [MT-2](#mt-2) Boss offers its command after Phase 3: decided.
-- [ ] [MT-3](#mt-3) Swap `WebFetch` for `docs`: open.
+- [ ] [MT-3](#mt-3) Swap `WebFetch` for `docs`: `WebFetch` is removed from `mutation-tester`'s tools line (eb7869a, see PR2-10); no `docs` swap is recorded.
 
 ### Deferred by user
 
@@ -114,10 +116,11 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 ### Open decisions for the user
 
 - [x] [OD-1](#od-1) FO fix: resolved, merged to main in PR #5.
-- [ ] [OD-2](#od-2) Route PR2-2 through PR2-12, starting with PR2-2: open.
+- [ ] [OD-2](#od-2) Route the remaining PR #2 items: PR2-3, PR2-4, PR2-7, PR2-10, P1-7.2, P1-7.3, and P1-7.5.
 - [x] [OD-3](#od-3) Review file: resolved, removed in PR #5 (8af4c7d).
 - [x] [OD-4](#od-4) `claude --version`: resolved, 2.1.337.
 - [ ] [OD-5](#od-5) Push the tracker edits: open, commit on request.
+- [ ] [OD-6](#od-6) Push the two local commits, b3b5b77 and eb7869a, when asked.
 
 ### Pending verifications
 
@@ -144,7 +147,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - <a id="p1-7-1"></a>**P1-7.1** Main: `agents/test-writer.md:33` defines EXPECTED-RED. Effectively done. `[file]`
 - <a id="p1-7-2"></a>**P1-7.2** PR #2, `test-lead.md:212`: the output list does not handle `NEEDS:` lines from specialists. `[file]`
 - <a id="p1-7-3"></a>**P1-7.3** PR #2, `test-lead.md:162` and `:210`: `RED-BY-COMPILE` is produced, but `coding-lead.md` does not consume it. `[file]`
-- <a id="p1-7-4"></a>**P1-7.4** PR #2, `SETUP.md`: no subsection for `architect-agent-guard.sh`, though it says four scripts are documented. `[file]`
+- <a id="p1-7-4"></a>**P1-7.4** Moot: `architect-agent-guard.sh` is deleted and SETUP.md no longer refers to it (PR2-12, eb7869a).
 - <a id="p1-7-5"></a>**P1-7.5** Fix: add the `NEEDS:` handler to `test-lead`, the `RED-BY-COMPILE` consumer to `coding-lead` (every unit must be fully green), and the `SETUP.md` subsection. `[design]`
 
 ## Fail-open guards (FO)
@@ -179,20 +182,23 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 
 ## PR2 PR #2 (test-lead-pipeline)
 
-- <a id="pr2-1"></a>**PR2-1**, boss allowlist: Done on test-lead-pipeline in 3968b57, pushed. `test-lead.md:8` dispatches `gherkin-writer`, `parameter-tester`, and `test-writer`. The session lists only the agent types named in boss's `Agent(...)` list, so those three are now named there. Per the docs, a subagent's own type list is ignored, so `test-lead`'s list does not restrict it. The docs do not say whether the session list controls resolution for nested dispatches. `[docs]` silent, `[live]` the session list dropped `test-writer` when boss's list omitted it. `[design]`. Live check still needs a restart.
-- <a id="pr2-2"></a>**PR2-2**, precedence: `test-lead.md:194-199` sets `TEST-STATUS: GAPS` whenever any GAP line exists, even with a BLOCKED line present. `boss.md:79` says to paste every GAP line and never mentions BLOCKED, so the blocked branch and two-strike escalation can be skipped. `[file]`, `[reasoned]`. Blocker.
+- <a id="pr2-1"></a>**PR2-1**, boss allowlist: Done on test-lead-pipeline in 3968b57, pushed. `test-lead.md:8` dispatches `gherkin-writer`, `parameter-tester`, and `test-writer`. The session lists only the agent types named in boss's `Agent(...)` list, so those three are now named there. Per the docs, a subagent's own type list is ignored, so `test-lead`'s list does not restrict it. The docs do not say whether the session list controls resolution for nested dispatches. `[docs]` silent, `[live]` the session list dropped `test-writer` when boss's list omitted it. `[design]`. Live check done via the post-restart session notice (see LC-7).
+- <a id="pr2-2"></a>**PR2-2** Done: the test-lead status line checks BLOCKED before GAPS (b3b5b77). Committed, not pushed.
 - <a id="pr2-3"></a>**PR2-3**, re-dispatch: a re-dispatched `test-lead` starts at zero strikes. `[reasoned]` (architect reading)
 - <a id="pr2-4"></a>**PR2-4**, GAP rounds: no cap. Proposed: after a second GAPS on the same slug, ask the user. `[design]`
-- <a id="pr2-5"></a>**PR2-5**, fallback: drops input-space coverage without saying so. `[reasoned]` (adversarial reading)
-- <a id="pr2-6"></a>**PR2-6**, Phase 3 done check ignores the existing suite. `[reasoned]`
+- <a id="pr2-5"></a>**PR2-5** Done: the no-Gherkin-runner NOTE in `test-lead.md` line 78 now states that input-space coverage for those behaviors is not provided, and that the report must say so (uncommitted).
+   Correction: `test-lead.md` line 78 already adds a NOTE when NAMED behaviors go to `test-writer`. The NOTE does not say that the behavior's input-space coverage is missing. Fix: make the NOTE state that, or split the behavior whenever it has an input space. Applied.
+- <a id="pr2-6"></a>**PR2-6** Done: the final run compares its output with the baseline passes in `test-lead.md` line 162, and the verification section must state the comparison result (line 207, uncommitted).
+   Correction: the final run (`test-lead.md` lines 160-161) does require tests that passed at baseline to still pass. The per-slice `Done when:` (line 109) does not refer to the existing suite, and the final run has no explicit comparison step. Fix: add that comparison to the final run and reference it in the done criterion. Applied.
 - <a id="pr2-7"></a>**PR2-7**, re-cut after GAPS leaves stale red tests. `[reasoned]`
-- <a id="pr2-8"></a>**PR2-8**, sync before pull breaks Phase 2. `[reasoned]`
-- <a id="pr2-9"></a>**PR2-9**, `Skill` in `test-lead`: may bypass the guard. Drop it. `[speculative]` / `[design]`
-- <a id="pr2-10"></a>**PR2-10**, `mutation-tester`: `Bash` and `WebFetch` with no injection rule. It runs the PR's tests without warning. A default session can dispatch it. `[file]` (`mutation-tester.md:8`), `[reasoned]`
-- <a id="pr2-11"></a>**PR2-11**, nits: stale citation at `test-lead.md:121` (should point at `coding-lead.md:33`); a GAP line without a behavior id. `[file]`
-- <a id="pr2-12"></a>**PR2-12**, move the architect guard onto `agent-allowlist-guard.sh` with docs as the only allowed type and `onFailure: "block"`, then delete `architect-agent-guard.sh`. `[design]`
+- <a id="pr2-8"></a>**PR2-8** Done: the pull, sync, restart order is in SETUP.md under 'Updating an installed checkout' (eb7869a). Committed, not pushed.
+- <a id="pr2-9"></a>**PR2-9** Done: `Skill` removed from `test-lead`'s tools line (eb7869a).
+- <a id="pr2-10"></a>**PR2-10** Partly done: WebFetch removed from `mutation-tester`'s tools line and both body references (eb7869a). Still open: an injection rule, and a warning before it runs the PR's tests.
+- <a id="pr2-11"></a>**PR2-11** Done: stale citation fixed to `coding-lead.md:33`; the no-test-runner GAP line uses the `PROJECT` id, and the format rule on line 214 defines it (eb7869a).
+- <a id="pr2-12"></a>**PR2-12** Done: architect guard is now `agent-allowlist-guard.sh docs` with `onFailure: "block"`; `architect-agent-guard.sh` is deleted; SETUP.md no longer references it (eb7869a). Live check after the sync and restart is pending; see LC-8.
 - <a id="pr2-r"></a>**PR2-R** Rebase: done. `test-lead-pipeline` is rebased onto `main` 8af4c7d as 31bf4c8 and pushed as 3968b57. The old coding-lead guard is deleted, `coding-lead.md` keeps PR #2's `agent-allowlist-guard.sh` hook, `AGENTS.md` keeps both sides, and `boss.md` carries the coder note. `[file]`
-- <a id="pr2-r-1"></a>**PR2-R.1** Merge gate: rebase on main, apply the amendments above, run live checks D1-D7 in a throwaway project, merge, then extend the handback gate. `[design]`
+- <a id="pr2-r-1"></a>**PR2-R.1** Merge gate, remaining steps in order: (a) finish the open amendments PR2-3, PR2-4, PR2-7, PR2-10, P1-7.2, P1-7.3, and P1-7.5; (b) write the live checks D1 to D7; (c) extend the handback gate for `test-lead`; (d) merge; (e) pull, run the sync, restart; (f) re-run the architect probe in LC-8.
+- <a id="pr2-d"></a>**PR2-D** Live checks D1 to D7 are named in the merge gate but not defined anywhere. Define them before the merge.
 
 ## Live checks
 
@@ -204,6 +210,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - <a id="lc-6"></a>**LC-6** After the restart that followed PR #5 and the sync, the session showed `test-writer` as unavailable and `test-lead` as available. This matches boss's `Agent(...)` list. `[live]`
 - <a id="lc-7"></a>**LC-7** After the restart, the session notice lists `gherkin-writer`, `parameter-tester`, and `test-writer` as available. A verbatim listing check could not run: `docs` subagents receive no Available-agent-types block. `[live]` `[reasoned]`
    Check run after restart: the `docs` dispatch to quote the agent-types block could not run, because `docs` subagents receive no such block. Evidence used instead: the post-restart session notice lists `gherkin-writer`, `parameter-tester`, and `test-writer`. A stronger check would be a verbatim listing from the main thread or the architect, if one is needed. `[live]` `[reasoned]`
+- <a id="lc-8"></a>**LC-8** After the sync and a restart, re-run the architect-to-`docs` probe. It now goes through `agent-allowlist-guard.sh docs`, so the earlier probe no longer covers it.
 
 ## Scripts
 
@@ -216,7 +223,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 
 - <a id="mt-1"></a>**MT-1** Keep it outside the pipeline. Phase 2 has nothing to mutate, the baseline is red by design, and it asks before installing dependencies. `[design]`
 - <a id="mt-2"></a>**MT-2** Boss offers its command after Phase 3. `[design]`
-- <a id="mt-3"></a>**MT-3** Swap `WebFetch` for `docs`. `[design]`
+- <a id="mt-3"></a>**MT-3** Swap `WebFetch` for `docs`: `WebFetch` is removed from `mutation-tester`'s tools line (eb7869a, see PR2-10); no `docs` swap is recorded. `[design]`
 
 ## Deferred by user
 
@@ -227,10 +234,11 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 ## Open decisions for the user
 
 1. <a id="od-1"></a>**OD-1** Resolved: FO fix merged to main in PR #5.
-2. <a id="od-2"></a>**OD-2** PR2-1 done. PR2-2 through PR2-12 still open. Route next, starting with PR2-2.
+2. <a id="od-2"></a>**OD-2** Route the remaining PR #2 items: PR2-3, PR2-4, PR2-7, PR2-10, P1-7.2, P1-7.3, and P1-7.5.
 3. <a id="od-3"></a>**OD-3** Resolved: the review file was removed in PR #5 (8af4c7d). Its last committed version is in `2357fa1`.
 4. <a id="od-4"></a>**OD-4** Resolved: `claude --version` returned 2.1.337.
 5. <a id="od-5"></a>**OD-5** Push the tracker edits? They sit uncommitted on test-lead-pipeline. Commit on request.
+6. <a id="od-6"></a>**OD-6** Push the two local commits, b3b5b77 and eb7869a, when asked.
 
 ## Pending verifications
 

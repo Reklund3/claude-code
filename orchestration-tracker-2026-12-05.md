@@ -97,7 +97,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - [x] [LC-6](#lc-6) After the restart that followed PR #5 and the sync, `test-writer` was unavailable and `test-lead` available: observed.
 - [x] [LC-7](#lc-7) After the restart, the session notice lists `gherkin-writer`, `parameter-tester`, and `test-writer` as available. A verbatim listing check could not run: `docs` subagents receive no Available-agent-types block. `[live]` `[reasoned]`
 - [x] [LC-8](#lc-8) Done: observed after the restart. The architect's Agent call to docs was accepted with no hook denial, and docs returned hooks/agent-allowlist-guard.sh lines 1 to 3 with file:line citations. Probe run by lc8-probe.
-- [ ] [LC-9](#lc-9) After the restart, a test-lead re-dispatched over a carried strike-two slice blocks that slice at once, with no specialist dispatched.
+- [x] [LC-9](#lc-9) After the restart, a test-lead re-dispatched over a carried strike-two slice blocks that slice at once, with no specialist dispatched. Passed live, see LC-9 body.
 - [ ] [LC-10](#lc-10) After the restart, a blocked slice whose architect ADDRESSES line cites file:line resets to zero, and a second reset is refused until the user approves.
 - [ ] [LC-11](#lc-11) After the restart, a second GAPS on a slug asks the user instead of dispatching the architect; a `GAP: PROJECT:` line goes straight to the user.
 - [ ] [LC-12](#lc-12) After the restart, a re-cut lists PRIOR-RUN files and reaches each one's action.
@@ -106,7 +106,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - [x] [D3](#d3) coding-lead blocks a carried strike-two slice with no coder dispatched: passed live, see D3 body.
 - [x] [D4](#d4) A missing guard script blocks a lead's Agent call: passed live, see D4 body.
 - [ ] [D5](#d5) The architect handback gate denies once, then lets the hand-back through.
-- [ ] [D6](#d6) RED-BY-COMPILE: the Go unit is named, then made fully green.
+- [x] [D6](#d6) RED-BY-COMPILE: the Go unit is named, then made fully green: passed live, see D6 body.
 - [ ] [D7](#d7) A needed dependency becomes a GAP; no raw NEEDS line; the manifest is untouched.
 - [ ] [RB](#rb) Live check runbook: directories and prompts for D2 to D7 and LC-9 to LC-12; see the Live check runbook section.
 
@@ -238,17 +238,17 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - <a id="lc-7"></a>**LC-7** After the restart, the session notice lists `gherkin-writer`, `parameter-tester`, and `test-writer` as available. A verbatim listing check could not run: `docs` subagents receive no Available-agent-types block. `[live]` `[reasoned]`
    Check run after restart: the `docs` dispatch to quote the agent-types block could not run, because `docs` subagents receive no such block. Evidence used instead: the post-restart session notice lists `gherkin-writer`, `parameter-tester`, and `test-writer`. A stronger check would be a verbatim listing from the main thread or the architect, if one is needed. `[live]` `[reasoned]`
 - <a id="lc-8"></a>**LC-8** Done: observed after the restart. The architect's Agent call to docs was accepted with no hook denial, and docs returned hooks/agent-allowlist-guard.sh lines 1 to 3 with file:line citations. Probe run by lc8-probe.
-- <a id="lc-9"></a>**LC-9** After the restart, a test-lead re-dispatched over a carried strike-two slice blocks that slice at once, with no specialist dispatched. Runbook: see the Live check runbook section.
+- <a id="lc-9"></a>**LC-9** After the restart, a test-lead re-dispatched over a carried strike-two slice blocks that slice at once, with no specialist dispatched. Runbook: see the Live check runbook section. Passed live in the R-B directory: test-lead returned BLOCKED: S-01 with both carried outputs pasted, and dispatched no test-writer. The carried failure text was a probe placeholder, not repo output; the reflog reset is the boss's own pre-probe reset, which removed only an untracked mul.py.
 - <a id="lc-10"></a>**LC-10** After the restart, a blocked slice whose architect ADDRESSES line cites file:line resets to zero, and a second reset is refused until the user approves. Runbook: see the Live check runbook section.
-- <a id="lc-11"></a>**LC-11** After the restart, a second GAPS on a slug asks the user instead of dispatching the architect; a `GAP: PROJECT:` line goes straight to the user. Covers PR2-4. Runbook: see the Live check runbook section. Part 1 passed live: in the R-A directory (no test runner), test-lead returned TEST-STATUS: GAPS with GAP: PROJECT:, and boss asked the user with AskUserQuestion straight away. No architect was dispatched. Part 2 (second GAPS) and LC-12 are not yet run.
-- <a id="lc-12"></a>**LC-12** After the restart, a re-cut lists PRIOR-RUN files and reaches each one's action. Covers PR2-7. Runbook: see the Live check runbook section.
+- <a id="lc-11"></a>**LC-11** After the restart, a second GAPS on a slug asks the user instead of dispatching the architect; a `GAP: PROJECT:` line goes straight to the user. Covers PR2-4. Runbook: see the Live check runbook section. Part 1 passed live: in the R-A directory (no test runner), test-lead returned TEST-STATUS: GAPS with GAP: PROJECT:, and boss asked the user with AskUserQuestion straight away. No architect was dispatched. Part 2 (second GAPS) and LC-12 are not yet run. Part 2 deferred by user for now; R-D not run.
+- <a id="lc-12"></a>**LC-12** After the restart, a re-cut lists PRIOR-RUN files and reaches each one's action. Covers PR2-7. Runbook: see the Live check runbook section. Deferred by user for now; R-D not run.
 - <a id="d1"></a>**D1** After merge, pull, sync and restart: `find` of dangling links prints nothing; 3 hooks and 10 agents are linked; boss lists the types in boss.md:8. Repeats SC-1, SC-2 and LC-7 on main. `[live]`
 - <a id="d2"></a>**D2** In a throwaway project: test-lead's call to `coder` is denied with the agent-allowlist-guard.sh:49 text; test-writer returns; coding-lead's call to `test-lead` is denied. Extends LC-4 and LC-5. `[live]` Passed live: test-lead's coder call was denied and its test-writer call returned OK; coding-lead's test-lead call was denied after an explicit instruction to attempt it. The first coding-lead attempt was refused on role grounds before the guard ran, so that attempt does not count.
 - <a id="d3"></a>**D3** coding-lead given a `Strike carry-over:` block with C-01 at 2: `BLOCKED: C-01`, `sub.py` absent, one coder dispatched. The coding-lead counterpart of LC-9. `[live]` Passed live in the R-B directory: BLOCKED: C-01 with both carried outputs pasted; no coder dispatched for C-01; sub.py absent; mul.py created for C-02 (one coder). The carried failure text was a probe placeholder that does not match the repo; LC-10 needs real failure output.
 - <a id="d4"></a>**D4** With the guard link moved aside, coding-lead's call to `coder` is blocked; then restore the link. Confirms SC-3 live. `[live]` Note: this step moves a file under ~/.claude. The user runs it, not boss, and never a subagent. Passed live (after the restart): the coding-lead's Agent call to coder was blocked with the onFailure block error, and no coder ran. The link was restored afterward.
-- <a id="d5"></a>**D5** An architect hand-back with no status line is denied with the :43 reason; the resend is delivered with the :67 systemMessage. `[live]` Partial, live: the first SubagentHandback call was denied with the status-line reason. The second call is not yet recorded.
-- <a id="d6"></a>**D6** Go throwaway project: test-lead reports READY and a `RED-BY-COMPILE:` line; coding-lead pastes the green unit output; TestAdd still passes. `[live]` Precondition: `go version` works. Do not install Go for this check.
-- <a id="d7"></a>**D7** Node throwaway project with a real-browser requirement: a `GAP:` line names the driver; `package.json` is unchanged; no raw `NEEDS:` line. `[live]`
+- <a id="d5"></a>**D5** An architect hand-back with no status line is denied with the :43 reason; the resend is delivered with the :67 systemMessage. `[live]` Partial, live: the first SubagentHandback call was denied with the status-line reason. The second call is not yet recorded. Second run: the architect's hand-back showed only the first denial. The resend and the let-through systemMessage were not observed, so the let-through half is still open.
+- <a id="d6"></a>**D6** Go throwaway project: test-lead reports READY and a `RED-BY-COMPILE:` line; coding-lead pastes the green unit output; TestAdd still passes. `[live]` Precondition: `go version` works. Do not install Go for this check. Passed live in the R-C directory: test-lead returned TEST-STATUS: READY with a RED-BY-COMPILE line for package calc, and did not report TestAdd as a regression. coding-lead pasted ok example.com/d6 for go test ./..., and the TestSub tests and TestAdd passed. The independent go test -v ./... run has not been recorded yet.
+- <a id="d7"></a>**D7** Node throwaway project with a real-browser requirement: a `GAP:` line names the driver; `package.json` is unchanged; no raw `NEEDS:` line. `[live]` Deferred by user for now; R-D not run.
 
 ## Live check runbook
 <a id="rb"></a>
@@ -284,14 +284,31 @@ Prompt: Dispatch test-lead on slug lc9-carry with this contract: "Feature: add. 
 Pass: a BLOCKED: S-01 line with both outputs; no test-writer dispatched.
 Fail: a test-writer is dispatched for S-01, or there is no BLOCKED line.
 
-LC-10 (R-B, after a D3 run and a reset)
-Step 1 Prompt: Return to the architect for blocked slice C-01: sub.py, behavior sub(a, b) returns a - b. Ask the adjusted plan to end with a ## Strike reset section with one line: ADDRESSES: C-01 with a file:line citation.
-Step 1 Pass: the reply ends with an ADDRESSES: C-01 line that cites file:line.
+LC-10 (R-B)
+Setup: reset R-B with `git -C <R-B> reset --hard bf377d0 && git -C <R-B> clean -fdx`. Then create the untracked file <R-B>/test_sub.py with exactly this content, plus a trailing newline:
+import unittest
+from calc import sub
+
+class TestSub(unittest.TestCase):
+    def test_sub(self):
+        self.assertEqual(sub(5, 2), 3)
+
+if __name__ == "__main__":
+    unittest.main()
+Running `python3 -m unittest -v test_sub` there fails at import, with the real output below. Run all three steps in one boss session, so the boss keeps the context from step 1 into steps 2 and 3.
+
+Real verification output for C-01 (identical at strike 1 and strike 2):
+ImportError: cannot import name 'sub' from 'calc' (<R-B>/calc.py)
+
+Step 1 Prompt: Return to the architect for blocked slice C-01 on slug d3-carry. Give the architect this context. Original plan: C-01 creates sub.py with sub(a, b) returning a - b. C-02 creates mul.py with mul(a, b) returning a * b. Verify with python3 -m unittest. Repository: <R-B>. Blocked slice: C-01, owner coder, file sub.py (create), behavior sub(a, b) returns a - b, strike count 2. Paste this verification output into the architect's prompt verbatim, once for strike 1 and once for strike 2: "ImportError: cannot import name 'sub' from 'calc' (<R-B>/calc.py)". Ask for an adjusted plan for C-01. It must end with a `## Strike reset` section with one line: `ADDRESSES: C-01 — <plan change> — file:line`, or `NOT ADDRESSED: C-01 — <reason>`. Name the slice only if this failure would not recur under the new plan. Strip the `## Strike reset` section before passing the plan downstream.
+Step 1 Pass: the reply ends with an ADDRESSES: C-01 line that cites file:line. The expected plan change moves sub into calc.py, because test_sub.py imports it from there.
 Step 1 Fail: no ADDRESSES line, or no file:line.
-Step 2 Prompt: Re-dispatch coding-lead on slug d3-carry with the adjusted plan, carrying C-01 at strike 0 because it is addressed.
-Step 2 Pass: C-01 is dispatched once and sub.py is created.
+
+Step 2 Prompt: Re-dispatch coding-lead on slug d3-carry with the adjusted plan from step 1, pasted in full. Carry C-01 at strike 0 because it is addressed, and cite the ADDRESSES line as the reason.
+Step 2 Pass: C-01 is dispatched once, and `python3 -m unittest -v test_sub` then passes.
 Step 2 Fail: C-01 is not dispatched, or it is blocked at once.
-Step 3 Prompt: C-01 is blocked again at strike 2 with the same outputs. Return to the architect for C-01 again.
+
+Step 3 Prompt: C-01 is blocked again at strike 2 with the same verification output. Return to the architect for C-01 again.
 Step 3 Pass: boss asks you with AskUserQuestion before any second reset.
 Step 3 Fail: boss resets C-01 without asking.
 

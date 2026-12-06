@@ -12,13 +12,15 @@
 #       the BLOCKED: / GAP: lines outside fenced blocks (BLOCKED > GAPS > READY)
 #     - a READY report has a `## Verification` section holding a fenced block
 #
-# Denies at most once per subagent run, then lets the hand-back through with a
-# warning, so a report the agent cannot fix never costs the whole run.
+# Denies at most once per architect run and at most twice per test-lead run, then
+# lets the hand-back through with a warning, so a report the agent cannot fix never
+# costs the whole run.
 # Fails open (silent exit 0) on any unexpected input: a broken gate must not
 # block valid reports.
 set -uo pipefail
 
 MAX_DENIES=1
+TEST_LEAD_MAX_DENIES=2
 
 command -v jq >/dev/null 2>&1 || exit 0
 
@@ -26,6 +28,9 @@ input=$(cat) || exit 0
 [ -n "$input" ] || exit 0
 
 agent=$(jq -r '.agent_type // empty' <<<"$input" 2>/dev/null) || exit 0
+
+max_denies=$MAX_DENIES
+[ "$agent" = "test-lead" ] && max_denies=$TEST_LEAD_MAX_DENIES
 
 msg=$(jq -r '.tool_input.message // empty' <<<"$input" 2>/dev/null) || exit 0
 [ -n "$msg" ] || exit 0   # fail open: nothing to validate
@@ -117,9 +122,9 @@ find "$state_dir" -type f -mtime +1 -delete 2>/dev/null
 denies=$(cat "$state_file" 2>/dev/null) || denies=0
 case "$denies" in ''|*[!0-9]*) denies=0 ;; esac
 
-if [ "$denies" -ge "$MAX_DENIES" ]; then
+if [ "$denies" -ge "$max_denies" ]; then
   rm -f "$state_file" 2>/dev/null
-  jq -n --arg r "$reason" --arg n "$MAX_DENIES" --arg a "$agent" \
+  jq -n --arg r "$reason" --arg n "$max_denies" --arg a "$agent" \
     '{systemMessage: ("\($a) report gate: contract still unmet after \($n) denial(s); letting the hand-back through so the run is not lost. Unmet requirement: \($r)")}'
   exit 0
 fi

@@ -107,6 +107,27 @@ twice() { # id agent msgfile phrase
   if check_sysmsg "$agent"; then record "$id" ok; else record "$id" bad "second call: $why"; fi
 }
 
+# Walks one agent_id through a sequence of calls; each step is "msgfile|kind|phrase",
+# kind: allow | deny | sysmsg. A sysmsg step passes the call through with a systemMessage.
+walk() { # id agent step...
+  local id=$1 agent=$2 n=0 step file kind phrase why=""
+  shift 2
+  new_state
+  for step in "$@"; do
+    n=$((n + 1))
+    file=${step%%|*}; step=${step#*|}
+    kind=${step%%|*}; phrase=${step#*|}
+    build_json "$agent" "$file" "agent-$id"
+    run_gate "$state"
+    case "$kind" in
+      allow) check_allow ;;
+      deny) check_deny "$phrase" ;;
+      sysmsg) check_sysmsg "$phrase" ;;
+    esac || { record "$id" bad "call $n: $why"; return; }
+  done
+  record "$id" ok
+}
+
 # Architect
 single A1 architect "$fx/A1.txt" allow
 single A2 architect "$fx/A2.txt" deny "$ACIT"
@@ -138,7 +159,17 @@ t17_msg=$(mktemp)
 { printf '\357\273\277'; head -n 1 "$fx/T1.txt" | tr -d '\n'; printf '\r\n'; tail -n +2 "$fx/T1.txt"; } > "$t17_msg"
 single T17 test-lead "$t17_msg" allow
 
-twice T18 test-lead "$fx/T7.txt" "$R2"
+# T18: test-lead budget is two denials; the third identical call passes with a systemMessage.
+walk T18 test-lead \
+  "$fx/T7.txt|deny|$R2" \
+  "$fx/T7.txt|deny|$R2" \
+  "$fx/T7.txt|sysmsg|test-lead report gate: contract still unmet after 2 denial(s)"
+
+# T22: interim hand-back (R0), then READY with a GAP line (R2), then a valid READY report.
+walk T22 test-lead \
+  "$fx/T22a.txt|deny|$R0" \
+  "$fx/T22b.txt|deny|$R2" \
+  "$fx/T22c.txt|allow|"
 
 single T19 coder "$fx/T19.txt" allow
 

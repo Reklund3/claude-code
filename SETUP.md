@@ -172,7 +172,7 @@ This hook runs `go fmt` (for `.go` files) or `helm lint` (for `Chart.yaml` files
 
 ### `pre-handback-architect-gate.sh`
 
-Purpose: validates architect and test-lead reports (delivered via the `SubagentHandback` tool) against their output contracts. An architect's report needs a `STATUS: DESIGN`/`STATUS: BLOCKED-AMBIGUOUS` preamble plus a `file:line` citation. A test-lead's report needs a `TEST-STATUS:` first line that agrees with its `BLOCKED:` and `GAP:` lines, plus a fenced `## Verification` section for `READY`. The hook denies once and fails open thereafter so a persistent mismatch never blocks the whole run.
+Purpose: validates architect and test-lead reports (delivered via the `SubagentHandback` tool) against their output contracts. An architect's report needs a `STATUS: DESIGN`/`STATUS: BLOCKED-AMBIGUOUS` preamble plus a `file:line` citation. A test-lead's report needs a `TEST-STATUS:` first line that agrees with its `BLOCKED:` and `GAP:` lines, plus a fenced `## Verification` section for `READY`. The hook denies an architect's report once and a test-lead's report twice per run, then fails open so a persistent mismatch never blocks the whole run.
 
 Unlike `agent-allowlist-guard.sh`, this hook is not embedded in an agent's frontmatter — it has to be wired into `settings.json`'s `hooks.PreToolUse` block, the same way `post-edit-format.sh` is wired into `hooks.PostToolUse` above:
 

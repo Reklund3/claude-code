@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
-# PreToolUse / SubagentHandback gate for the `architect` agent.
+# PreToolUse / SubagentHandback gate for the `architect` and `test-lead` agents.
 #
 # Reads the delivered report from .tool_input.message (NOT .last_assistant_message,
 # which holds only the subagent's closing text on v2.1.271+) and enforces
-# architect.md's output contract:
-#   - first line is `STATUS: DESIGN` or `STATUS: BLOCKED-AMBIGUOUS`
-#   - a STATUS: DESIGN report cites at least one file_path:line_number
+# each agent's output contract:
+#   architect (architect.md):
+#     - first line is `STATUS: DESIGN` or `STATUS: BLOCKED-AMBIGUOUS`
+#     - a STATUS: DESIGN report cites at least one file_path:line_number
+#   test-lead (test-lead.md, Output format):
+#     - first line is `TEST-STATUS: BLOCKED`, `GAPS`, or `READY`, and agrees with
+#       the BLOCKED: / GAP: lines outside fenced blocks (BLOCKED > GAPS > READY)
+#     - a READY report has a `## Verification` section holding a fenced block
 #
 # Denies at most once per subagent run, then lets the hand-back through with a
 # warning, so a report the agent cannot fix never costs the whole run.
@@ -21,7 +26,6 @@ input=$(cat) || exit 0
 [ -n "$input" ] || exit 0
 
 agent=$(jq -r '.agent_type // empty' <<<"$input" 2>/dev/null) || exit 0
-[ "$agent" = "architect" ] || exit 0
 
 msg=$(jq -r '.tool_input.message // empty' <<<"$input" 2>/dev/null) || exit 0
 [ -n "$msg" ] || exit 0   # fail open: nothing to validate
@@ -31,23 +35,75 @@ first_line=${first_line#$'\xef\xbb\xbf'}
 first_line=${first_line%$'\r'}
 
 reason=""
-case "$first_line" in
-  "STATUS: BLOCKED-AMBIGUOUS"*)
+case "$agent" in
+  architect)
+    case "$first_line" in
+      "STATUS: BLOCKED-AMBIGUOUS"*)
+        ;;
+      "STATUS: DESIGN"*)
+        if ! grep -qE '[A-Za-z0-9_./-]+\.[A-Za-z0-9]+:[0-9]+' <<<"$msg"; then
+          reason="the Ground the design rule in architect.md requires citing at least one \`file_path:line_number\` the design touches; this STATUS: DESIGN report has none. Add grounding citations and call SubagentHandback again with the corrected report. Do not end your turn without delivering a report."
+        fi
+        ;;
+      *)
+        reason="the Output format section of architect.md requires the report's first line to be \`STATUS: DESIGN\` or \`STATUS: BLOCKED-AMBIGUOUS\`. Yours begins: \"${first_line:0:80}\". Call SubagentHandback again with the same report prefixed by the correct status line. Do not end your turn without delivering a report."
+        ;;
+    esac
     ;;
-  "STATUS: DESIGN"*)
-    if ! grep -qE '[A-Za-z0-9_./-]+\.[A-Za-z0-9]+:[0-9]+' <<<"$msg"; then
-      reason="the Ground the design rule in architect.md requires citing at least one \`file_path:line_number\` the design touches; this STATUS: DESIGN report has none. Add grounding citations and call SubagentHandback again with the corrected report. Do not end your turn without delivering a report."
-    fi
+  test-lead)
+    first_line=${first_line%"${first_line##*[![:space:]]}"}
+    counts=$(awk '
+      NR == 1 { next }
+      /^ ? ? ?(```|~~~)/ {
+        if (infence) {
+          if (insec && fopen && nonblank > 0) fenced = 1
+          infence = 0; fopen = 0
+        } else {
+          infence = 1
+          if (insec) { fopen = 1; nonblank = 0 }
+        }
+        next
+      }
+      infence { if (/[^ \t\r]/) nonblank++; next }
+      /^[ \t]*([-*] )?BLOCKED:/ { nb++ }
+      /^[ \t]*([-*] )?GAP:/ { ng++ }
+      /^## Verification[ \t]*$/ { verif = 1; insec = 1; next }
+      /^## / { insec = 0 }
+      END { printf "%d %d %d %d\n", nb, ng, verif, fenced }
+    ' <<<"$msg" 2>/dev/null) || exit 0
+    read -r nb ng verif fenced <<<"$counts"
+    for n in "$nb" "$ng" "$verif" "$fenced"; do
+      case "$n" in ''|*[!0-9]*) exit 0 ;; esac
+    done
+    tail="Call SubagentHandback again with the corrected report. Do not end your turn without delivering a report."
+    case "$first_line" in
+      "TEST-STATUS: BLOCKED"|"TEST-STATUS: GAPS"|"TEST-STATUS: READY")
+        if [ "$nb" -gt 0 ] && [ "$first_line" != "TEST-STATUS: BLOCKED" ]; then
+          reason="the status precedence in test-lead.md's Output format requires \`TEST-STATUS: BLOCKED\` when any \`BLOCKED:\` line exists; this report has $nb but begins \"${first_line:0:80}\". Change the first line to \`TEST-STATUS: BLOCKED\`. $tail"
+        elif [ "$nb" -eq 0 ] && [ "$ng" -gt 0 ] && [ "$first_line" != "TEST-STATUS: GAPS" ]; then
+          reason="the status precedence in test-lead.md's Output format requires \`TEST-STATUS: GAPS\` when any \`GAP:\` line exists and no \`BLOCKED:\` line does (\`GAP: PROJECT:\` counts); this report has $ng but begins \"${first_line:0:80}\". Change the first line to \`TEST-STATUS: GAPS\`. $tail"
+        elif { [ "$first_line" = "TEST-STATUS: BLOCKED" ] && [ "$nb" -eq 0 ]; } || { [ "$first_line" = "TEST-STATUS: GAPS" ] && [ "$ng" -eq 0 ]; }; then
+          reason="the status precedence in test-lead.md's Output format requires the first line to agree with the lines present; this report begins \"${first_line:0:80}\" but has no matching line outside fenced blocks. Add the missing \`BLOCKED:\` or \`GAP:\` line to item 6, or change the first line to \`TEST-STATUS: <expected>\`. $tail"
+        elif [ "$first_line" = "TEST-STATUS: READY" ] && [ "$verif" -eq 0 ]; then
+          reason="item 4 of test-lead.md's Output format requires a \`## Verification\` section with every gatekeeping command and its pasted output; this TEST-STATUS: READY report has no \`## Verification\` heading. Add it, with each slice run and the final full-suite run in fenced blocks. $tail"
+        elif [ "$first_line" = "TEST-STATUS: READY" ] && [ "$fenced" -eq 0 ]; then
+          reason="item 4 of test-lead.md's Output format requires pasted command output; this report's \`## Verification\` section has no fenced block. Paste each command's output inside fenced blocks. $tail"
+        fi
+        ;;
+      *)
+        reason="the Output format section of test-lead.md requires the report's first line to be exactly \`TEST-STATUS: BLOCKED\`, \`TEST-STATUS: GAPS\`, or \`TEST-STATUS: READY\`. Yours begins: \"${first_line:0:80}\". Prefix the report with the status its BLOCKED: and GAP: lines require. $tail"
+        ;;
+    esac
     ;;
   *)
-    reason="the Output format section of architect.md requires the report's first line to be \`STATUS: DESIGN\` or \`STATUS: BLOCKED-AMBIGUOUS\`. Yours begins: \"${first_line:0:80}\". Call SubagentHandback again with the same report prefixed by the correct status line. Do not end your turn without delivering a report."
+    exit 0
     ;;
 esac
 
 state_dir=${CLAUDE_HOOK_STATE_DIR:-${TMPDIR:-/tmp}/claude-architect-gate}
 agent_id=$(jq -r '.agent_id // .session_id // empty' <<<"$input" 2>/dev/null) || agent_id=""
 [ -n "$agent_id" ] || agent_id="unknown"
-key=$(printf '%s' "$agent_id" | tr -c 'A-Za-z0-9_.-' '_')
+key=$(printf '%s' "${agent}-${agent_id}" | tr -c 'A-Za-z0-9_.-' '_')
 state_file="$state_dir/$key.denies"
 
 if [ -z "$reason" ]; then
@@ -63,8 +119,8 @@ case "$denies" in ''|*[!0-9]*) denies=0 ;; esac
 
 if [ "$denies" -ge "$MAX_DENIES" ]; then
   rm -f "$state_file" 2>/dev/null
-  jq -n --arg r "$reason" --arg n "$MAX_DENIES" \
-    '{systemMessage: ("architect report gate: contract still unmet after \($n) denial(s); letting the hand-back through so the run is not lost. Unmet requirement: \($r)")}'
+  jq -n --arg r "$reason" --arg n "$MAX_DENIES" --arg a "$agent" \
+    '{systemMessage: ("\($a) report gate: contract still unmet after \($n) denial(s); letting the hand-back through so the run is not lost. Unmet requirement: \($r)")}'
   exit 0
 fi
 

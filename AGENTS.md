@@ -28,7 +28,7 @@ Support agents (not pipeline phases):
 - **Verification**: `coding-lead` and `test-lead` must run tests via `Bash` to verify slices; do not trust a specialist's claim of success.
 - **Test Coverage Map**: `test-lead` assigns each behavior to exactly one specialist: Gherkin covers named behaviors, parameter tests cover the input space, and `test-writer` covers the rest. Slices on disjoint files in different compilation units run in parallel; slices that share a file run in sequence.
 - **EXPECTED-RED**: Tests are written before implementation, so a test that fails only because the behavior is not implemented is `EXPECTED-RED`, not a failure. This applies to every test specialist.
-- **Test-Lead Status Preamble**: `test-lead`'s report begins with `TEST-STATUS: READY`, `TEST-STATUS: GAPS`, or `TEST-STATUS: BLOCKED`.
+- **Test-Lead Status Preamble**: `test-lead`'s report begins with `TEST-STATUS: READY`, `TEST-STATUS: GAPS`, or `TEST-STATUS: BLOCKED`. `hooks/pre-handback-architect-gate.sh` checks this preamble against the report's `BLOCKED:` and `GAP:` lines at hand-back, as it checks the architect's.
 - **Architect Status Preamble**: The `architect`'s final message MUST begin with a fixed machine-readable status preamble on the very first line: `STATUS: DESIGN` for a complete design/contract, or `STATUS: BLOCKED-AMBIGUOUS` followed immediately by questions if the Ambiguity Gate is triggered.
 - **Boss Escalation Stops**:
   - *Ambiguity*: If the architect returns `STATUS: BLOCKED-AMBIGUOUS`, `boss` halts the pipeline immediately (does not dispatch `test-lead`), presents questions to the user via `AskUserQuestion`, and re-dispatches `architect` with answers.

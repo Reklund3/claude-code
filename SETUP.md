@@ -172,7 +172,7 @@ This hook runs `go fmt` (for `.go` files) or `helm lint` (for `Chart.yaml` files
 
 ### `pre-handback-architect-gate.sh`
 
-Purpose: validates the architect agent's final report (delivered via the `SubagentHandback` tool) against its output contract — `STATUS: DESIGN`/`STATUS: BLOCKED-AMBIGUOUS` preamble plus a citation requirement — denying once and failing open thereafter so a persistent mismatch never blocks the whole run.
+Purpose: validates architect and test-lead reports (delivered via the `SubagentHandback` tool) against their output contracts. An architect's report needs a `STATUS: DESIGN`/`STATUS: BLOCKED-AMBIGUOUS` preamble plus a `file:line` citation. A test-lead's report needs a `TEST-STATUS:` first line that agrees with its `BLOCKED:` and `GAP:` lines, plus a fenced `## Verification` section for `READY`. The hook denies once and fails open thereafter so a persistent mismatch never blocks the whole run.
 
 Unlike `agent-allowlist-guard.sh`, this hook is not embedded in an agent's frontmatter — it has to be wired into `settings.json`'s `hooks.PreToolUse` block, the same way `post-edit-format.sh` is wired into `hooks.PostToolUse` above:
 
@@ -187,7 +187,7 @@ Unlike `agent-allowlist-guard.sh`, this hook is not embedded in an agent's front
             "type": "command",
             "command": "$HOME/.claude/hooks/pre-handback-architect-gate.sh",
             "timeout": 10,
-            "statusMessage": "Checking architect report contract"
+            "statusMessage": "Checking architect and test-lead report contract"
           }
         ]
       }
@@ -196,7 +196,7 @@ Unlike `agent-allowlist-guard.sh`, this hook is not embedded in an agent's front
 }
 ```
 
-The `command` path above (`$HOME/.claude/hooks/...`) is the global-install form. For a project-scoped install, swap in `${CLAUDE_PROJECT_DIR}/.claude/hooks/pre-handback-architect-gate.sh` instead — the same global-vs-project distinction described for the other hooks above.
+The gate is wired from the user settings (`~/.claude/settings.json`), so the `command` path above (`$HOME/.claude/hooks/...`) is the global-install form. For a project-scoped install, swap in `${CLAUDE_PROJECT_DIR}/.claude/hooks/pre-handback-architect-gate.sh` instead — the same global-vs-project distinction described for the other hooks above. Wire it in one scope only; two entries run in parallel and race on one counter.
 
 This hook only fires when the session runs in auto mode — `SubagentHandback` is an auto-mode-only tool — so it has no effect under other permission modes. That is a known, accepted limitation, not a bug to fix here.
 

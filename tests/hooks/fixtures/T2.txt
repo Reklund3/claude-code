@@ -1,0 +1,14 @@
+TEST-STATUS: GAPS
+
+## Test Stack Profile
+
+bash + jq
+
+## Verification
+
+```
+$ run-tests
+12 passed, 0 failed
+```
+
+GAP: B-01: cannot be verified from outside the application

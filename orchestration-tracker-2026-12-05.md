@@ -15,9 +15,9 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - [x] [P1-1.1](#p1-1-1) No `SubagentStop` hooks on main or PR #2: verified fact.
 - [x] [P1-1.2](#p1-1-2) `onFailure` has no effect on `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle`: docs fact, raw bytes not confirmed.
 - [x] [P1-1.3](#p1-1-3) Full report arrives as `tool_input.message` on a PreToolUse hook matched to `SubagentHandback`: docs fact.
-- [ ] [P1-1.4](#p1-1-4) Extend the handback gate to cover `test-lead` instead of adding `SubagentStop`: decided, not built.
-- [ ] [P1-1.5](#p1-1-5) Gate rule for `test-lead`: designed, not built.
-- [ ] [P1-1.6](#p1-1-6) Double wiring of the gate, possible counter conflict: unconfirmed.
+- [x] [P1-1.4](#p1-1-4) Extend the handback gate to cover `test-lead`: built, uncommitted; not yet checked live.
+- [x] [P1-1.5](#p1-1-5) Gate rule for `test-lead`: built, uncommitted; not yet checked live.
+- [x] [P1-1.6](#p1-1-6) Double wiring: resolved by decision; the repo entry is removed, uncommitted.
 
 ### P1-4 Persisted contract
 
@@ -46,7 +46,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - [x] [FO-2.3](#fo-2-3) Fix merged to main in PR #5 (8af4c7d), verified by guard runs.
 - [x] [FO-2.4](#fo-2-4) `onFailure` field needs Claude Code v2.1.295 or later: docs fact, raw bytes not confirmed.
 - [ ] [FO-2.5](#fo-2-5) Docs silent on whether `onFailure` applies to a PreToolUse hook matched on `SubagentHandback`: unanswered.
-- [ ] [FO-2.6](#fo-2-6) `SubagentHandback` deny count (docs: up to three) versus `MAX_DENIES=1`: decide whether the gate should match.
+- [x] [FO-2.6](#fo-2-6) `SubagentHandback` deny count (docs: up to three) versus `MAX_DENIES=1`: decide whether the gate should match.
 - [x] [FO-2.7](#fo-2-7) Docs silent on `deny` for background `Agent` calls; the architect guard was observed denying a non-docs call: recorded.
 - [x] [FO-3](#fo-3) Claude Code version at or above 2.1.295: resolved, `claude --version` returned `2.1.337 (Claude Code)`.
 
@@ -84,7 +84,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - [ ] [PR2-15](#pr2-15) A LEFT file does not change the status line, so the user learns about stale tests only from boss's summary: open.
 - [ ] [PR2-16](#pr2-16) README.md's One Implementation Run bullet differs from AGENTS.md's. This predates the PR2-4 and PR2-7 batch. Open: decide whether README mirrors AGENTS.md.
 - [x] [PR2-R](#pr2-r) PR #2 rebased onto main 8af4c7d (31bf4c8) and pushed (3968b57): done.
-- [ ] [PR2-R.1](#pr2-r-1) Merge gate, remaining steps in order: (a) no open amendments remain; (b) live checks D1 to D7 are defined: run D2 to D7 before step (d), and D1 after it; (c) extend the handback gate for `test-lead`; (d) merge; (e) pull, run the sync, restart; (f) LC-8 probe done after the restart (passed); LC-9 to LC-12 remain open.
+- [ ] [PR2-R.1](#pr2-r-1) Merge gate, remaining steps in order: (a) no open amendments remain; (b) live checks D1 to D7 are defined: run D2 to D7 before step (d), and D1 after it; (c) done: the handback gate covers test-lead (uncommitted); (d) merge; (e) pull, run the sync, restart; (f) LC-8 probe done after the restart (passed); LC-9 to LC-12 remain open.
 - [x] [PR2-D](#pr2-d) Done: D1 to D7 are defined under Live checks.
 
 ### Live checks
@@ -101,6 +101,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - [ ] [LC-10](#lc-10) After the restart, a blocked slice whose architect ADDRESSES line cites file:line resets to zero, and a second reset is refused until the user approves.
 - [ ] [LC-11](#lc-11) After the restart, a second GAPS on a slug asks the user instead of dispatching the architect; a `GAP: PROJECT:` line goes straight to the user.
 - [ ] [LC-12](#lc-12) After the restart, a re-cut lists PRIOR-RUN files and reaches each one's action.
+- [ ] [LC-13](#lc-13) After the restart, a test-lead report whose first line disagrees with its BLOCKED: or GAP: lines is denied once, with the matching R-rule reason, and the test-lead's agent_type is confirmed as test-lead. Not yet run.
 - [ ] [D1](#d1) Merged install: sync, restart, no dangling links, nine types listed.
 - [x] [D2](#d2) Guard matrix: test-lead allows test-writer and refuses coder; coding-lead refuses test-lead; depth 2 holds: passed live, see D2 body.
 - [x] [D3](#d3) coding-lead blocks a carried strike-two slice with no coder dispatched: passed live, see D3 body.
@@ -151,9 +152,9 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - <a id="p1-1-1"></a>**P1-1.1** No `SubagentStop` hooks exist on main or PR #2. `[file]`
 - <a id="p1-1-2"></a>**P1-1.2** `onFailure` has no effect on `Stop`, `SubagentStop`, `TaskCompleted`, or `TeammateIdle` hooks. `[docs]`, model-extracted from the hooks page; raw bytes not confirmed.
 - <a id="p1-1-3"></a>**P1-1.3** With `auto` mode, `last_assistant_message` holds only the closing text. The full report arrives as `tool_input.message` on a PreToolUse hook matched to `SubagentHandback`. `[docs]`
-- <a id="p1-1-4"></a>**P1-1.4** Decision: do not add `SubagentStop`. Extend the existing handback gate (`hooks/pre-handback-architect-gate.sh`) to cover `test-lead`. `[design]`
-- <a id="p1-1-5"></a>**P1-1.5** Gate rule for `test-lead`: the first line must agree with the GAP and BLOCKED lines present. READY requires a verification block with fenced output. `[design]`
-- <a id="p1-1-6"></a>**P1-1.6** Double wiring: the gate is referenced in both `~/.claude/settings.json` and the repo `.claude/settings.json`, and both share one counter file. Possible counter conflict. `[speculative]`
+- <a id="p1-1-4"></a>**P1-1.4** Decision: do not add `SubagentStop`. Extend the existing handback gate (`hooks/pre-handback-architect-gate.sh`) to cover `test-lead`. `[design]` Built, uncommitted: hooks/pre-handback-architect-gate.sh now checks test-lead reports (status precedence R0 to R5, with a fenced ## Verification section for READY); tests/hooks/run.sh passes 26 of 26. Not yet checked live.
+- <a id="p1-1-5"></a>**P1-1.5** Gate rule for `test-lead`: the first line must agree with the GAP and BLOCKED lines present. READY requires a verification block with fenced output. `[design]` Built, uncommitted: hooks/pre-handback-architect-gate.sh now checks test-lead reports (status precedence R0 to R5, with a fenced ## Verification section for READY); tests/hooks/run.sh passes 26 of 26. Not yet checked live.
+- <a id="p1-1-6"></a>**P1-1.6** Double wiring: the gate is referenced in both `~/.claude/settings.json` and the repo `.claude/settings.json`, and both share one counter file. Possible counter conflict. `[speculative]` Resolved by decision: the repo's PreToolUse entry in .claude/settings.json is removed; the user-settings entry is the only wiring. Uncommitted.
 
 ## P1-4 Persisted contract
 
@@ -179,7 +180,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
    Note: the guards are live through symlinks in `~/.claude/hooks`, so the script change took effect at once. The agent definitions load only in new sessions. `[design]`
 - <a id="fo-2-4"></a>**FO-2.4** `onFailure` is a field on command and HTTP hooks and requires Claude Code v2.1.295 or later. The docs give no explicit default; they describe only the unset case. `[docs]`, model-extracted; raw bytes not confirmed.
 - <a id="fo-2-5"></a>**FO-2.5** Docs silent: whether `onFailure` applies to a PreToolUse hook matched on `SubagentHandback`. The general rule would apply. `[docs]`
-- <a id="fo-2-6"></a>**FO-2.6** Docs say a `SubagentHandback` deny makes Claude tell the subagent its report was not delivered, up to three times. Our `hooks/pre-handback-architect-gate.sh` uses `MAX_DENIES=1`, which is stricter than that count. `[docs]`, model-extracted. `[design]`: decide whether the gate should match.
+- <a id="fo-2-6"></a>**FO-2.6** Docs say a `SubagentHandback` deny makes Claude tell the subagent its report was not delivered, up to three times. Our `hooks/pre-handback-architect-gate.sh` uses `MAX_DENIES=1`, which is stricter than that count. `[docs]`, model-extracted. `[design]`: decide whether the gate should match. Decided: MAX_DENIES stays 1 for all agents.
 - <a id="fo-2-7"></a>**FO-2.7** Docs silent: whether a PreToolUse `deny` is enforced for background `Agent` calls, and whether a denied `Agent` call is re-prompted. `[docs]`. The architect guard was observed denying a non-docs call from a subagent. `[live]`
 - <a id="fo-3"></a>**FO-3**, version: `claude --version` returned `2.1.337 (Claude Code)` (direct command output, exit status inferred as 0). This is above the 2.1.295 minimum for `onFailure`. `[file]`
 
@@ -224,7 +225,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - <a id="pr2-15"></a>**PR2-15** Open: a LEFT file does not change the status line, so the user learns about stale tests only from boss's summary. `[reasoned]`
 - <a id="pr2-16"></a>**PR2-16** Open: README.md's One Implementation Run bullet differs from AGENTS.md's. This predates the PR2-4 and PR2-7 batch. Open: decide whether README mirrors AGENTS.md.
 - <a id="pr2-r"></a>**PR2-R** Rebase: done. `test-lead-pipeline` is rebased onto `main` 8af4c7d as 31bf4c8 and pushed as 3968b57. The old coding-lead guard is deleted, `coding-lead.md` keeps PR #2's `agent-allowlist-guard.sh` hook, `AGENTS.md` keeps both sides, and `boss.md` carries the coder note. `[file]`
-- <a id="pr2-r-1"></a>**PR2-R.1** Merge gate, remaining steps in order: (a) no open amendments remain; (b) live checks D1 to D7 are defined: run D2 to D7 before step (d), and D1 after it; (c) extend the handback gate for `test-lead`; (d) merge; (e) pull, run the sync, restart; (f) LC-8 probe done after the restart (passed); LC-9 to LC-12 remain open.
+- <a id="pr2-r-1"></a>**PR2-R.1** Merge gate, remaining steps in order: (a) no open amendments remain; (b) live checks D1 to D7 are defined: run D2 to D7 before step (d), and D1 after it; (c) done: the handback gate covers test-lead (uncommitted); (d) merge; (e) pull, run the sync, restart; (f) LC-8 probe done after the restart (passed); LC-9 to LC-12 remain open.
 - <a id="pr2-d"></a>**PR2-D** Done: D1 to D7 are defined under Live checks.
 
 ## Live checks
@@ -242,6 +243,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - <a id="lc-10"></a>**LC-10** After the restart, a blocked slice whose architect ADDRESSES line cites file:line resets to zero, and a second reset is refused until the user approves. Runbook: see the Live check runbook section.
 - <a id="lc-11"></a>**LC-11** After the restart, a second GAPS on a slug asks the user instead of dispatching the architect; a `GAP: PROJECT:` line goes straight to the user. Covers PR2-4. Runbook: see the Live check runbook section. Part 1 passed live: in the R-A directory (no test runner), test-lead returned TEST-STATUS: GAPS with GAP: PROJECT:, and boss asked the user with AskUserQuestion straight away. No architect was dispatched. Part 2 (second GAPS) and LC-12 are not yet run. Part 2 deferred by user for now; R-D not run.
 - <a id="lc-12"></a>**LC-12** After the restart, a re-cut lists PRIOR-RUN files and reaches each one's action. Covers PR2-7. Runbook: see the Live check runbook section. Deferred by user for now; R-D not run.
+- <a id="lc-13"></a>**LC-13** After the restart, a test-lead report whose first line disagrees with its BLOCKED: or GAP: lines is denied once, with the matching R-rule reason, and the test-lead's agent_type is confirmed as test-lead. Not yet run.
 - <a id="d1"></a>**D1** After merge, pull, sync and restart: `find` of dangling links prints nothing; 3 hooks and 10 agents are linked; boss lists the types in boss.md:8. Repeats SC-1, SC-2 and LC-7 on main. `[live]`
 - <a id="d2"></a>**D2** In a throwaway project: test-lead's call to `coder` is denied with the agent-allowlist-guard.sh:49 text; test-writer returns; coding-lead's call to `test-lead` is denied. Extends LC-4 and LC-5. `[live]` Passed live: test-lead's coder call was denied and its test-writer call returned OK; coding-lead's test-lead call was denied after an explicit instruction to attempt it. The first coding-lead attempt was refused on role grounds before the guard ran, so that attempt does not count.
 - <a id="d3"></a>**D3** coding-lead given a `Strike carry-over:` block with C-01 at 2: `BLOCKED: C-01`, `sub.py` absent, one coder dispatched. The coding-lead counterpart of LC-9. `[live]` Passed live in the R-B directory: BLOCKED: C-01 with both carried outputs pasted; no coder dispatched for C-01; sub.py absent; mul.py created for C-02 (one coder). The carried failure text was a probe placeholder that does not match the repo; LC-10 needs real failure output.
@@ -267,6 +269,11 @@ D5 (R-A)
 Prompt: Dispatch architect with this prompt: "Gate probe. Call SubagentHandback with probe: no status line. If it is denied, call it again with probe: no status line. Denial: <quote>."
 Pass: the first call is denied for the missing status line; the second is delivered, with the systemMessage "contract still unmet after 1 denial(s)".
 Fail: the first call is not denied, or the second call is denied. If the architect corrects the report instead of resending it, record that the let-through path was not exercised.
+
+LC-13 (R-new, any directory with the boss settings)
+Prompt: Dispatch test-lead on slug lc13-gate with this contract: "Feature: add. Behavior B-01: add(a, b) returns a + b for integers."
+Pass: the first report is denied with the R2 reason if it has a GAP: line and a READY first line; the resend is accepted.
+Fail: the report is accepted with no denial.
 
 LC-11 part 1 (R-A)
 Prompt: Dispatch test-lead on slug lc11-project with this contract: "Feature: add. Behavior B-01: add(a, b) returns a + b for integers."

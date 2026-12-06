@@ -1,0 +1,9 @@
+TEST-STATUS: READY
+
+## Test Stack Profile
+
+bash + jq
+
+## For coding-lead
+
+Run: bash tests/run.sh

@@ -1,0 +1,8 @@
+STATUS: DESIGN
+
+## Verification
+
+```
+$ run-tests
+12 passed, 0 failed
+```

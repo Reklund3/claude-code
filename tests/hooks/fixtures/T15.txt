@@ -1,0 +1,14 @@
+TEST-STATUS: READY
+
+## Coverage map
+
+| Behavior | Owner | Status |
+| --- | --- | --- |
+| B-01 | test-writer | GAP |
+
+## Verification
+
+```
+$ run-tests
+12 passed, 0 failed
+```

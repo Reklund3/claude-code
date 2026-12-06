@@ -110,7 +110,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - [x] [D4](#d4) A missing guard script blocks a lead's Agent call: passed live, see D4 body.
 - [x] [D5](#d5) The architect handback gate denies once, then lets the hand-back through: passed live, see D5 body.
 - [x] [D6](#d6) RED-BY-COMPILE: the Go unit is named, then made fully green: passed live, see D6 body.
-- [ ] [D7](#d7) A needed dependency becomes a GAP; no raw NEEDS line; the manifest is untouched.
+- [ ] [D7](#d7) A needed dependency becomes a GAP; no raw NEEDS line; the manifest is untouched. Skipped by user: no Playwright installed. Run stopped at the architect's dependency design; the test-lead dispatch was blocked by the auto-mode classifier (a Phase 2 install request), so no GAP line was produced.
 - [ ] [RB](#rb) Live check runbook: directories and prompts for D2 to D7 and LC-9 to LC-12; see the Live check runbook section.
 
 ### Scripts
@@ -254,7 +254,7 @@ Checked means the finding needs no further work: it was fixed, merged, pushed, o
 - <a id="d4"></a>**D4** With the guard link moved aside, coding-lead's call to `coder` is blocked; then restore the link. Confirms SC-3 live. `[live]` Note: this step moves a file under ~/.claude. The user runs it, not boss, and never a subagent. Passed live (after the restart): the coding-lead's Agent call to coder was blocked with the onFailure block error, and no coder ran. The link was restored afterward.
 - <a id="d5"></a>**D5** An architect hand-back with no status line is denied with the :43 reason; the resend is delivered with the :67 systemMessage. `[live]` Passed live in auto mode, in the fresh D5 directory: the first architect call was denied with the status-line reason, and the identical resend was handed back (a let-through). A temporary log recorded both calls under the same agent_id. The systemMessage text itself was not captured. Earlier D5 runs were recorded as inconclusive because the architect's report did not show denials; that reading was wrong.
 - <a id="d6"></a>**D6** Go throwaway project: test-lead reports READY and a `RED-BY-COMPILE:` line; coding-lead pastes the green unit output; TestAdd still passes. `[live]` Precondition: `go version` works. Do not install Go for this check. Passed live in the R-C directory: test-lead returned TEST-STATUS: READY with a RED-BY-COMPILE line for package calc, and did not report TestAdd as a regression. coding-lead pasted ok example.com/d6 for go test ./..., and the TestSub tests and TestAdd passed. The independent go test -v ./... run has not been recorded yet.
-- <a id="d7"></a>**D7** Node throwaway project with a real-browser requirement: a `GAP:` line names the driver; `package.json` is unchanged; no raw `NEEDS:` line. `[live]` Deferred by user for now; R-D not run.
+- <a id="d7"></a>**D7** Node throwaway project with a real-browser requirement: a `GAP:` line names the driver; `package.json` is unchanged; no raw `NEEDS:` line. `[live]` Skipped by user (no Playwright). The architect proposed playwright as a devDependency; the test-lead dispatch was blocked by the auto-mode classifier because the prompt asked for installs in Phase 2. No GAP line was produced. D7 stays open for the merge gate; re-run with a driver the user has, or with the same prompt in a directory where the test-lead must report the dependency as a GAP.
 
 ## Live check runbook
 <a id="rb"></a>

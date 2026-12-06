@@ -11,7 +11,7 @@ hooks:
     - matcher: "Agent"
       hooks:
         - type: command
-          command: "$HOME/.claude/hooks/architect-agent-guard.sh"
+          command: "$HOME/.claude/hooks/agent-allowlist-guard.sh docs"
           onFailure: "block"
 ---
 
@@ -54,4 +54,4 @@ Your final message MUST begin with a fixed status line as the very first line:
 - `STATUS: DESIGN` — if the request was clear and you produced a complete design/contract.
 - `STATUS: BLOCKED-AMBIGUOUS` — if the Ambiguity Gate was triggered; followed immediately by concise, direct questions.
 
-When returning `STATUS: DESIGN`, provide the design in full with clear structured headings (e.g., `# Technical Specification` or `Feature:` / `Scenario:` for Gherkin). It will be pasted verbatim into downstream prompts, so it must stand alone.
+When returning `STATUS: DESIGN`, provide the design in full with clear structured headings (e.g., `# Technical Specification` or `Feature:` / `Scenario:` for Gherkin). It will be pasted verbatim into downstream prompts, so it must stand alone. When boss's request lists blocked slices, end the report with the `## Strike reset` section it asks for. Boss removes that section before pasting the design downstream.

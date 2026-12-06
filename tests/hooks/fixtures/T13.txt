@@ -1,0 +1,11 @@
+TEST-STATUS: READY
+
+## Verification
+
+All slices ran and passed; output omitted.
+
+## For coding-lead
+
+```
+bash tests/run.sh
+```

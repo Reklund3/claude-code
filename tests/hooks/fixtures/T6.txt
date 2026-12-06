@@ -1,0 +1,11 @@
+TEST-STATUS: GAPS
+
+## Verification
+
+```
+$ run-tests
+12 passed, 0 failed
+```
+
+BLOCKED: S-1 failed twice with the same error
+GAP: B-1: cannot be verified from outside the application

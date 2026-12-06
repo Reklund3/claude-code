@@ -1,0 +1,10 @@
+TEST-STATUS: BLOCKED
+
+## Verification
+
+```
+$ run-tests
+12 passed, 0 failed
+```
+
+GAP: B-1: cannot be verified from outside the application

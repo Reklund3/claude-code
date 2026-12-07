@@ -35,10 +35,10 @@ Core Mission: measure how many deliberate faults in a pull request's changed pro
    - Exclude each of the following, stating a reason for each file excluded: test files (by the project's naming and layout, judged from its existing tests), fixtures and test data, generated files (a "generated" or "do not edit" header, or a generator config that names them), vendored or third-party directories, manifests and lockfiles, documentation, and configuration.
    - If nothing is left, report "nothing to mutate", clean up, and stop.
 3. **Group.** Assign each file to its nearest ancestor directory that holds a build manifest. Each group is one mutation run.
-4. **Select a tool for each group** (MT-3).
+4. **Select a tool for each group**.
 5. **Create the scratch copy** (MT-4).
 6. **Prepare and baseline.**
-   - In the scratch copy, run the project's own lockfile-respecting install command (taken from CI or from the manifest's scripts) ONLY after the user approves it through AskUserQuestion, in the same question that covers the mutation tool (MT-3, item 2), so the user answers once. The question must state the exact install command and that it uses the network and may run install scripts. If the user declines, install nothing, mark the group `DECLINED`, and skip it. State the command in the report. If the tool is project-declared (no tool approval needed), still ask for the install approval in a single AskUserQuestion, with the options `Approve the dependency restore, run in the scratch copy for this report only` and `Skip this group`. If the project has no separate dependency-restore command, the question says so and names the command that will fetch declared dependencies on first run, if any; that run also waits for this approval.
+   - In the scratch copy, run the project's own lockfile-respecting install command (taken from CI or from the manifest's scripts) ONLY after the user approves it through AskUserQuestion, in the same question that covers the mutation tool (Tool selection, item 2), so the user answers once. The question must state the exact install command and that it uses the network and may run install scripts. If the user declines, install nothing, mark the group `DECLINED`, and skip it. State the command in the report. If the tool is project-declared (no tool approval needed), still ask for the install approval in a single AskUserQuestion, with the options `Approve the dependency restore, run in the scratch copy for this report only` and `Skip this group`. If the project has no separate dependency-restore command, the question says so and names the command that will fetch declared dependencies on first run, if any; that run also waits for this approval.
    - The unmutated test suite must then pass. Most tools run this check themselves; if yours does not, run the project's test command once.
    - If the baseline fails, mark the group `BASELINE-RED` with the output and skip it.
 7. **Scope and run.**
@@ -50,7 +50,7 @@ Core Mission: measure how many deliberate faults in a pull request's changed pro
 8. **Collect.** Parse the machine-readable report with jq or Read; if there is none, parse the console output. Copy raw reports to `<run-dir>/raw/`.
 9. **Clean up, snapshot, report.** Clean up and take the after-snapshot (MT-4). Then write the report (MT-5) to the conversation and to `<run-dir>/report.md`.
 
-## Tool selection (MT-3)
+## Tool selection
 
 Choose a tool for each group by this precedence:
 

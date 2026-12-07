@@ -1,0 +1,6 @@
+{
+  "name": "flow-viewer",
+  "version": "0.1.0",
+  "description": "Toggle a Pipeline flow pane showing session name and root agent, with an always-on status line",
+  "types": "./types/index.d.ts"
+}

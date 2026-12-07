@@ -89,4 +89,12 @@ After you open a pull request, run from the repository:
 
 It works in a scratch git worktree under `$TMPDIR/claude-mutation/`, never in your working tree, asks before using any mutation tool your project does not already declare and before restoring dependencies in the scratch copy (both in the same question), and reports surviving mutants. It posts nothing and blocks nothing.
 
+## Flow viewer (optional)
+
+`mods/flow-viewer` is an optional mod. It adds an `/agentflow-kenobi` command that toggles a "Pipeline flow" pane showing the session name and the root agent, plus an always-on status line. Launch Claude Code with the mod loaded:
+
+    claude --plugin-dir <repo>/mods/flow-viewer
+
+Run its tests with `claude plugin test <repo>/mods/flow-viewer`.
+
 *Note: This is a configuration and instruction repository. It is designed to be integrated into a Claude Code environment to provide specialized agent personas and workflows.*

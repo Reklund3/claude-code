@@ -2,5 +2,14 @@
   "name": "flow-viewer",
   "version": "0.1.0",
   "description": "Toggle a Pipeline flow pane showing session name and root agent, with an always-on status line",
-  "types": "./types/index.d.ts"
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "pane_columns": {
+      "type": "number",
+      "title": "Pane width",
+      "description": "Requested width of the Flow Viewer dock in terminal columns.",
+      "default": 96,
+      "min": 24
+    }
+  }
 }

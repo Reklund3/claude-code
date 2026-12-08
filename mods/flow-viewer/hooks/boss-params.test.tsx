@@ -193,7 +193,7 @@ function expectDockRequest(call: any) {
     id: PANE_ID,
     title: PANE_TITLE,
     closeOnEscape: true,
-    columns: 48,
+    columns: 96,
   })
 }
 
@@ -234,7 +234,7 @@ for (const row of LAYOUT_ROWS) {
     await h.run({ isFullscreen: row.fs, columns: row.cols })
 
     expect(h.opens).toHaveLength(1)
-    expect(h.opens[0]).toMatchObject({ columns: 48, closeOnEscape: true })
+    expect(h.opens[0]).toMatchObject({ columns: 96, closeOnEscape: true })
     const keys = Object.keys(h.opens[0])
     expect(keys).not.toContain('placement')
     expect(keys).not.toContain('focus')

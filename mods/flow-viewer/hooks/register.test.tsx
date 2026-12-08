@@ -27,7 +27,7 @@ const PANE_TITLE = 'Pipeline flow'
 const SESSION_ID = '3f2c9a1b-0000-4000-8000-000000000000'
 const SHORT_ID = '3f2c9a1b'
 const SURFACES = ['terminal', 'desktop'] as const
-const LABELS = ['Session name', 'Session id', 'Root agent']
+const LABELS = ['Session name', 'Root agent']
 
 const PANE_PROPS = {
   title: PANE_TITLE,
@@ -402,10 +402,9 @@ for (const source of ['clear', 'resume'] as const) {
       expect(rowText(tree, 'Session name')).not.toContain('t1')
       expect(textOf(tree)).not.toContain('Session name')
       expect(textOf(tree)).not.toContain('t1')
-      const row = rowText(tree, 'Session id')
-      expect(row).toContain('Session id')
-      expect(row).toContain(NEW_SESSION_ID)
-      expect(row).not.toContain(SESSION_ID)
+      expect(textOf(tree)).not.toContain('Session id')
+      expect(textOf(tree)).not.toContain(NEW_SESSION_ID)
+      expect(textOf(tree)).not.toContain(SESSION_ID)
     })
   })
 }
@@ -423,17 +422,19 @@ test('The custom session name is shown when one is set', async ($, on) => {
   })
 })
 
-// Scenario: The session id is shown when no custom name is set       (B-12)
-test('The session id is shown when no custom name is set', async ($, on) => {
+// Scenario: No session row is shown when no custom name is set      (B-12)
+test('No session row is shown when no custom name is set', async ($, on) => {
   const h = harness($, on)
   h.sessionId = SESSION_ID
   await start($)
   await $.classic.SessionStart({ source: 'startup' })
 
   await eachSurface($, tree => {
-    const row = rowText(tree, 'Session id')
-    expect(row).toContain('Session id')
-    expect(row).toContain(SESSION_ID)
+    expect(textOf(tree)).not.toContain('Session id')
+    expect(textOf(tree)).not.toContain('Session name')
+    expect(textOf(tree)).not.toContain(SESSION_ID)
+    expect(rowText(tree, 'Root agent')).toContain('Root agent')
+    expect(rowText(tree, 'Boss')).toContain('Boss')
   })
 })
 
@@ -444,10 +445,9 @@ test('An empty session_title counts as not set', async ($, on) => {
   await $.classic.SessionStart({ source: 'startup', session_title: '' })
 
   await eachSurface($, tree => {
-    const row = rowText(tree, 'Session id')
-    expect(row).toContain('Session id')
-    expect(row).toContain(SESSION_ID)
+    expect(textOf(tree)).not.toContain('Session id')
     expect(textOf(tree)).not.toContain('Session name')
+    expect(textOf(tree)).not.toContain(SESSION_ID)
   })
 })
 

@@ -14,6 +14,7 @@ const PANE = 'flow'
 const COMMAND = 'agentflow-kenobi'
 
 const identity = atom({ plugin: 'flow-viewer', key: 'identity' } as const, {})
+const bossWorking = atom({ plugin: 'flow-viewer', key: 'bossWorking' } as const, false)
 
 function sessionLabel(id: Identity): { label: string; value: string } {
   if (id.sessionTitle) return { label: 'Session name', value: id.sessionTitle }
@@ -51,6 +52,7 @@ export const register: Register = on => {
       ...pick('infoAgentType', info.agentType),
       sessionId,
     }))
+    await update($, bossWorking, (): boolean => false)
     await showStatus($)
     await $.command.register({
       name: COMMAND,
@@ -74,12 +76,24 @@ export const register: Register = on => {
     return next(e)
   })
 
+  on('turn.start', async ($, e, next) => {
+    if (e.agentId === undefined) await update($, bossWorking, (): boolean => true)
+
+    return next(e)
+  })
+
+  on('turn.complete', async ($, e, next) => {
+    if (e.agentId === undefined) await update($, bossWorking, (): boolean => false)
+
+    return next(e)
+  })
+
   on('command.run', { command: COMMAND }, async $ => {
     const panes = await $.ui.panes()
     if (panes.some(p => p.id === PANE)) {
       await $.ui.close({ id: PANE })
     } else {
-      await $.ui.open({ id: PANE, title: 'Pipeline flow', closeOnEscape: true })
+      await $.ui.open({ id: PANE, title: 'Pipeline flow', closeOnEscape: true, columns: 48 })
     }
 
     return {}
@@ -89,6 +103,7 @@ export const register: Register = on => {
     if (e.requestId !== PANE) return next(e)
     const { Box, Text } = $.ui.resolve(e)
     const id: Identity = await read($, identity)
+    const working: boolean = await read($, bossWorking)
     const session = sessionLabel(id)
 
     return (
@@ -100,6 +115,10 @@ export const register: Register = on => {
         <Box flexDirection="row">
           <Text bold>Root agent</Text>
           <Text> {agentLabel(id)}</Text>
+        </Box>
+        <Box flexDirection="row">
+          <Text bold>Boss</Text>
+          <Text> {working ? 'working' : 'idle'}</Text>
         </Box>
       </Box>
     )

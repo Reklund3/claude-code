@@ -7,6 +7,6 @@ export type Identity = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'flow-viewer': { identity: Identity }
+    'flow-viewer': { identity: Identity; bossWorking: boolean }
   }
 }

@@ -19,6 +19,7 @@ type AgentCard = {
 
 const PANE = 'flow'
 const COMMAND = 'agentflow-kenobi'
+const CHILD_INDENT = 3
 
 const identity = atom({ plugin: 'flow-viewer', key: 'identity' } as const, {})
 const bossWorking = atom({ plugin: 'flow-viewer', key: 'bossWorking' } as const, false)
@@ -255,8 +256,29 @@ export const register: Register = (on, options) => {
     const tracked = await read($, bossAgents)
     const rootType = id.classicAgentType || id.infoAgentType || 'boss'
     const agents = await activeLocalAgents($) ?? []
+    const rootAgentIds = new Set(agents.filter(agent => agent.parentId === undefined).map(agent => agent.id))
+    const topLevelAgents: typeof agents = []
+    const childrenByParent = new Map<string, typeof agents>()
+    for (const agent of agents) {
+      const parentId = agent.parentId
+      if (parentId === undefined || !rootAgentIds.has(parentId)) {
+        topLevelAgents.push(agent)
+        continue
+      }
+
+      const children = childrenByParent.get(parentId) ?? []
+      children.push(agent)
+      childrenByParent.set(parentId, children)
+    }
+
     const colors = await roleColors($, [rootType, ...agents.map(agent => agent.type)])
     const columns = e.props.bodyColumns
+    const renderSubagent = (agent: (typeof agents)[number], width: number) => renderAgentCard(elements, width, {
+      key: agent.id,
+      name: displayName(agent.name ?? '') || displayName(agent.type),
+      status: agent.status,
+      borderColor: colors.get(agent.type) ?? NO_AGENT_COLOR,
+    })
 
     return (
       <Box flexDirection="column">
@@ -276,12 +298,14 @@ export const register: Register = (on, options) => {
           status: working || tracked.length > 0 ? 'working' : 'idle',
           borderColor: colors.get(rootType) ?? NO_AGENT_COLOR,
         })}
-        {agents.map(agent => renderAgentCard(elements, columns, {
-          key: agent.id,
-          name: displayName(agent.name ?? '') || displayName(agent.type),
-          status: agent.status,
-          borderColor: colors.get(agent.type) ?? NO_AGENT_COLOR,
-        }))}
+        {topLevelAgents.flatMap(agent => [
+          renderSubagent(agent, columns),
+          ...(childrenByParent.get(agent.id) ?? []).map(child => (
+            <Box key={child.id} paddingLeft={CHILD_INDENT}>
+              {renderSubagent(child, columns - CHILD_INDENT)}
+            </Box>
+          )),
+        ])}
       </Box>
     )
   })

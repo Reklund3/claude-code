@@ -19,6 +19,7 @@
 //   - a hot reload is a second `$.session.start` with `$.state` kept;
 //   - /clear and /resume are a `$.classic.SessionStart({ source })`.
 import { expect, test } from 'claude-code/testing'
+import type { AgentInfo } from 'claude-code'
 
 const PLUGIN = 'flow-viewer'
 const COMMAND = 'agentflow-kenobi'
@@ -49,6 +50,7 @@ function harness($: any, on: any) {
     order: [] as string[],
     statusesAtRegister: undefined as string[] | undefined,
     panes: [] as any[],
+    agents: [] as AgentInfo[],
     sessionId: SESSION_ID,
     agentType: undefined as string | undefined,
     registerDeny: false,
@@ -97,6 +99,7 @@ function harness($: any, on: any) {
   })
 
   on('ui.panes', () => ({ value: h.panes.slice() }))
+  on('agent.list', () => ({ value: h.agents.slice() }))
   on('session.id', () => ({ value: h.sessionId }))
   on('session.info', () => ({
     value: {
@@ -539,4 +542,51 @@ test('The status line does not depend on the pane', async ($, on) => {
   expect(h.opens).toHaveLength(1)
   expect(h.closes).toHaveLength(1)
   expect(h.statuses).toEqual(before)
+})
+
+// Scenario: UI renders Coder card indented under Coding Lead (B-39)
+test('UI renders Coder card indented under Coding Lead', async ($, on) => {
+  const h = harness($, on)
+  const agent = (id: string, name: string, type: string, status: AgentInfo['status'], parentId?: string): AgentInfo => ({
+    id,
+    name,
+    description: name,
+    type,
+    status,
+    ...(parentId === undefined ? {} : { parentId }),
+    kind: 'local_agent',
+    taskStatus: status === 'waiting' ? 'completed' : 'running',
+    label: name,
+    startTime: 0,
+    cwd: '/',
+    tokenCount: 0,
+    tokenSamples: [],
+    hasRow: true,
+  })
+  h.agents = [
+    agent('coder-1', 'Coder', 'coder', 'running', 'lead-1'),
+    agent('docs-1', 'Docs', 'docs', 'running'),
+    agent('lead-1', 'Coding Lead', 'coding-lead', 'waiting'),
+  ]
+
+  await start($)
+  await h.run()
+
+  await eachSurface($, tree => {
+    const cards: { name: string; width: number; parent: any }[] = []
+    const visit = (node: any, parent?: any) => {
+      if (node === null || typeof node !== 'object') return
+      if (node.type === 'Box' && node.props?.mono) {
+        const top = textOf(node).split('\n')[0] ?? ''
+        const match = /^╭─* (.+) ─*╮$/.exec(top)
+        if (match?.[1]) cards.push({ name: match[1], width: top.length, parent })
+      }
+      for (const child of Array.isArray(node.children) ? node.children : []) visit(child, node)
+    }
+    visit(tree)
+
+    expect(cards.map(card => card.name)).toEqual(['Boss', 'Docs', 'Coding Lead', 'Coder'])
+    expect(cards.map(card => card.width)).toEqual([40, 40, 40, 37])
+    expect(cards.at(-1)?.parent).toMatchObject({ type: 'Box', props: { paddingLeft: 3 } })
+  })
 })

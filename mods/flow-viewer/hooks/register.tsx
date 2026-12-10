@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { ElementTable, Hook, Register } from 'claude-code'
+import type { AgentInfo, ElementTable, Hook, Register } from 'claude-code'
 
 type Dollar = Parameters<Hook<'session.start'>>[0]
 
@@ -17,16 +17,39 @@ type AgentCard = {
   borderColor: string
 }
 
+type AgentNode = {
+  id: string
+  parentId?: string
+  type: string
+  name?: string
+  label: string
+  status: 'running' | 'waiting' | 'completed' | 'failed' | 'stopped'
+  message?: { dir: 'down' | 'up'; text: string }
+}
+
+type TreeView = {
+  columns: number
+  children: Map<string, AgentNode[]>
+  status: (node: AgentNode) => AgentNode['status']
+  color: (type: string) => string
+}
+
 const PANE = 'flow'
 const COMMAND = 'agentflow-kenobi'
-const CHILD_INDENT = 3
+const GUTTER = 3
+const NODE_CAP = 12
+const SNIPPET = 120
 
 const identity = atom({ plugin: 'flow-viewer', key: 'identity' } as const, {})
 const bossWorking = atom({ plugin: 'flow-viewer', key: 'bossWorking' } as const, false)
 const bossAgents = atom({ plugin: 'flow-viewer', key: 'bossAgents' } as const, [] as string[])
+const agentNodes = atom({ plugin: 'flow-viewer', key: 'agentNodes' } as const, [] as AgentNode[])
+const droppedNodes = atom({ plugin: 'flow-viewer', key: 'droppedNodes' } as const, 0)
 const ACTIVE_AGENT_STATUSES = new Set(['pending', 'running', 'waiting'])
 const AGENT_COLORS = new Set(['red', 'blue', 'green', 'yellow', 'purple', 'orange', 'pink', 'cyan'])
 const NO_AGENT_COLOR = 'subtle'
+const FINISHED_NODE_STATUSES = new Set(['completed', 'failed', 'stopped'])
+const PRINTABLE = /^[\x20-\x7e]*$/
 
 async function optional<T>(load: () => Promise<T>): Promise<T | undefined> {
   try {
@@ -122,6 +145,172 @@ function renderAgentCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, colu
   )
 }
 
+function str(value: unknown): string {
+  return typeof value === 'string' ? value : ''
+}
+
+function snippet(source: string): string {
+  for (const line of source.split('\n')) {
+    const text = displayName(line)
+    if (text) return text.slice(0, SNIPPET)
+  }
+
+  return ''
+}
+
+function nodeStatus(status: string): AgentNode['status'] {
+  switch (status) {
+    case 'waiting':
+    case 'idle':
+      return 'waiting'
+    case 'completed':
+      return 'completed'
+    case 'failed':
+      return 'failed'
+    case 'killed':
+      return 'stopped'
+    default:
+      return 'running'
+  }
+}
+
+function capNodes(nodes: AgentNode[], dropped: number): { nodes: AgentNode[]; dropped: number } {
+  let kept = nodes
+  let count = dropped
+  while (kept.length > NODE_CAP) {
+    const parents = new Set(kept.map(node => node.parentId))
+    const index = kept.findIndex(node => FINISHED_NODE_STATUSES.has(node.status) && !parents.has(node.id))
+    if (index < 0) break
+
+    kept = kept.filter((_, at) => at !== index)
+    count += 1
+  }
+
+  return { nodes: kept, dropped: count }
+}
+
+async function storeNodes($: Dollar, nodes: AgentNode[], dropped: number): Promise<void> {
+  const capped = capNodes(nodes, dropped)
+  await update($, agentNodes, () => capped.nodes)
+  await update($, droppedNodes, () => capped.dropped)
+}
+
+function nodeOf(info: AgentInfo, message?: AgentNode['message']): AgentNode {
+  return {
+    id: info.id,
+    ...(info.parentId === undefined ? {} : { parentId: info.parentId }),
+    type: info.type,
+    ...(info.name === undefined ? {} : { name: info.name }),
+    label: info.description,
+    status: nodeStatus(info.status),
+    ...(message === undefined ? {} : { message }),
+  }
+}
+
+function rebuildNodes(previous: AgentNode[], listed: AgentInfo[]): AgentNode[] {
+  const local = listed.filter(agent => agent.kind === 'local_agent')
+  const byId = new Map(local.map(agent => [agent.id, agent] as const))
+  const known = new Set(previous.map(node => node.id))
+  const kept = previous.flatMap(node => {
+    const info = byId.get(node.id)
+    if (info) return [nodeOf(info, node.message)]
+
+    return FINISHED_NODE_STATUSES.has(node.status) ? [node] : []
+  })
+  const added = local
+    .filter(agent => !known.has(agent.id))
+    .sort((a, b) => a.startTime - b.startTime)
+    .map(agent => nodeOf(agent))
+
+  return [...kept, ...added]
+}
+
+function fit(text: string, columns: number): string {
+  return text.length <= columns ? text.padEnd(columns) : `${text.slice(0, columns - 1)}…`
+}
+
+function gutterLines(node: AgentNode, height: number, last: boolean): string {
+  const marker = node.message === undefined ? '─' : node.message.dir === 'down' ? '▶' : '◀'
+
+  return Array.from({ length: height }, (_, line) => {
+    if (line === 0) return '│  '
+    if (line === 1) return `${last ? '└' : '├'}${marker} `
+
+    return last ? '   ' : '│  '
+  }).join('\n')
+}
+
+function subtreeSize(node: AgentNode, children: Map<string, AgentNode[]>): number {
+  return 1 + (children.get(node.id) ?? []).reduce((total, child) => total + subtreeSize(child, children), 0)
+}
+
+function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node: AgentNode, width: number, status: string, borderColor: string) {
+  const key = `card-${node.id}`
+  const type = displayName(node.type) || 'agent'
+  const title = displayName(node.name ?? '') || displayName(node.type) || 'agent'
+  const label = displayName(node.label)
+  const message = node.message
+  const row1 = `${type} · ${status}`
+  const row2 = label || '(no description)'
+  const row3 = message === undefined
+    ? ''
+    : `${message.dir === 'down' ? '▶' : '◀'} ${message.text || (message.dir === 'down' ? '(no prompt)' : '(no text)')}`
+
+  const drawable = width >= 11
+    && [title, displayName(node.type), label, message?.text ?? ''].every(text => PRINTABLE.test(text))
+  if (!drawable) {
+    return (
+      <Box key={key} flexDirection="column" borderStyle="round" borderColor={borderColor}>
+        <Text wrap="truncate-end">
+          <Text bold>{title}</Text>
+          {` · ${status}`}
+        </Text>
+        <Text wrap="truncate-end">{row2}</Text>
+        <Text wrap="truncate-end">{row3 || ' '}</Text>
+      </Box>
+    )
+  }
+
+  const inside = width - 2
+  const cells = width - 4
+  const shownTitle = title.slice(0, inside - 2).trimEnd()
+  const titleSpace = inside - shownTitle.length - 2
+  const titleLeft = Math.floor(titleSpace / 2)
+
+  return (
+    <Box key={key} mono>
+      <Text>
+        <Text color={borderColor}>{`╭${'─'.repeat(titleLeft)} `}</Text>
+        <Text bold>{shownTitle}</Text>
+        <Text color={borderColor}>{` ${'─'.repeat(titleSpace - titleLeft)}╮\n│ `}</Text>
+        <Text>{fit(row1, cells)}</Text>
+        <Text color={borderColor}>{' │\n│ '}</Text>
+        <Text>{fit(row2, cells)}</Text>
+        <Text color={borderColor}>{' │\n│ '}</Text>
+        <Text>{fit(row3, cells)}</Text>
+        <Text color={borderColor}>{` │\n╰${'─'.repeat(inside)}╯`}</Text>
+      </Text>
+    </Box>
+  )
+}
+
+function renderBranch(elements: Pick<ElementTable, 'Box' | 'Text'>, view: TreeView, node: AgentNode, depth: number, last: boolean) {
+  const { Box, Text } = elements
+  const kids = view.children.get(node.id) ?? []
+
+  return (
+    <Box key={`branch-${node.id}`} flexDirection="row">
+      <Box key={`gutter-${node.id}`} mono width={GUTTER} flexDirection="column">
+        <Text>{gutterLines(node, 5 * subtreeSize(node, view.children), last)}</Text>
+      </Box>
+      <Box flexDirection="column">
+        {renderNodeCard(elements, node, view.columns - GUTTER * depth, view.status(node), view.color(node.type))}
+        {kids.map((kid, index) => renderBranch(elements, view, kid, depth + 1, index === kids.length - 1))}
+      </Box>
+    </Box>
+  )
+}
+
 function agentLabel(id: Identity): string {
   return id.classicAgentType || id.infoAgentType || '(no agent)'
 }
@@ -156,7 +345,7 @@ export const register: Register = (on, options) => {
   const requestedColumns = options.pane_columns
   const paneColumns = typeof requestedColumns === 'number' && Number.isSafeInteger(requestedColumns) && requestedColumns >= 24
     ? requestedColumns
-    : 48
+    : 96
 
   on('session.start', async ($, e, next) => {
     const sessionId = await $.session.id()
@@ -168,8 +357,15 @@ export const register: Register = (on, options) => {
       sessionId,
     }))
     await update($, bossWorking, (): boolean => false)
-    const activeChildren = await activeMainChildren($)
-    if (activeChildren !== undefined) await update($, bossAgents, () => activeChildren)
+    const listed = await optional(() => $.agent.list())
+    if (Array.isArray(listed)) {
+      const activeChildren = listed
+        .filter(agent => agent.kind === 'local_agent' && ACTIVE_AGENT_STATUSES.has(agent.status) && agent.parentId === undefined)
+        .map(agent => agent.id)
+      await update($, bossAgents, () => activeChildren)
+      await storeNodes($, rebuildNodes(await read($, agentNodes), listed), await read($, droppedNodes))
+    }
+
     await showStatus($)
     await $.command.register({
       name: COMMAND,
@@ -222,6 +418,29 @@ export const register: Register = (on, options) => {
       await update($, bossAgents, tracked => (tracked.includes(agentId) ? tracked : [...tracked, agentId]))
     }
 
+    if (typeof agentId === 'string' && e.isTeammate === undefined && e.workflow === undefined) {
+      const text = snippet(str(e.prompt))
+      const previous = await read($, agentNodes)
+      const known = previous.some(node => node.id === agentId)
+      const updated: AgentNode[] = known
+        ? previous.map(node => (node.id === agentId
+          ? { ...node, status: 'running', ...(text ? { message: { dir: 'down', text } } : {}) }
+          : node))
+        : [
+          ...previous,
+          {
+            id: agentId,
+            ...(typeof e.parentAgentId === 'string' ? { parentId: e.parentAgentId } : {}),
+            type: str(e.subagentType),
+            ...(typeof e.name === 'string' ? { name: e.name } : {}),
+            label: str(e.description),
+            status: 'running',
+            message: { dir: 'down', text },
+          },
+        ]
+      await storeNodes($, updated, await read($, droppedNodes))
+    }
+
     $.ui.invalidate('ui.render')
     return result
   })
@@ -232,6 +451,12 @@ export const register: Register = (on, options) => {
     }
 
     const result = await next(e)
+    const previous = await read($, agentNodes)
+    if (previous.some(node => node.id === e.agentId)) {
+      const message: AgentNode['message'] = { dir: 'up', text: snippet(str(e.text)) }
+      await update($, agentNodes, nodes => nodes.map(node => (node.id === e.agentId ? { ...node, status: e.status, message } : node)))
+    }
+
     $.ui.invalidate('ui.render')
     return result
   })
@@ -255,30 +480,33 @@ export const register: Register = (on, options) => {
     const working: boolean = await read($, bossWorking)
     const tracked = await read($, bossAgents)
     const rootType = id.classicAgentType || id.infoAgentType || 'boss'
-    const agents = await activeLocalAgents($) ?? []
-    const rootAgentIds = new Set(agents.filter(agent => agent.parentId === undefined).map(agent => agent.id))
-    const topLevelAgents: typeof agents = []
-    const childrenByParent = new Map<string, typeof agents>()
-    for (const agent of agents) {
-      const parentId = agent.parentId
-      if (parentId === undefined || !rootAgentIds.has(parentId)) {
-        topLevelAgents.push(agent)
+    const nodes = await read($, agentNodes)
+    const dropped = await read($, droppedNodes)
+    const listed = await optional(() => $.agent.list())
+    const live = new Map(Array.isArray(listed) ? listed.filter(agent => agent.kind === 'local_agent').map(agent => [agent.id, agent] as const) : [])
+    const ids = new Set(nodes.map(node => node.id))
+    const children = new Map<string, AgentNode[]>()
+    const topLevel: AgentNode[] = []
+    for (const node of nodes) {
+      if (node.parentId === undefined || !ids.has(node.parentId)) {
+        topLevel.push(node)
         continue
       }
 
-      const children = childrenByParent.get(parentId) ?? []
-      children.push(agent)
-      childrenByParent.set(parentId, children)
+      children.set(node.parentId, [...(children.get(node.parentId) ?? []), node])
     }
 
-    const colors = await roleColors($, [rootType, ...agents.map(agent => agent.type)])
+    const colors = await roleColors($, [rootType, ...nodes.map(node => node.type)])
     const columns = e.props.bodyColumns
-    const renderSubagent = (agent: (typeof agents)[number], width: number) => renderAgentCard(elements, width, {
-      key: agent.id,
-      name: displayName(agent.name ?? '') || displayName(agent.type),
-      status: agent.status,
-      borderColor: colors.get(agent.type) ?? NO_AGENT_COLOR,
-    })
+    const view: TreeView = {
+      columns,
+      children,
+      status: node => {
+        const info = node.status === 'running' || node.status === 'waiting' ? live.get(node.id) : undefined
+        return info ? nodeStatus(info.status) : node.status
+      },
+      color: type => colors.get(type) ?? NO_AGENT_COLOR,
+    }
 
     return (
       <Box flexDirection="column">
@@ -298,14 +526,10 @@ export const register: Register = (on, options) => {
           status: working || tracked.length > 0 ? 'working' : 'idle',
           borderColor: colors.get(rootType) ?? NO_AGENT_COLOR,
         })}
-        {topLevelAgents.flatMap(agent => [
-          renderSubagent(agent, columns),
-          ...(childrenByParent.get(agent.id) ?? []).map(child => (
-            <Box key={child.id} paddingLeft={CHILD_INDENT}>
-              {renderSubagent(child, columns - CHILD_INDENT)}
-            </Box>
-          )),
-        ])}
+        <Box key="tree" flexDirection="column" overflowY="scroll">
+          {topLevel.map((node, index) => renderBranch(elements, view, node, 1, index === topLevel.length - 1))}
+          {dropped >= 1 ? <Text dimColor>{`… ${dropped} finished agent${dropped === 1 ? '' : 's'} not shown`}</Text> : null}
+        </Box>
       </Box>
     )
   })

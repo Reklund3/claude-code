@@ -4,22 +4,22 @@
 - Direction: the flow viewer is a Claude Code mod for now. A Rust app is parked. Panes need a mod. A status-line command or a settings hook can show session data without one.
 - Glance question: (a) what is running now.
 - Location: `mods/flow-viewer/` in this repo.
-- Slice IDs: coding-lead and test-lead dispatch descriptions will start with the slice ID in a later build (`agents/coding-lead.md:31`, `agents/test-lead.md:132`). This plan does not make that edit.
-- Test-lead is on hold. No tests have been written.
-- Phase one: a slash command toggles the pane on and off. The command name is open; the design uses /flow.
+- Slice IDs: coding-lead and test-lead dispatch descriptions will start with the slice ID in a later phase (`agents/coding-lead.md:31`, `agents/test-lead.md:132`). This plan does not make that edit; it is in flow-viewer-later-phases-2026-12-06.md.
+- Tests: `mods/flow-viewer/hooks/register.test.tsx` (B-01 to B-19, B-39), `boss-row.test.tsx` and `boss-params.test.tsx` (B-20 to B-37). Phase three changes B-39 and adds B-38 and B-40 to B-60.
+- Phase one: a slash command toggles the pane on and off. The command is `/agentflow-kenobi` (the last item in this list); the first design used /flow.
 - The phase-one pane shows two things: the current session's name, and the root agent's name. The root agent is this session's main agent.
 - The phase-one toggle keeps no stored flag. /flow closes the pane if $.ui.panes() lists it, and opens it otherwise. This stays correct after a close by the person (Ctrl+X then X, or Esc), after a hot reload, and after /clear or /resume. The pane is not saved to $.store.
-- Later phases add the other agents to the pane, as a tree.
+- Phase three adds the session's other agents to the pane, as a tree of cards (section 4). Slices, attempts and advisor markers are later phases.
 - Phase-one scope and the open questions are in section 10.
 - The architect reviews the plan against the Claude Code docs before any build.
-- Unnamed sessions: the pane shows the session id, from $.session.id(). Its source is the bundled API types only, not the docs.
+- Unnamed sessions: the pane shows no session row (B-12). The status line shows the first 8 characters of the session id, from $.session.id(); its source is the bundled API types only, not the docs.
 - The pane shows the custom session name when one is set. It reaches a mod only as session_title at classic.SessionStart. The auto-generated title and the default display name never reach a mod.
 - Phase one includes a status line through $.ui.status. Every such line starts with a forced "⚠ flow-viewer:" prefix. This is not the statusLine setting, which a plugin cannot supply.
 - Phase one stays a pane mod, not a plain status-line command.
 - Test runner: `claude plugin test`, with no TypeScript install in this repo. Phase one has no type-checking against the API types.
 - Esc: the pane's open call includes `closeOnEscape: true`, so Esc closes the pane as well as Ctrl+X then X.
 - Status line: always on, from session start, whether or not the pane is open.
-- Status line text: "agent <label> · session <name>" when a custom name is set; "agent <label> · session id <first 8 characters of the id>" otherwise. The engine adds the "⚠ flow-viewer:" prefix. The 8-character length is the contract's default and is still open.
+- Status line text: "agent <label> · session <name>" when a custom name is set; "agent <label> · session id <first 8 characters of the id>" otherwise. The engine adds the "⚠ flow-viewer:" prefix. The 8-character length is pinned by B-18.
 - Root agent label: "(no agent)" when neither agent_type nor $.session.info().agentType is set.
 - Phase one stores the captured session name and root agent in $.state. It writes nothing to $.store. The toggle keeps no stored flag.
 - Command name: `/agentflow-kenobi`, replacing `/flow`. The user chose it so the command won't collide with a built-in or another plugin's command. The pane id stays `flow`. Check the name in the command typeahead before the build.
@@ -33,11 +33,13 @@ Labels used in the mockups:
 
 Every agent id, slice ID, task slug, timestamp, and label in these mockups is ILLUSTRATIVE unless marked otherwise. Role names, report first lines, and the `BLOCKED:` and `SLICE:` formats come from the repo.
 
+Mockup (a) is the long-range target. Phase three draws part of it: agent cards on gutter lines with ▶ and ◀ markers, with no slice, attempt, worktree or session-log rows (section 4). Mockups (b) and (c) are later-phase work (flow-viewer-later-phases-2026-12-06.md).
+
 ### (a) What is running now: live subagent tree (fully supported by the API)
 
 ```
 +-- Pipeline flow : what is running now ----------------------------------+
-| plan  /Users/kenobi/git/hub/claude-code | flow-viewer     (ILLUSTRATIVE) |
+| plan  <repo> | flow-viewer                                (ILLUSTRATIVE) |
 |                                                                          |
 | main (boss)                                                   running    |
 | |- architect            disp a7f2c0   STATUS: DESIGN          done       |
@@ -95,7 +97,7 @@ Phase one's status line is identity only. The counts belong to a later phase.
 | "silent on every routine turn"                    SCREENSHOT CLAIM       |
 +--------------------------------------------------------------------------+
  [not available]: the verified types expose only name, input, startedAt,
- endedAt per advisor call (claude-code.d.ts:22017-22043); no advice text,
+ endedAt per advisor call (claude-code.d.ts:22114-22140 in 2.1.339, moved from 22017-22043); no advice text,
  no advisor token count. Times other than 23:49:33 are ILLUSTRATIVE.
 ```
 
@@ -133,239 +135,101 @@ Phase one's status line is identity only. The counts belong to a later phase.
 ## 0. Summary of decisions
 
 1. **What it is.** A live Claude Code mod: a pane beside the chat, a one-line status entry, and a `/agentflow-kenobi` command. It is not a static diagram and not a report built from artifacts. Nothing this repo produces at run time could feed those (section 2). Only the mod API sees the pipeline as it runs.
-2. **Where it lives.** In this repo, under a new top-level folder `/Users/kenobi/git/hub/claude-code/mods/flow-viewer/`. The branch name `flow-viewer-mod` points to this repo. It loads with `claude --plugin-dir <repo>/mods/flow-viewer` or `CLAUDE_CODE_PLUGIN_DIRS`, and both hot-reload (plugin-authoring `reference.md:43`). `scripts/sync-claude-config.sh` links only `agents/*.md` and `hooks/*.sh` (`/Users/kenobi/git/hub/claude-code/scripts/sync-claude-config.sh:51-64`). It is not extended in this work.
+2. **Where it lives.** In this repo, under `mods/flow-viewer/`. The branch name `flow-viewer-mod` points to this repo. It loads with `claude --plugin-dir <repo>/mods/flow-viewer` or `CLAUDE_CODE_PLUGIN_DIRS`, and both hot-reload (plugin-authoring `reference.md:43`). `scripts/sync-claude-config.sh` links only `agents/*.md` and `hooks/*.sh` (`scripts/sync-claude-config.sh:51-64`). It is not extended in this work.
 3. **Question it answers at a glance: (a) What is running now** (mockup a). Only (a) is fully observable. (b) and (c) appear as annotations, each limited to what the data supports:
    - (b) **when** the advisor was called, and **which boss checkpoint** it most likely served. That checkpoint is inferred and labelled as inferred. The advice text is not shown.
    - (c) **which lead retried or stopped which slice**, as in the lower half of mockup c. No fork layer with scores exists to render.
-4. **Stable structure.** Nodes are keyed on role and slice ID, never on agent name. Each attempt is keyed on its own `agentId` (section 4).
+4. **Stable structure.** Phase three keys each card on its agent id (`agentId` from `agent.spawn`, `id` from `$.agent.list()`). The later phases key nodes on role and slice ID, never on agent name, and each attempt on its own `agentId` (flow-viewer-later-phases-2026-12-06.md, section 1).
+5. **Phases.** Phase one shipped (0f9ec21): the toggle, the session name and root agent rows, and the identity status line. Phase two round A shipped (da7a161, after the WIP commit 47b796b): the Boss card, flat agent cards and the pane_columns setting; 2337112 then indented child cards one level. Phase three, this run, is the agent tree of section 4. Later phases are in flow-viewer-later-phases-2026-12-06.md.
 
 ## 1. What the screenshot shows versus what exists
 
 | Graphic element | Real counterpart | Rendered? |
 |---|---|---|
-| Lead box ("main session") | The main loop, which is `boss` here (`/Users/kenobi/git/hub/claude-code/.claude/settings.json:5`) | Yes |
-| Subagents with done/running | `agent.spawn` / `agent.report` / `$.agent.list()` | Yes, as status and label. No % bar: the API has no progress percentage. |
-| "runs in a worktree" | `AgentInfo.cwd` | Yes, a marker |
-| Advisor "before a plan / same error x2 / before done" | This pipeline defines only blocked-slice and before-done checkpoints (`/Users/kenobi/git/hub/claude-code/agents/boss.md:125-126`), and explicitly no before-plan checkpoint (`boss.md:128`) | Yes, markers with inferred reasons |
+| Lead box ("main session") | The main loop, which is `boss` here (`.claude/settings.json:5`) | Yes: the Boss card (phase two) |
+| Subagents with done/running | `agent.spawn` / `agent.report` / `$.agent.list()` | Yes, as cards with type, status, description and the last message (phase three). No % bar: the API has no progress percentage. |
+| Lines between agents, messages flowing | `agent.spawn` `parentAgentId` and `prompt`; `agent.report` `text` | Yes, as gutter lines with ▶ (sent down) and ◀ (reported up) markers (phase three). No animation. |
+| "runs in a worktree" | `AgentInfo.cwd` | Later phase |
+| Advisor "before a plan / same error x2 / before done" | This pipeline defines only blocked-slice and before-done checkpoints (`agents/boss.md:125-126`), and explicitly no before-plan checkpoint (`agents/boss.md:128`) | Later phase: markers with inferred reasons |
 | Advisor "last advice", "tokens read 766k" | Not in the verified types (2.3) | No |
-| "JEV fork layer", forks, scores, sharp/split | No counterpart. Retry or stop is decided in prose by the leads (`/Users/kenobi/git/hub/claude-code/agents/coding-lead.md:49-57`, `/Users/kenobi/git/hub/claude-code/agents/test-lead.md:182-198`) | No. Replaced by retry/stop annotations on slices. |
-| Session log | Built from the events below | Yes |
-| Bottom status bar | `$.ui.status(text)` | Yes |
+| "JEV fork layer", forks, scores, sharp/split | No counterpart. Retry or stop is decided in prose by the leads (`agents/coding-lead.md:49-57`, `agents/test-lead.md:182-198`) | No. Later phase: retry/stop annotations on slices. |
+| Session log | Built from the events in 2.3 | Later phase |
+| Bottom status bar | `$.ui.status(text)` | Yes, identity only (phase one). Counts are a later phase. |
 
 ## 2. Data sources (grounded)
 
 ### 2.1 What this repo produces at run time: nothing renderable
-- `hooks/agent-allowlist-guard.sh` writes no log. It allows silently or prints a deny JSON (`/Users/kenobi/git/hub/claude-code/hooks/agent-allowlist-guard.sh:34-52`).
-- `hooks/pre-handback-architect-gate.sh` keeps only per-agent deny counters in `$TMPDIR/claude-architect-gate/*.denies`, and deletes them on success (`/Users/kenobi/git/hub/claude-code/hooks/pre-handback-architect-gate.sh:108-132`).
-- `hooks/post-edit-format.sh` is a formatter (`/Users/kenobi/git/hub/claude-code/.claude/settings.json:7-17`).
-- Boss's task list holds one task per implementation run, with subject `impl: <absolute repo path> | <task slug> | <subagent_type> "<name>"` (`/Users/kenobi/git/hub/claude-code/agents/boss.md:61-63`). It is opt-in and lives only in the session (AGENTS.md "Task Tools Are Opt-In").
+- `hooks/agent-allowlist-guard.sh` writes no log. It allows silently or prints a deny JSON (`hooks/agent-allowlist-guard.sh:34-52`).
+- `hooks/pre-handback-architect-gate.sh` keeps only per-agent deny counters in `$TMPDIR/claude-architect-gate/*.denies`, and deletes them on success (`hooks/pre-handback-architect-gate.sh:108-132`).
+- `hooks/post-edit-format.sh` is a formatter (`.claude/settings.json:7-17`).
+- Boss's task list holds one task per implementation run, with subject `impl: <absolute repo path> | <task slug> | <subagent_type> "<name>"` (`agents/boss.md:61-63`). It is opt-in and lives only in the session (AGENTS.md "Task Tools Are Opt-In").
 
 ### 2.2 Hand-back formats parsed (first lines or line prefixes only)
+Used only by the later phases.
 - Architect: first line `STATUS: DESIGN` or `STATUS: BLOCKED-AMBIGUOUS` (`pre-handback-architect-gate.sh:7-9,44-56`).
 - Test-lead: first line `TEST-STATUS: READY|GAPS|BLOCKED`. `BLOCKED:` and `GAP:` lines count only outside fenced blocks (`pre-handback-architect-gate.sh:10-12,58-79`).
-- Coding-lead: one `BLOCKED: <slice>` line per stopped slice (`/Users/kenobi/git/hub/claude-code/agents/coding-lead.md:57,77`).
-- Test-lead stopped slice: `BLOCKED:` followed by the slice ID (`/Users/kenobi/git/hub/claude-code/agents/test-lead.md:198`).
-- Test specialists: first line `SLICE: <slice id> (<your agent name>)` (`/Users/kenobi/git/hub/claude-code/agents/test-writer.md:74`, `/Users/kenobi/git/hub/claude-code/agents/gherkin-writer.md:76`, `/Users/kenobi/git/hub/claude-code/agents/parameter-tester.md:81`).
-- Coder: no structured slice line; its report is a free-form summary (`/Users/kenobi/git/hub/claude-code/agents/coder.md:26`). Section 4.3 closes this gap.
+- Coding-lead: one `BLOCKED: <slice>` line per stopped slice (`agents/coding-lead.md:57,77`).
+- Test-lead stopped slice: `BLOCKED:` followed by the slice ID (`agents/test-lead.md:198`).
+- Test specialists: first line `SLICE: <slice id> (<your agent name>)` (`agents/test-writer.md:74`, `agents/gherkin-writer.md:76`, `agents/parameter-tester.md:81`).
+- Coder: no structured slice line; its report is a free-form summary (`agents/coder.md:26`). The later-phase document, section 1, closes this gap.
 
-### 2.3 Mod API events (this build's types: `/private/tmp/claude-501/bundled-skills/2.1.337/361976e2fb1a42dff99080823b44e47b/plugin-authoring/types/claude-code.d.ts`; the path changes per build)
-- `agent.spawn` input: `subagentType`, `description`, `name?`, `parentAgentId?` (absent means main), `fork`, `background`, `cwd?`, `resume?.agentId` (d.ts:588-764; especially 613, 622, 667, 689, 735-741, 751). Result: `agentId`, `model` (d.ts:777-799).
-- `agent.report` input: `agentId`, `parentAgentId?`, `subagentType`, `status: 'completed'|'failed'|'stopped'`, `text` (d.ts:453-489). Observed only: always `next(e)`, never rewritten or consumed.
-- `$.agent.list()` gives `AgentInfo`: `id`, `type`, `status`, `parentId?`, `label`, `startTime`, `cwd`, `model?` (d.ts:193-282).
-- `turn.step` result: `serverToolUses?[]`, each with `name` (`advisor`), `input`, `startedAt`, `endedAt?` (d.ts:21996, 22017-22043). The step's `agentId?` is absent on main (d.ts:21939). There is no advice text and no advisor token count.
-- `tool.call` on `TaskCreate` in main gives the task slug (`boss.md:63`).
+### 2.3 Mod API events (claude-code.d.ts, build 2.1.339. The engine writes a copy for this mod to `mods/flow-viewer/.claude-plugin/types/claude-code/index.d.ts`, which is gitignored; the bundled-skill path changes per build and per machine. Line numbers are against that copy.)
+- `agent.spawn` input (588-764): `prompt` (608), `description` (613), `subagentType` (622), `parentAgentId?` (667; absent means main), `background` (682), `fork` (689), `isTeammate?` (696), `workflow?` (708), `resume?.agentId` (735-741), `name?` (751), `cwd?` (763). Result (777-799): `model` (782), `agentId?` (790). Unchanged from 2.1.337.
+- `agent.report` input: `agentId`, `parentAgentId?`, `subagentType`, `status: 'completed'|'failed'|'stopped'`, `text` (453-489). Unchanged. The mod always returns `next(e)`'s result unchanged.
+- `$.agent.list()` gives `AgentInfo` (193-357; start unchanged, the type now runs past 282): `id` (202), `description` (215), `type` (222), `status` (231; `AgentStatus` 923), `parentId?` (236), `name?` (251), `kind` (256), `label` (269: the latest progress summary, else `description`), `startTime` (273), `cwd` (277), `model?` (282). It carries no prompt and no report text.
+- `turn.step` result: `serverToolUses?[]` (22093, moved from 21996), each with `name` (`advisor`), `input`, `startedAt`, `endedAt?` (22114-22140, moved from 22017-22043). The step's `agentId?` is absent on main (22036, moved from 21939). There is no advice text and no advisor token count. Used only by the later phases.
+- `tool.call` on `TaskCreate` in main gives the task slug (`agents/boss.md:63`). Used only by the later phases.
 
 ## 3. Placement and shape
 
 Files:
-- `mods/flow-viewer/.claude-plugin/plugin.json`: name `flow-viewer`, `"types": "./types/index.d.ts"`
+- `mods/flow-viewer/.claude-plugin/plugin.json`: name `flow-viewer`, `"types": "./types/index.d.ts"`, `userConfig.pane_columns` (number, default 96, min 24)
 - `mods/flow-viewer/hooks/hooks.json`: `{ "modules": ["./register.tsx"] }`
 - `mods/flow-viewer/hooks/register.tsx`: the hooks
 - `mods/flow-viewer/types/index.d.ts`: the `PluginState` contract
 - `mods/flow-viewer/hooks/*.test.tsx`: run by `claude plugin test`
-- README.md / SETUP.md: a "Flow viewer (optional)" section giving the `--plugin-dir` line
-- `.gitignore` (modify: add `mods/flow-viewer/.claude-plugin/types/`)
-- `README.md` (modify: add a "Flow viewer (optional)" section with the `claude --plugin-dir <repo>/mods/flow-viewer` line)
-- `mods/flow-viewer/hooks/register.test.tsx` (create, for `claude plugin test`)
+- `mods/flow-viewer/tsconfig.json` and `mods/flow-viewer/.claude-plugin/types/`: written by the engine; gitignored and not tracked
+- `.gitignore`: ignores both
+- `README.md`: the "Flow viewer (optional)" section
 
 Surfaces:
-- **Pane** `flow` (mockup a), opened by `/agentflow-kenobi` through `$.ui.open({ id: 'flow', title: 'Pipeline flow' })`. It is never opened unasked.
-- **Status line**: `running <n> . blocked <b> . advisor <k>`. Phase one's status line is identity only. The counts belong to a later phase.
-- **Session log**: the last 50 events.
+- **Pane** `flow`, opened only by `/agentflow-kenobi` through `$.ui.open({ id: 'flow', title: 'Pipeline flow', closeOnEscape: true, columns })`. `columns` is the `pane_columns` setting: 96 by default, and 96 when the value is not a whole number of at least 24. It is never opened unasked.
+- **Status line**: identity only: `agent <label> · session <name>`, or `agent <label> · session id <first 8 characters>`. The counts `running <n> . blocked <b> . advisor <k>` are a later phase.
+- **Session log**: a later phase.
 
-## 4. Graph model: stable nodes, per-dispatch attempts
+## 4. Agent tree (phase three)
 
-### 4.1 Why not key on name
-- A failed specialist is replaced by a **fresh** agent, never nudged with SendMessage (`coding-lead.md:53`, `test-lead.md:188`). Hand-backs are matched by id (`coding-lead.md:39`, `test-lead.md:145`, `boss.md:50`).
-- Names can be reused. Boss addresses a lead "by the name you gave it (or by its agent id if that name has since been reused)" (`boss.md:58`). Test-lead does not have to name specialists: its dispatch lists `subagent_type`, `description`, `prompt` (`test-lead.md:132`). So `<your agent name>` can be missing or engine-assigned.
+The earlier sections 4 to 6 (the graph model with plan, role, slice and attempt keys; advisor markers; $.store persistence; the later behavioral contract and its implementation plan; and the prompt edits to agents/coding-lead.md and agents/test-lead.md) moved to flow-viewer-later-phases-2026-12-06.md. They are not built in phase three.
 
-### 4.2 Keys
+### 4.1 State
+- `agentNodes`: `AgentNode[]` in spawn order; each node is `{ id, parentId?, type, name?, label, status, message? }`. `status` is running, waiting, completed, failed or stopped. `message` is `{ dir: 'down' | 'up', text }`, with text at most 120 characters (SNIPPET).
+- `droppedNodes`: how many finished nodes the cap has dropped.
+- Both live in $.state and are declared in `types/index.d.ts`. Nothing goes to $.store.
 
-| Node | Key | Source |
-|---|---|---|
-| Session | `main` | no `parentAgentId` |
-| Plan | `<repo>\|<slug>` | `TaskCreate` subject (`boss.md:63`). One slug per plan, reused for re-dispatch after a blocked branch (`boss.md:67,82`) |
-| Role | `<plan key>\|<subagentType>` for the leads. `main\|architect`, `main\|docs` and `main\|Explore` hang off the session | `agent.spawn.subagentType` |
-| Slice | `<plan key>\|<lead type>\|<slice id>` | 4.3. The lead type is part of the key because test-lead and coding-lead counts stay separate (`boss.md:91`) |
-| Attempt | `agentId` | `AgentSpawnResult.agentId` (d.ts:790) |
+### 4.2 Sources
+- `agent.spawn`, after `next(e)` gives an `agentId` (never for a teammate or a workflow agent): add the node, or refresh it on a resume; the message goes down from `prompt`.
+- `agent.report`, after `next(e)`, for a known node only: the status and an up message from `text`.
+- `session.start`: rebuild from `$.agent.list()` (`local_agent` entries). An unlisted finished node is kept; an unlisted running or waiting node is dropped.
+- `ui.render`: a live listing overrides a stored running or waiting status.
 
-Rules:
-- **New attempt.** Every `agent.spawn` without `resume` is a new attempt, numbered per slice key.
-- **Resumed run.** A spawn with `resume.agentId` (d.ts:735-741) is the same attempt, with a new run segment. This is SendMessage to an agent that succeeded (`coding-lead.md:53`, `boss.md:61`).
-- **Carry-over.** A second lead of the same type on the same plan key attaches to the existing role and slice nodes, mirroring strike carry-over (`boss.md:87-95`, `coding-lead.md:59`).
-- **Unresolved parent.** With no slug resolved (Task tools off, `boss.md:65`), the role goes under `main|<subagentType>#<n>`, marked "no slug".
+### 4.3 Drawing
+- Root column: the Session name row (when set), the Root agent row, the Boss card (unchanged), then one Box with `overflowY="scroll"` holding the agent tree and the overflow line.
+- Card: 5 rows drawn in characters in a `mono` Box: the title (name, else type) on the top border, `<type> · <status>`, the description, and the message (`▶ ` prompt or `◀ ` report, first line, cut with `…`). A card narrower than 11 columns, or with text outside printable ASCII, is a Box with `borderStyle="round"` instead.
+- Gutter: 3 columns per level: `│  `; then `├` or `└` (last child), the marker (▶ down, ◀ up, ─ none) and a space; then `│  ` or spaces down the rest of the subtree.
+- Width: a card at depth d is `bodyColumns − 3·d` wide.
+- Cap: at most 12 nodes are kept. Past that, the oldest finished node with no child is dropped; running and waiting nodes never are. The overflow line reads `… <n> finished agent(s) not shown`.
 
-### 4.3 Getting the slice ID
-1. **At dispatch (required for coders).** New convention: a lead's Agent `description` starts with `<slice id>: `. Edits:
-   - `/Users/kenobi/git/hub/claude-code/agents/coding-lead.md:31`
-   - `/Users/kenobi/git/hub/claude-code/agents/test-lead.md:132`
-2. **At hand-back.** The `SLICE:` first line from test specialists confirms the ID. If it disagrees with the description prefix, the attempt is filed under the report's ID and flagged "slice mismatch".
-3. **Fallback.** With neither, the attempt shows "slice ?" under its parent role. Nothing is guessed from the prompt.
-- Optional: a `SLICE:` first line for coders in `/Users/kenobi/git/hub/claude-code/agents/coder.md:26`.
+## 5. Behavioral contract (phase three)
 
-### 4.4 Statuses
-- **Attempt:**
-  - `running`: spawned, no report yet.
-  - `completed`, `failed`, or `stopped`: from `agent.report.status`.
-  - `superseded`: completed, but a later attempt exists under the same slice.
-- **Slice:**
-  - `running`
-  - `retried xn`: more than one attempt.
-  - `BLOCKED`: the parent lead's report has a `BLOCKED:` line naming this ID.
-  - `done`
-- **Architect and test-lead roles:** the parsed first line, with fences ignored as in the gate's awk (`pre-handback-architect-gate.sh:60-77`).
+The contract is B-38 to B-60 (B-39 changed) in the architect's report of 2026-12-09 and is not in this file. The earlier section 5 contract is in flow-viewer-later-phases-2026-12-06.md.
 
-### 4.5 Advisor markers
-- Each `turn.step` with a `serverToolUses` entry named `advisor` adds a marker on the node of that step's loop.
-- Inferred reason, main loop only:
-  - `blocked-slice checkpoint (boss.md:125)` if the latest lead report had a `BLOCKED:` line and main has not spawned since.
-  - Else `before-done checkpoint (boss.md:126)` if every attempt has finished and architect, test-lead, coding-lead, or coder was dispatched.
-  - Else `unclassified`.
-- Advisor calls in architect or the leads are always `unclassified` (`coding-lead.md:55`, `test-lead.md:196` define no checkpoint).
-- Every inferred reason carries the word "inferred".
-
-### 4.6 Persistence across restarts
-- The graph lives in `$.state` and is mirrored to `$.store` under the plan key (last 20 plans).
-- `session.start` restores plans and joins them with `$.agent.list()` by `agentId`.
-
-## 5. Behavioral contract
-
-```gherkin
-Feature: Flow viewer shows the pipeline's live state
-
-  Background:
-    Given the flow-viewer mod is loaded
-    And the main loop is boss
-
-  Scenario: A dispatched subagent appears as running
-    When main spawns an architect with description "design flow"
-    Then the pane shows a node "architect" under "main" with status "running"
-    And the status line reads "running 1 . blocked 0 . advisor 0"
-
-  Scenario: An architect hand-back sets the role status from its first line
-    Given an architect attempt is running
-    When its report arrives with first line "STATUS: BLOCKED-AMBIGUOUS"
-    Then the architect node shows "BLOCKED-AMBIGUOUS"
-    And the status line's running count goes down by one
-
-  Scenario: The task slug groups a lead under its plan
-    Given main called TaskCreate with subject "impl: /r | flow-viewer | coding-lead \"cl-1\""
-    When main spawns coding-lead named "cl-1"
-    Then the coding-lead node appears under plan "/r|flow-viewer"
-
-  Scenario: A New Eyes re-dispatch is a second attempt under the same slice, not a merge
-    Given coding-lead spawned a coder with description "S3: parse header" and agentId "a1"
-    And attempt "a1" reported completed
-    When coding-lead spawns a coder with description "S3: parse header" and agentId "a2"
-    Then slice "S3" shows 2 attempts keyed "a1" and "a2"
-    And attempt "a1" shows status "superseded"
-    And slice "S3" shows "retried x2"
-
-  Scenario: A reused agent name does not merge attempts
-    Given test-lead spawned a test-writer named "tw" for slice "T1" with agentId "b1"
-    When test-lead spawns a test-writer named "tw" for slice "T1" with agentId "b2"
-    Then slice "T1" shows 2 attempts
-
-  Scenario: Resuming an agent is the same attempt
-    Given attempt "a1" of slice "S1" completed
-    When a spawn arrives with resume agentId "a1"
-    Then slice "S1" still shows 1 attempt
-    And attempt "a1" shows status "running"
-
-  Scenario: A BLOCKED line stops a slice
-    Given coding-lead is running with slices "S3" and "S4"
-    When coding-lead's report contains the line "BLOCKED: S3"
-    Then slice "S3" shows "BLOCKED"
-    And slice "S4" shows "done"
-    And the status line's blocked count is 1
-
-  Scenario: BLOCKED inside a fenced block is ignored
-    When a test-lead report has "BLOCKED: T2" only inside a fenced code block
-    Then slice "T2" is not marked "BLOCKED"
-
-  Scenario: A replacement lead on the same slug attaches to existing slice nodes
-    Given plan "/r|flow-viewer" has coding-lead slice "S3" marked "BLOCKED" with 2 attempts
-    When main spawns a second coding-lead for plan "/r|flow-viewer"
-    Then slice "S3" keeps its 2 earlier attempts
-    And any new coder for "S3" is added as attempt 3
-
-  Scenario: Test-lead and coding-lead slices with the same ID stay separate
-    Given test-lead slice "S1" and coding-lead slice "S1" on the same plan
-    Then the pane shows two distinct slice nodes
-
-  Scenario: A SLICE line that disagrees with the description is flagged
-    Given a test-writer spawned with description "T1: parse"
-    When its report's first line is "SLICE: T2 (tw)"
-    Then the attempt is filed under slice "T2"
-    And it shows a "slice mismatch" flag naming "T1"
-
-  Scenario: An attempt with no slice ID is not guessed
-    When coding-lead spawns a coder with description "fix parser"
-    Then the attempt appears under coding-lead as "slice ?"
-
-  Scenario: An advisor call after a BLOCKED report is the blocked-slice checkpoint
-    Given coding-lead's report contained "BLOCKED: S3"
-    And main has not spawned since
-    When a main-loop step's serverToolUses includes "advisor"
-    Then the pane shows an advisor marker on "main" labelled "blocked-slice checkpoint (inferred)"
-
-  Scenario: An advisor call with all work finished is the before-done checkpoint
-    Given every attempt has reported and the session dispatched coding-lead
-    When a main-loop step's serverToolUses includes "advisor"
-    Then the marker is labelled "before-done checkpoint (inferred)"
-
-  Scenario: An advisor call inside a subagent is unclassified
-    When a step with agentId of the architect attempt includes "advisor"
-    Then the marker sits on the architect node labelled "unclassified"
-
-  Scenario: The viewer never alters reports
-    When any agent.report passes through the mod
-    Then the delivered text equals the original text
-
-  Scenario: Structure survives a restart
-    Given plan "/r|flow-viewer" with slices "S1" and "S3" was stored
-    When a new session starts
-    Then the pane shows plan "/r|flow-viewer" with slices "S1" and "S3" and their attempts
-
-  Scenario: The pane opens only on request
-    When the user runs "/agentflow-kenobi"
-    Then the pane "Pipeline flow" opens
-```
-
-## 6. Implementation plan
-1. Write `types/index.d.ts`: `PluginState['flow-viewer']` = `{ plans, roles, slices, attempts, advisor, log }`, keyed as in 4.2.
-2. `register.tsx`. Every hook calls `next(e)`; none denies or rewrites.
-   - `tool.call` on `TaskCreate`: parse the subject.
-   - `agent.spawn`: `await next(e)`, then create the attempt and resolve role and slice.
-   - `agent.report`: `await next(e)`, then update statuses and parse first lines and unfenced `BLOCKED:` lines; return `next`'s result unchanged.
-   - `turn.step`: `await next(e)`, then find advisor entries.
-   - `session.start`: restore, join with `$.agent.list()`, register `/agentflow-kenobi` (the `$.command.register` name is `agentflow-kenobi`).
-   - `ui.render` on `{ component: 'Pane' }`, then check e.requestId is 'flow' (source: https://code.claude.com/docs/en/plugins/mods/interface#pick-where-to-draw): renders mockup (a).
-   - `$.ui.status` after each update.
-3. Pure functions for parsing (subject, first line, fenced BLOCKED/GAP scan, slice prefix) and for reasoning about attempts and slices, tested in `*.test.tsx`.
-4. Prompt edits from 4.3 (`coding-lead.md:31`, `test-lead.md:132`; optionally `coder.md:26`).
-5. README/SETUP section.
-6. Run `claude plugin validate`, `tsc -p mods/flow-viewer`, and `claude plugin test mods/flow-viewer`. The existing `tests/hooks/run.sh` covers only the bash gate (`/Users/kenobi/git/hub/claude-code/tests/hooks/run.sh:1-4`) and stays unchanged.
+## 6. Implementation plan (phase three)
+1. `types/index.d.ts`: add `AgentNode`, `agentNodes` and `droppedNodes`.
+2. `register.tsx`: atoms and constants (NODE_CAP 12, SNIPPET 120, gutter 3); pane_columns fallback 96; spawn, report and session.start hooks; the ui.render tree. Every hook returns `next(e)`'s result unchanged.
+3. Tests: change B-39; add B-38 and B-40 to B-60.
+4. README section, plugin.json description, `.gitignore`.
+5. Run `claude plugin validate mods/flow-viewer` and `claude plugin test mods/flow-viewer`. There is no `tsc` step: this repo has no TypeScript install. `tests/hooks/run.sh` covers only the bash gate (`tests/hooks/run.sh:1-4`) and stays unchanged.
+6. Commit nothing; the changes stay in the working tree for review.
 
 ## 7. Out of scope
 - The fork-layer view as drawn in mockup (c), top half: fork counts, scores, sharp/split routing.
@@ -377,64 +241,85 @@ Feature: Flow viewer shows the pipeline's live state
 - Sharing the mod.
 - `mutation-tester`.
 - Any blocking, denying, or rewriting of tool calls, spawns, or reports.
+- A timed "packet" animation along the lines.
+- Status-line counts, advisor markers, the session log, slices and attempts, and $.store persistence (later phases).
 
 ## 8. Open risks
-- **R1, glance question.** The user chose (a). (b) can show when the advisor was called and an inferred trigger, but not the advice. (c) can show only the lead-level retry/stop table, not the fork layer.
-- **R2, slice ID at dispatch** depends on the description convention. Without it, attempts show "slice ?".
-- **R3, BLOCKED line parsing.** Coding-lead names "the slice name" (`coding-lead.md:57`); test-lead names "the slice ID" (`test-lead.md:198`). Match the first token against known IDs, and show unmatched lines at plan level as "BLOCKED (unmatched)".
-- **R4, advisor reason** is heuristic. With no advisor enabled (`/Users/kenobi/git/hub/claude-code/README.md:73-81`), no markers appear.
-- **R5, API volatility.** The types are per build (2.1.337). Type-check on each build.
-- **R6, restart join.** Whether `$.agent.list()` lists agents from a previous process has not been checked live (d.ts:650-656). `$.store` is the fallback.
-- **R7, Task tools off** (README.md:67): no slug, so no carry-over linking.
-- **R8, nested spawns** from leads are visible per d.ts:643-667 and 21935-21937. This needs one live check at spawn depth 2 (`/Users/kenobi/git/hub/claude-code/.claude/settings.json:3`).
+- **R1, glance question.** The user chose (a). Phase three answers it at agent level (cards and lines), not at slice or attempt level.
+- **R2, width.** The pane asks for 96 columns, but the dock grants at most 45% of the terminal's columns and at least 24, and a width the person dragged wins (claude-code.d.ts:11081-11093). It reaches 96 only from about 214 terminal columns; at 160 it is 72. Cards fit any width; below 11 columns a card falls back to a bordered Box.
+- **R3, glyph width.** ▶ and ◀ may be missing from, or wide in, the person's font; such a glyph keeps its own width and can shift its row (claude-code.d.ts:1472-1474). If the gutter misaligns live, switch the markers to `>` and `<`.
+- **R4, text outside printable ASCII.** Such a card falls back to `borderStyle="round"`. Off the terminal a border keeps the surface's own measure (claude-code.d.ts:1469-1470), so the gutter may not line up with it there.
+- **R5, API volatility.** The types are per build (2.1.339). There is no TypeScript install, so only `claude plugin validate` checks the module against the types.
+- **R6, restart join.** A rebuild drops running nodes that `$.agent.list()` no longer lists and keeps finished ones. Whether the list holds agents from an earlier process has not been checked live (claude-code.d.ts:650-656).
+- **R7, workflow agents.** They are left out at spawn, but `AgentInfo` has no workflow flag, so a rebuild can add them. The Boss card's rebuild (`register.tsx:150-153`) has the same limit.
+- **R8, nested spawns** from leads are visible to a hook (claude-code.d.ts:643-667, 22029-22036; the second range moved from 21935-21937). This needs one live check at spawn depth 2 (`.claude/settings.json:3`).
+- **R9, status between spawn and report** comes from the render-time `$.agent.list()`. When the list fails, the stored status shows.
+- **R10, scrolling.** `overflowY` scrolls only in the terminal; other surfaces scroll the whole tree (claude-code.d.ts:1452).
+- **R11, tracked tsconfig.json.** `mods/flow-viewer/tsconfig.json` was committed in 47b796b. A `.gitignore` entry does not untrack it; `git rm --cached` does.
 
 ## 9. Practices the skill recommends
 
-Source: the plugin-authoring skill, bundled at /private/tmp/claude-501/bundled-skills/2.1.337/361976e2fb1a42dff99080823b44e47b/plugin-authoring/ (SKILL.md and reference.md).
+Source: the plugin-authoring skill bundled with Claude Code (SKILL.md and reference.md), build 2.1.339. The bundle path changes per build and per machine.
 
 - Build a panel or live view as a pane mod, not a web page. Pages are for documents to read or send.
 - Declare every `$.state` key in the types contract. `claude plugin validate` checks the module against it.
 - Keep values a drawing reads in atoms. Writing to an atom redraws its readers.
 - Pass events through with `next(e)` unless you mean to answer. Rewrite only with `next({ ...e, ... })`.
-- Mind the width. A pane opened unasked needs 144 columns. After the person has opened that pane once, 110 columns is enough. Source: https://code.claude.com/docs/en/plugins/mods/interface#when-a-pane-waits-for-a-wider-terminal.
-- Check in this order: `claude plugin validate`, then `tsc -p` against the types, then `claude plugin test`, with tests seeded from earlier stored state.
+- Mind the width. `/agentflow-kenobi` opens the pane in answer to the person's command, so the engine places it at any terminal width: docked beside a fullscreen transcript from 110 columns, else inline above the prompt. The 144-column floor, and the 110-column floor for an id the person opened before and has not closed by hand, apply only to a pane a plugin opens unasked (from a timer or session.start, say); such a pane waits undrawn below the floor. This mod never opens one unasked. The open asks for `columns` (96 by default); the dock grants at most 45% of the terminal's columns and at least 24. Source: claude-code.d.ts 2.1.339, `PaneOpenArgs` (11000-11007), `columns` (11081-11093) and `UiOpenResult` (22799-22807).
+- Check in this order: `claude plugin validate`, then `claude plugin test`, with tests seeded from earlier stored state. This repo has no TypeScript install, so there is no `tsc -p` step.
 - Read failures in the transcript. Hot reload prints one dim line per failed hook, and `claude --debug` logs every occurrence.
 - Offer to share once, after the mod has loaded and the person has seen it work. Ask whether the repository should be public or private before creating anything. Claude Code requires a .claude-plugin/marketplace.json for distribution. The secret scan is a step of the plugin-authoring skill, not a Claude Code requirement.
 
-## 10. Phase one scope
+## 10. Phase scope
 
-### In scope
-- The slash command that toggles the pane.
-- The pane showing the session name and the root agent name.
-- The toggle keeping no stored flag: /agentflow-kenobi closes the pane if $.ui.panes() lists it, and opens it otherwise.
-- The status line through $.ui.status, with the forced "⚠ flow-viewer:" prefix.
-- /agentflow-kenobi is registered in session.start, and command.run returns {}.
+### Phases
+- Phase one (shipped, 0f9ec21): /agentflow-kenobi toggles the pane; the pane shows the session name (only when a custom name is set) and the root agent; an always-on identity status line. Tests B-01 to B-19.
+- Phase two, round A (shipped, da7a161; WIP 47b796b): the Boss card reads "working" or "idle", counting background agents through $.agent.list(); one flat card per active agent; the pane_columns setting (default 96, min 24). Tests B-20 to B-37. Then 2337112 indented child cards one level under their parent (B-39).
+- Phase three (this run): the agent tree of section 4, replacing the flat and indented cards, and the pane_columns fallback of 96. Tests B-38 to B-60.
+- Later phases: flow-viewer-later-phases-2026-12-06.md.
 
-### Out of scope for phase one
-- The subagent tree.
-- Advisor markers.
-- Retry and stop annotations.
-- Persistence across sessions.
-- Sharing.
+### In scope for phase three
+- Cards for every agent of the session's tree, nested under their parent on gutter lines.
+- ▶ and ◀ markers and the first line of the last prompt or report on each card.
+- At most 12 kept nodes, with an overflow line; a scrolling card region.
+- The pane_columns fallback of 96; the README, plugin.json and .gitignore updates.
 
-### Live checks needed before build
+### Out of scope for phase three
+- Status-line counts (the status line stays identity only), advisor markers, the session log.
+- Slices, attempts, retry and stop annotations, and $.store persistence.
+- The prompt edits to agents/coding-lead.md and agents/test-lead.md.
+- Animation and sharing.
+
+### Live checks
 1. With boss set only by the "agent" setting and no --agent flag, do agent_type on classic.SessionStart and $.session.info().agentType both read "boss"? Does not block the build.
 2. With no agent at all, are both values absent? Then the label must be "(no agent)". Does not block the build.
 3. Does classic.SessionStart give session_title after `claude -n test`? After a mid-session /rename, which event carries the new name? The bundled types also put session_title on UserPromptSubmit; test that too. Does not block the build.
 4. After a hot reload, is the pane still open, and does $.ui.panes() list it? Then /agentflow-kenobi must close it. Does not block the build.
 5. Does the pane survive /clear and /resume? Does not block the build.
-6. Is /agentflow-kenobi already taken by a built-in command or another plugin? A taken name throws and skips the rest of session.start. Blocks the build.
+6. Is /agentflow-kenobi already taken? Phase one shipped with this name (0f9ec21).
+7. Do ▶ and ◀ draw one cell wide, with the gutter lined up with the cards (R3)? Does not block the build.
+8. Does a child spawned by a lead at spawn depth 2 reach the agent.spawn hook with parentAgentId (R8)? Does not block the build.
+9. Does the card region scroll with the wheel and the scroll keys in a docked pane? Does not block the build.
 
-Check 6 can be done before build: type / in a Claude session without the mod and look for agentflow-kenobi in the command list.
-
-### Open question
-- Still open: the status-line id length (default 8 characters).
+### Open questions
+- Resolved: the status-line id length is 8 (B-18). The launch line is in README.md ("Flow viewer (optional)").
 - Still open: whether a mid-session /rename refreshes the name. This waits on live check 3.
-- Still open: README or SETUP for the launch line (default README).
 
-## 11. Phase-one findings
+## 11. Findings
 
+Phase one:
 - Identity in $.state: classic.SessionStart does not fire on a hot reload, and module variables reset on one. So the captured session name and agent are kept in $.state.
-- Esc closes a pane only when it is opened with closeOnEscape: true. Source: https://code.claude.com/docs/en/plugins/mods/interface (keys table).
+- Esc closes a pane only when it is opened with closeOnEscape: true (claude-code.d.ts:11036-11047).
 - $.ui.panes(), $.session.id(), and $.session.info().agentType are types-only. Their source is the bundled API types, not the docs.
-- The full Gherkin contract is in the architect's report and is not in this file.
+
+Phase two, round A:
+- The main loop's turn.start and turn.complete carry no agentId; a subagent's do. The Boss card relies on this (`register.tsx:197`, `:205`; B-25).
+- The test kit takes turn.start, turn.complete, agent.spawn and agent.report answers bare, and agent.list answers in { value } (`hooks/boss-row.test.tsx:104-136`, `hooks/boss-params.test.tsx:93-104`).
+- register(on, options) receives userConfig values with defaults filled in and validated (claude-code.d.ts:11518-11527), so the pane_columns fallback runs only for a value that reaches the module unusable. It is now 96, the same as the manifest default.
+- The dock grants at most 45% of the terminal's columns (claude-code.d.ts:11081-11093).
+
+Phase three:
+- Off the terminal a Box border keeps the surface's own measure (claude-code.d.ts:1469-1470), so cards are drawn as characters in a mono Box and the gutter lines up with them. borderStyle "round" is kept only for the fallback card.
+- overflowY "scroll" works in a Pane, one to a tree, in the terminal only (claude-code.d.ts:1444-1457).
+- AgentInfo carries no prompt or report text (claude-code.d.ts:193-357). Messages come from agent.spawn's prompt (608) and agent.report's text (488) and are kept in $.state.
+- The phase-three contract (B-38 to B-60) is in the architect's report of 2026-12-09 and is not in this file.

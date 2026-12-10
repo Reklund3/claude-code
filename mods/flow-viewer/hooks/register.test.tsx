@@ -544,8 +544,8 @@ test('The status line does not depend on the pane', async ($, on) => {
   expect(h.statuses).toEqual(before)
 })
 
-// Scenario: UI renders Coder card indented under Coding Lead (B-39)
-test('UI renders Coder card indented under Coding Lead', async ($, on) => {
+// Scenario: A nested agent's card hangs under its parent             (B-39)
+test('B-39 A nested agent\'s card hangs under its parent', async ($, on) => {
   const h = harness($, on)
   const agent = (id: string, name: string, type: string, status: AgentInfo['status'], parentId?: string): AgentInfo => ({
     id,
@@ -572,21 +572,55 @@ test('UI renders Coder card indented under Coding Lead', async ($, on) => {
   await start($)
   await h.run()
 
-  await eachSurface($, tree => {
-    const cards: { name: string; width: number; parent: any }[] = []
-    const visit = (node: any, parent?: any) => {
+  // The drawn elements carry their `key` as `props.key`.
+  const elems = (node: any): any[] =>
+    (node && Array.isArray(node.children) ? node.children : []).filter((k: any) => k !== null && typeof k === 'object')
+  const findKey = (node: any, key: string): any => {
+    if (node === null || typeof node !== 'object') return undefined
+    if (node.props?.key === key) return node
+    for (const kid of elems(node)) {
+      const hit = findKey(kid, key)
+      if (hit) return hit
+    }
+
+    return undefined
+  }
+  const keysOf = (node: any) => elems(node).map(kid => kid.props?.key)
+  const found = (tree: any, key: string, surface: string): any => {
+    const node = findKey(tree, key)
+    expect(`(${surface}) the Box keyed "${key}" drawn = ${node !== undefined}`).toBe(`(${surface}) the Box keyed "${key}" drawn = true`)
+
+    return node
+  }
+  const lines = (tree: any, key: string, surface: string) => textOf(found(tree, key, surface)).split('\n')
+  const bar = '│  '
+  const blank = '   '
+
+  await eachSurface($, (tree, surface) => {
+    const cards: { name: string; width: number }[] = []
+    const visit = (node: any) => {
       if (node === null || typeof node !== 'object') return
       if (node.type === 'Box' && node.props?.mono) {
         const top = textOf(node).split('\n')[0] ?? ''
         const match = /^╭─* (.+) ─*╮$/.exec(top)
-        if (match?.[1]) cards.push({ name: match[1], width: top.length, parent })
+        if (match?.[1]) cards.push({ name: match[1], width: top.length })
       }
-      for (const child of Array.isArray(node.children) ? node.children : []) visit(child, node)
+      for (const child of Array.isArray(node.children) ? node.children : []) visit(child)
     }
     visit(tree)
 
     expect(cards.map(card => card.name)).toEqual(['Boss', 'Docs', 'Coding Lead', 'Coder'])
-    expect(cards.map(card => card.width)).toEqual([40, 40, 40, 37])
-    expect(cards.at(-1)?.parent).toMatchObject({ type: 'Box', props: { paddingLeft: 3 } })
+    expect(cards.map(card => card.width)).toEqual([40, 37, 37, 34])
+
+    // The Coder branch sits inside the Coding Lead branch, after its card, and
+    // is no child of the tree.
+    const lead = found(tree, 'branch-lead-1', surface)
+    expect(keysOf(elems(lead)[1])).toEqual(['card-lead-1', 'branch-coder-1'])
+    expect(keysOf(found(tree, 'tree', surface))).toEqual(['branch-docs-1', 'branch-lead-1'])
+
+    expect(lines(tree, 'gutter-docs-1', surface)).toEqual([bar, '├─ ', bar, bar, bar])
+    expect(lines(tree, 'gutter-lead-1', surface)).toEqual([bar, '└─ ', ...Array(8).fill(blank)])
+    expect(lines(tree, 'gutter-coder-1', surface)).toEqual([bar, '└─ ', blank, blank, blank])
+    expect(textOf(found(tree, 'card-lead-1', surface)).split('\n')[1]).toBe(`│ ${'coding-lead · waiting'.padEnd(33)} │`)
   })
 })

@@ -1,0 +1,223 @@
+# Flow Viewer: later phases
+Moved from flow-viewer-plan-2026-12-06.md (old sections 4 to 6, plus related lines). Status: not built. Depends on phase three (the agent tree).
+
+## 1. Graph model (old section 4.1 to 4.4; the sub-numbers keep the old numbering)
+
+### 4.1 Why not key on name
+- A failed specialist is replaced by a **fresh** agent, never nudged with SendMessage (`coding-lead.md:53`, `test-lead.md:188`). Hand-backs are matched by id (`coding-lead.md:39`, `test-lead.md:145`, `boss.md:50`).
+- Names can be reused. Boss addresses a lead "by the name you gave it (or by its agent id if that name has since been reused)" (`boss.md:58`). Test-lead does not have to name specialists: its dispatch lists `subagent_type`, `description`, `prompt` (`test-lead.md:132`). So `<your agent name>` can be missing or engine-assigned.
+
+### 4.2 Keys
+
+| Node | Key | Source |
+|---|---|---|
+| Session | `main` | no `parentAgentId` |
+| Plan | `<repo>\|<slug>` | `TaskCreate` subject (`boss.md:63`). One slug per plan, reused for re-dispatch after a blocked branch (`boss.md:67,82`) |
+| Role | `<plan key>\|<subagentType>` for the leads. `main\|architect`, `main\|docs` and `main\|Explore` hang off the session | `agent.spawn.subagentType` |
+| Slice | `<plan key>\|<lead type>\|<slice id>` | 4.3. The lead type is part of the key because test-lead and coding-lead counts stay separate (`boss.md:91`) |
+| Attempt | `agentId` | `AgentSpawnResult.agentId` (d.ts:790) |
+
+Rules:
+- **New attempt.** Every `agent.spawn` without `resume` is a new attempt, numbered per slice key.
+- **Resumed run.** A spawn with `resume.agentId` (d.ts:735-741) is the same attempt, with a new run segment. This is SendMessage to an agent that succeeded (`coding-lead.md:53`, `boss.md:61`).
+- **Carry-over.** A second lead of the same type on the same plan key attaches to the existing role and slice nodes, mirroring strike carry-over (`boss.md:87-95`, `coding-lead.md:59`).
+- **Unresolved parent.** With no slug resolved (Task tools off, `boss.md:65`), the role goes under `main|<subagentType>#<n>`, marked "no slug".
+
+### 4.3 Getting the slice ID
+1. **At dispatch (required for coders).** New convention: a lead's Agent `description` starts with `<slice id>: `. Edits:
+   - `agents/coding-lead.md:31`
+   - `agents/test-lead.md:132`
+2. **At hand-back.** The `SLICE:` first line from test specialists confirms the ID. If it disagrees with the description prefix, the attempt is filed under the report's ID and flagged "slice mismatch".
+3. **Fallback.** With neither, the attempt shows "slice ?" under its parent role. Nothing is guessed from the prompt.
+- Optional: a `SLICE:` first line for coders in `agents/coder.md:26`.
+
+### 4.4 Statuses
+- **Attempt:**
+  - `running`: spawned, no report yet.
+  - `completed`, `failed`, or `stopped`: from `agent.report.status`.
+  - `superseded`: completed, but a later attempt exists under the same slice.
+- **Slice:**
+  - `running`
+  - `retried xn`: more than one attempt.
+  - `BLOCKED`: the parent lead's report has a `BLOCKED:` line naming this ID.
+  - `done`
+- **Architect and test-lead roles:** the parsed first line, with fences ignored as in the gate's awk (`pre-handback-architect-gate.sh:60-77`).
+
+## 2. Advisor markers (old section 4.5)
+
+- Each `turn.step` with a `serverToolUses` entry named `advisor` adds a marker on the node of that step's loop.
+- Inferred reason, main loop only:
+  - `blocked-slice checkpoint (boss.md:125)` if the latest lead report had a `BLOCKED:` line and main has not spawned since.
+  - Else `before-done checkpoint (boss.md:126)` if every attempt has finished and architect, test-lead, coding-lead, or coder was dispatched.
+  - Else `unclassified`.
+- Advisor calls in architect or the leads are always `unclassified` (`coding-lead.md:55`, `test-lead.md:196` define no checkpoint).
+- Every inferred reason carries the word "inferred".
+- Data: `turn.step` result `serverToolUses?[]` (claude-code.d.ts:22093), each with `name`, `input`, `startedAt`, `endedAt?` (22114-22140). The step's `agentId?` is absent on main (22036). Line numbers are build 2.1.339 and moved from 21996, 22017-22043 and 21939.
+
+## 3. Persistence across restarts (old section 4.6)
+
+- The graph lives in `$.state` and is mirrored to `$.store` under the plan key (last 20 plans).
+- `session.start` restores plans and joins them with `$.agent.list()` by `agentId`.
+- It must reconcile with phase three's `agentNodes`.
+
+## 4. Status-line counts
+
+The status line shows `running <n> . blocked <b> . advisor <k>` (old section 3 line 193; mockup (a) line 63). It waits on lifting decision 7 (identity-only status line).
+
+## 5. Session log
+
+The last 50 events (old section 3 line 194; mockup (a) lines 57-61).
+
+## 6. Prompt edits
+
+- `agents/coding-lead.md:31` and `agents/test-lead.md:132`: the Agent `description` starts with `<slice id>: `.
+- Optionally `agents/coder.md:26`: a `SLICE:` first line for coders.
+
+## 7. Behavioral contract (old section 5)
+
+The scenarios have no IDs; number them after B-60, in the order shown (B-61 to B-78). Its status-line and pane-node wording assumes items 1 to 5.
+
+```gherkin
+Feature: Flow viewer shows the pipeline's live state
+
+  Background:
+    Given the flow-viewer mod is loaded
+    And the main loop is boss
+
+  Scenario: A dispatched subagent appears as running
+    When main spawns an architect with description "design flow"
+    Then the pane shows a node "architect" under "main" with status "running"
+    And the status line reads "running 1 . blocked 0 . advisor 0"
+
+  Scenario: An architect hand-back sets the role status from its first line
+    Given an architect attempt is running
+    When its report arrives with first line "STATUS: BLOCKED-AMBIGUOUS"
+    Then the architect node shows "BLOCKED-AMBIGUOUS"
+    And the status line's running count goes down by one
+
+  Scenario: The task slug groups a lead under its plan
+    Given main called TaskCreate with subject "impl: /r | flow-viewer | coding-lead \"cl-1\""
+    When main spawns coding-lead named "cl-1"
+    Then the coding-lead node appears under plan "/r|flow-viewer"
+
+  Scenario: A New Eyes re-dispatch is a second attempt under the same slice, not a merge
+    Given coding-lead spawned a coder with description "S3: parse header" and agentId "a1"
+    And attempt "a1" reported completed
+    When coding-lead spawns a coder with description "S3: parse header" and agentId "a2"
+    Then slice "S3" shows 2 attempts keyed "a1" and "a2"
+    And attempt "a1" shows status "superseded"
+    And slice "S3" shows "retried x2"
+
+  Scenario: A reused agent name does not merge attempts
+    Given test-lead spawned a test-writer named "tw" for slice "T1" with agentId "b1"
+    When test-lead spawns a test-writer named "tw" for slice "T1" with agentId "b2"
+    Then slice "T1" shows 2 attempts
+
+  Scenario: Resuming an agent is the same attempt
+    Given attempt "a1" of slice "S1" completed
+    When a spawn arrives with resume agentId "a1"
+    Then slice "S1" still shows 1 attempt
+    And attempt "a1" shows status "running"
+
+  Scenario: A BLOCKED line stops a slice
+    Given coding-lead is running with slices "S3" and "S4"
+    When coding-lead's report contains the line "BLOCKED: S3"
+    Then slice "S3" shows "BLOCKED"
+    And slice "S4" shows "done"
+    And the status line's blocked count is 1
+
+  Scenario: BLOCKED inside a fenced block is ignored
+    When a test-lead report has "BLOCKED: T2" only inside a fenced code block
+    Then slice "T2" is not marked "BLOCKED"
+
+  Scenario: A replacement lead on the same slug attaches to existing slice nodes
+    Given plan "/r|flow-viewer" has coding-lead slice "S3" marked "BLOCKED" with 2 attempts
+    When main spawns a second coding-lead for plan "/r|flow-viewer"
+    Then slice "S3" keeps its 2 earlier attempts
+    And any new coder for "S3" is added as attempt 3
+
+  Scenario: Test-lead and coding-lead slices with the same ID stay separate
+    Given test-lead slice "S1" and coding-lead slice "S1" on the same plan
+    Then the pane shows two distinct slice nodes
+
+  Scenario: A SLICE line that disagrees with the description is flagged
+    Given a test-writer spawned with description "T1: parse"
+    When its report's first line is "SLICE: T2 (tw)"
+    Then the attempt is filed under slice "T2"
+    And it shows a "slice mismatch" flag naming "T1"
+
+  Scenario: An attempt with no slice ID is not guessed
+    When coding-lead spawns a coder with description "fix parser"
+    Then the attempt appears under coding-lead as "slice ?"
+
+  Scenario: An advisor call after a BLOCKED report is the blocked-slice checkpoint
+    Given coding-lead's report contained "BLOCKED: S3"
+    And main has not spawned since
+    When a main-loop step's serverToolUses includes "advisor"
+    Then the pane shows an advisor marker on "main" labelled "blocked-slice checkpoint (inferred)"
+
+  Scenario: An advisor call with all work finished is the before-done checkpoint
+    Given every attempt has reported and the session dispatched coding-lead
+    When a main-loop step's serverToolUses includes "advisor"
+    Then the marker is labelled "before-done checkpoint (inferred)"
+
+  Scenario: An advisor call inside a subagent is unclassified
+    When a step with agentId of the architect attempt includes "advisor"
+    Then the marker sits on the architect node labelled "unclassified"
+
+  Scenario: The viewer never alters reports
+    When any agent.report passes through the mod
+    Then the delivered text equals the original text
+
+  Scenario: Structure survives a restart
+    Given plan "/r|flow-viewer" with slices "S1" and "S3" was stored
+    When a new session starts
+    Then the pane shows plan "/r|flow-viewer" with slices "S1" and "S3" and their attempts
+
+  Scenario: The pane opens only on request
+    When the user runs "/agentflow-kenobi"
+    Then the pane "Pipeline flow" opens
+```
+
+## 8. Implementation plan (old section 6)
+
+Step 2's `session.start` and `ui.render` entries must build on phase three's hooks rather than replace them.
+
+1. Write `types/index.d.ts`: `PluginState['flow-viewer']` = `{ plans, roles, slices, attempts, advisor, log }`, keyed as in 4.2.
+2. `register.tsx`. Every hook calls `next(e)`; none denies or rewrites.
+   - `tool.call` on `TaskCreate`: parse the subject.
+   - `agent.spawn`: `await next(e)`, then create the attempt and resolve role and slice.
+   - `agent.report`: `await next(e)`, then update statuses and parse first lines and unfenced `BLOCKED:` lines; return `next`'s result unchanged.
+   - `turn.step`: `await next(e)`, then find advisor entries.
+   - `session.start`: restore, join with `$.agent.list()`, register `/agentflow-kenobi` (the `$.command.register` name is `agentflow-kenobi`).
+   - `ui.render` on `{ component: 'Pane' }`, then check e.requestId is 'flow' (source: https://code.claude.com/docs/en/plugins/mods/interface#pick-where-to-draw): renders mockup (a).
+   - `$.ui.status` after each update.
+3. Pure functions for parsing (subject, first line, fenced BLOCKED/GAP scan, slice prefix) and for reasoning about attempts and slices, tested in `*.test.tsx`.
+4. Prompt edits from 4.3 (`coding-lead.md:31`, `test-lead.md:132`; optionally `coder.md:26`).
+5. README/SETUP section.
+6. Run `claude plugin validate mods/flow-viewer` and `claude plugin test mods/flow-viewer`. There is no `tsc` step: this repo has no TypeScript install. The existing `tests/hooks/run.sh` covers only the bash gate (`tests/hooks/run.sh:1-4`) and stays unchanged.
+
+## 9. Data needed
+
+Hand-back formats (plan section 2.2; first lines or line prefixes only):
+- Architect: first line `STATUS: DESIGN` or `STATUS: BLOCKED-AMBIGUOUS` (`pre-handback-architect-gate.sh:7-9,44-56`).
+- Test-lead: first line `TEST-STATUS: READY|GAPS|BLOCKED`. `BLOCKED:` and `GAP:` lines count only outside fenced blocks (`pre-handback-architect-gate.sh:10-12,58-79`).
+- Coding-lead: one `BLOCKED: <slice>` line per stopped slice (`agents/coding-lead.md:57,77`).
+- Test-lead stopped slice: `BLOCKED:` followed by the slice ID (`agents/test-lead.md:198`).
+- Test specialists: first line `SLICE: <slice id> (<your agent name>)` (`agents/test-writer.md:74`, `agents/gherkin-writer.md:76`, `agents/parameter-tester.md:81`).
+- Coder: no structured slice line; its report is a free-form summary (`agents/coder.md:26`). Section 4.3 closes this gap.
+
+From plan section 2.3:
+- `turn.step` result: `serverToolUses?[]` (22093, moved from 21996), each with `name` (`advisor`), `input`, `startedAt`, `endedAt?` (22114-22140, moved from 22017-22043). The step's `agentId?` is absent on main (22036, moved from 21939). There is no advice text and no advisor token count.
+- `tool.call` on `TaskCreate` in main gives the task slug (`agents/boss.md:63`).
+
+## 10. Risks moved from the plan (old numbering)
+
+- **R2, slice ID at dispatch** depends on the description convention. Without it, attempts show "slice ?".
+- **R3, BLOCKED line parsing.** Coding-lead names "the slice name" (`coding-lead.md:57`); test-lead names "the slice ID" (`test-lead.md:198`). Match the first token against known IDs, and show unmatched lines at plan level as "BLOCKED (unmatched)".
+- **R4, advisor reason** is heuristic. With no advisor enabled (`README.md:73-81`), no markers appear.
+- **R7, Task tools off** (README.md:67): no slug, so no carry-over linking.
+
+## 11. Mockups
+
+Mockups (b) and (c): see the plan's "Candidate view mockups".

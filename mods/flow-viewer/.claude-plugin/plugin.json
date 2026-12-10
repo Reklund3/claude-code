@@ -1,7 +1,7 @@
 {
   "name": "flow-viewer",
   "version": "0.1.0",
-  "description": "Toggle a Pipeline flow pane showing session name and root agent, with an always-on status line",
+  "description": "Toggle a Pipeline flow pane with a Boss card and a tree of agent cards showing the prompts and reports on their lines, plus an always-on identity status line",
   "types": "./types/index.d.ts",
   "userConfig": {
     "pane_columns": {

@@ -4,3 +4,4 @@
 .idea
 mods/flow-viewer/.claude-plugin/types/
 mods/flow-viewer/tsconfig.json
+node_modules/

@@ -3,8 +3,8 @@
 // sibling), B-83 (a long route stays under 1.5 s), B-84 (a finished message is
 // not replayed), B-85 (a message without a timestamp does not move), B-86
 // (several messages at once), B-87 (a report replaces a prompt in flight), B-88
-// (a node dropped by the cap takes its packet with it, and a report that drops
-// its own node), B-89 (reduced motion), B-90 (the motion setting off), B-91 (a
+// (a report that drops its own node through the finished timer, and its packet
+// leaves with the card), B-89 (reduced motion), B-90 (the motion setting off), B-91 (a
 // surface without Client), B-92 (an unfocused window holds the frame), B-93 (a
 // failed overlay falls back) and B-94 (the resting gutter is unchanged). Written
 // before the motion exists: `hooks/pulse.tsx`, the overlay and the `motion`
@@ -510,47 +510,10 @@ test('B-87 A report replaces a prompt still in flight', async ($, on) => {
 })
 
 // ---- B-88 ----
-// Scenario: A node dropped by the cap takes its packet with it
-// The cap keeps 12 nodes. f-1 finishes first, ten more agents and then p-1 make
-// 12; q-1 is the 13th and the cap drops f-1, the oldest finished leaf, while p-1's
-// prompt is on its way down through f-1's gutter.
-test('B-88 A node dropped by the cap takes its packet with it', async ($, on) => {
-  const { h, clock } = await world($, on, T - 5000)
-  await spawn($, h, 'f-1')
-  await report($, 'f-1', 'completed', 'Done')
-  const others = ['s-1', 's-2', 's-3', 's-4', 's-5', 's-6', 's-7', 's-8', 's-9', 's-10']
-  for (const id of others) await spawn($, h, id)
-  await clock.advance(5000)
-  const ui = await drawPane($, 'terminal')
-
-  // p-1 is the twelfth node: its route is 3 + 5 * 11 = 58 cells, 1500 ms.
-  await spawn($, h, 'p-1')
-  await ui.advance(500)
-  await clock.advance(500)
-  expect(clientKeys(await ui.drawn())).toContain('pulse-f-1')
-  // 500 ms in: floor(500 * 58 / 1500) = 19, row 4 of the fourth gutter, s-3's.
-  expect(await litAcross(ui)).toEqual([`s-3 ${lit(4, 0, '┃', BLUE)}`])
-
-  // q-1, the thirteenth, makes the cap drop f-1.
-  await spawn($, h, 'q-1')
-
-  const tree = await ui.drawn()
-  expect(`f-1 branch drawn = ${findKey(tree, 'branch-f-1') !== undefined}`).toBe('f-1 branch drawn = false')
-  expect(clientKeys(tree)).not.toContain('pulse-f-1')
-  // p-1's route is 53 cells now, and the packet carries on from its 500 ms:
-  // floor(500 * 53 / 1500) = 17, row 2 of s-4's gutter (f-1's is gone).
-  const lights = await litAcross(ui)
-  expect(lights.filter(cell => !cell.startsWith('s-1 r0c0 '))).toEqual([`s-4 ${lit(2, 0, '┃', BLUE)}`])
-  expect(findKey(tree, 'pulse-p-1').props.props.transits).toMatchObject([
-    { id: `p-1:down:${T}`, dir: 'down', ageMs: 500, durationMs: 1500, length: 53 },
-  ])
-})
-
-// Scenario: A node dropped by the cap takes its packet with it (a report that
-// drops its own node)
-// Thirteen agents are running, so the cap cannot drop any. The last one reports:
-// it is the only finished leaf, so the report drops its own node, and its packet
-// leaves with its card. This is the approved behaviour.
+// Scenario: A node dropped by the finished timer takes its packet with it
+// Thirteen agents are running. The last one reports: it is the
+// only finished leaf, so once the finished lifetime (10 s) runs out it leaves the
+// pane, and its packet leaves with its card.
 test('B-88 A report can drop its own node, and its packet leaves with the card', async ($, on) => {
   const { h, clock } = await world($, on, T - 5000)
   const ids = Array.from({ length: 13 }, (_, i) => `n-${i + 1}`)
@@ -561,6 +524,10 @@ test('B-88 A report can drop its own node, and its packet leaves with the card',
   expect(`n-13 branch drawn = ${findKey(before, 'branch-n-13') !== undefined}`).toBe('n-13 branch drawn = true')
 
   await report($, 'n-13', 'completed', 'Done')
+  expect(`n-13 branch drawn = ${findKey(await ui.drawn(), 'branch-n-13') !== undefined}`).toBe('n-13 branch drawn = true')
+
+  await clock.advance(10_000)
+  await ui.advance(10_000)
 
   const tree = await ui.drawn()
   expect(`n-13 branch drawn = ${findKey(tree, 'branch-n-13') !== undefined}`).toBe('n-13 branch drawn = false')

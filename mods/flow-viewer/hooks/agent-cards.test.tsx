@@ -308,38 +308,6 @@ test('B-50 An unknown parent draws the card at the top level', async ($, on) => 
   })
 })
 
-// Scenario: The overflow count grows, uses the plural and survives a hot reload
-//                                                                        (B-52)
-test('B-52 The overflow count grows, uses the plural and survives a hot reload', async ($, on) => {
-  const h = harness($, on)
-  await start($)
-  for (let n = 1; n <= 12; n++) {
-    await spawn($, h, `a-${n}`, { prompt: 'go' })
-    await report($, `a-${n}`, 'completed', 'done')
-  }
-  await spawn($, h, 'a-13', { prompt: 'go' })
-  await spawn($, h, 'a-14', { prompt: 'go' })
-
-  const overflow = '… 2 finished agents not shown'
-  const expectedBranches = Array.from({ length: 12 }, (_, i) => `branch-a-${i + 3}`)
-  await eachSurface($, (tree, surface) => {
-    const kids = elems(treeOf(tree))
-    expect(`(${surface}) ${keysOf(treeOf(tree)).slice(0, 12).join(',')}`).toBe(`(${surface}) ${expectedBranches.join(',')}`)
-    expect(`(${surface}) ${kids.length} children, last: ${textOf(kids[kids.length - 1])}`).toBe(`(${surface}) 13 children, last: ${overflow}`)
-    expect(kids[kids.length - 1]?.type).toBe('Text')
-  })
-
-  // The module hot-reloads: session.start runs again, $.agent.list() lists none.
-  h.agents = []
-  await start($)
-
-  await eachSurface($, (tree, surface) => {
-    const kids = elems(treeOf(tree))
-    expect(`(${surface}) last child: ${textOf(kids[kids.length - 1])}`).toBe(`(${surface}) last child: ${overflow}`)
-    expect(kids[kids.length - 1]?.type).toBe('Text')
-  })
-})
-
 // Scenario: The card region is the pane's one scroll region              (B-53)
 test('B-53 The card region is the pane\'s one scroll region', async ($, on) => {
   const h = harness($, on)

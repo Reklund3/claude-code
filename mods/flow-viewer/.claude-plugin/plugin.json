@@ -10,6 +10,19 @@
       "description": "Requested width of the Flow Viewer dock in terminal columns.",
       "default": 96,
       "min": 24
+    },
+    "motion": {
+      "type": "boolean",
+      "title": "Motion",
+      "description": "Animate Flow Viewer messages and indicators.",
+      "default": true
+    },
+    "finished_ttl_seconds": {
+      "type": "number",
+      "title": "Finished card lifetime",
+      "description": "Seconds to keep a finished Flow Viewer card before removing it.",
+      "default": 10,
+      "min": 1
     }
   }
 }

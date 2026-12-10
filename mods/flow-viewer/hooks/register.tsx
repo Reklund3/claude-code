@@ -1,5 +1,10 @@
 import { atom, read, update } from 'claude-code'
-import type { AgentInfo, ElementTable, Hook, Register } from 'claude-code'
+import type { AgentInfo, Elements, ElementTable, Hook, Register, RenderSurface } from 'claude-code'
+import type { AgentMessage, AgentNode } from '../types'
+import { CARD_ROWS, nodeTree, packetOverlays, packetRoutes, subtreeSize } from './packetRoutes'
+import type { PacketRoute, PacketTransit } from './packetRoutes'
+import { expireFinished, expiryDimmed, finishedLifetime, stampFinished } from './expiry'
+import { createUsage } from './usage'
 
 type Dollar = Parameters<Hook<'session.start'>>[0]
 
@@ -15,16 +20,8 @@ type AgentCard = {
   name: string
   status: string
   borderColor: string
-}
-
-type AgentNode = {
-  id: string
-  parentId?: string
-  type: string
-  name?: string
-  label: string
-  status: 'running' | 'waiting' | 'idle' | 'completed' | 'failed' | 'stopped'
-  message?: { dir: 'down' | 'up'; text: string }
+  message?: AgentMessage
+  arrivalColor?: string
 }
 
 type TreeView = {
@@ -32,19 +29,25 @@ type TreeView = {
   children: Map<string, AgentNode[]>
   status: (node: AgentNode) => AgentNode['status']
   color: (type: string) => string
+  overlays: Map<string, PacketTransit[]>
+  flash: Map<string, string>
+  dimmed: (node: AgentNode) => boolean
 }
+
+type BranchElements = Pick<ElementTable, 'Box' | 'Text'> & Partial<Pick<Elements['terminal'], 'Client'>>
 
 const PANE = 'flow'
 const COMMAND = 'agentflow-kenobi'
 const GUTTER = 3
-const NODE_CAP = 12
 const SNIPPET = 120
+const ARRIVAL_FLASH_MS = 550
 
 const identity = atom({ plugin: 'flow-viewer', key: 'identity' } as const, {})
 const bossWorking = atom({ plugin: 'flow-viewer', key: 'bossWorking' } as const, false)
 const bossAgents = atom({ plugin: 'flow-viewer', key: 'bossAgents' } as const, [] as string[])
 const agentNodes = atom({ plugin: 'flow-viewer', key: 'agentNodes' } as const, [] as AgentNode[])
 const droppedIds = atom({ plugin: 'flow-viewer', key: 'droppedIds' } as const, [] as string[])
+const rootMessage = atom({ plugin: 'flow-viewer', key: 'rootMessage' } as const, null)
 const ACTIVE_AGENT_STATUSES = new Set(['pending', 'running', 'waiting'])
 const AGENT_COLORS = new Set(['red', 'blue', 'green', 'yellow', 'purple', 'orange', 'pink', 'cyan'])
 const NO_AGENT_COLOR = 'subtle'
@@ -127,13 +130,14 @@ function displayName(name: string): string {
 }
 
 function renderAgentCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, columns: number, card: AgentCard) {
-  const { key, name, status, borderColor } = card
+  const { key, name, status, borderColor, message, arrivalColor } = card
   const inside = columns - 2
   if (inside < Math.max(7, status.length) || !/^[\x20-\x7e]+$/.test(name)) {
     return (
-      <Box key={key} flexDirection="row" borderStyle="round" borderColor={borderColor}>
+      <Box key={key} flexDirection="row" borderStyle="round" borderColor={arrivalColor ?? borderColor}>
         <Text bold>{name}</Text>
         <Text> {status}</Text>
+        {message ? <Text wrap="truncate-end">{message.text}</Text> : null}
       </Box>
     )
   }
@@ -151,7 +155,15 @@ function renderAgentCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, colu
         <Text bold>{title}</Text>
         <Text color={borderColor}>{` ${'─'.repeat(titleSpace - titleLeft)}╮\n│`}</Text>
         <Text>{`${' '.repeat(statusLeft)}${status}${' '.repeat(statusSpace - statusLeft)}`}</Text>
-        <Text color={borderColor}>{`│\n╰${'─'.repeat(inside)}╯`}</Text>
+        <Text color={arrivalColor ?? borderColor}>{'│\n'}</Text>
+        {message ? (
+          <Text>
+            <Text color={arrivalColor ?? borderColor}>{'│ '}</Text>
+            <Text wrap="truncate-end">{fit(message.text, inside - 2)}</Text>
+            <Text color={borderColor}>{' │\n'}</Text>
+          </Text>
+        ) : null}
+        <Text color={borderColor}>{`╰${'─'.repeat(inside)}╯`}</Text>
       </Text>
     </Box>
   )
@@ -191,32 +203,11 @@ function nodeStatus(status: string): AgentNode['status'] {
   }
 }
 
-function capNodes(nodes: AgentNode[]): { nodes: AgentNode[]; dropped: string[] } {
-  let kept = nodes
-  const dropped: string[] = []
-  while (kept.length > NODE_CAP) {
-    const parents = new Set(kept.map(node => node.parentId))
-    const index = kept.findIndex(node => FINISHED_NODE_STATUSES.has(node.status) && !parents.has(node.id))
-    if (index < 0) break
-
-    dropped.push(kept[index]!.id)
-    kept = kept.filter((_, at) => at !== index)
-  }
-
-  return { nodes: kept, dropped }
+async function changeNodes($: Dollar, change: (nodes: AgentNode[]) => AgentNode[], now?: number): Promise<void> {
+  await update($, agentNodes, nodes => change(nodes).map(node => stampFinished(node, now)))
 }
 
-async function changeNodes($: Dollar, change: (nodes: AgentNode[]) => AgentNode[]): Promise<void> {
-  let dropped: string[] = []
-  await update($, agentNodes, nodes => {
-    const capped = capNodes(change(nodes))
-    dropped = capped.dropped
-    return capped.nodes
-  })
-  if (dropped.length) await update($, droppedIds, ids => [...new Set([...ids, ...dropped])])
-}
-
-function nodeOf(info: AgentInfo, message?: AgentNode['message']): AgentNode {
+function nodeOf(info: AgentInfo, previous?: AgentNode): AgentNode {
   return {
     id: info.id,
     ...(info.parentId === undefined ? {} : { parentId: info.parentId }),
@@ -224,7 +215,9 @@ function nodeOf(info: AgentInfo, message?: AgentNode['message']): AgentNode {
     ...(info.name === undefined ? {} : { name: info.name }),
     label: info.description,
     status: nodeStatus(info.status),
-    ...(message === undefined ? {} : { message }),
+    ...(previous?.message === undefined ? {} : { message: previous.message }),
+    ...(previous?.received === undefined ? {} : { received: previous.received }),
+    ...(previous?.finishedAt === undefined ? {} : { finishedAt: previous.finishedAt }),
   }
 }
 
@@ -234,7 +227,7 @@ function rebuildNodes(previous: AgentNode[], listed: AgentInfo[], dropped: strin
   const known = new Set(previous.map(node => node.id))
   const kept = previous.flatMap(node => {
     const info = byId.get(node.id)
-    if (info) return [nodeOf(info, node.message)]
+    if (info) return [nodeOf(info, node)]
 
     return FINISHED_NODE_STATUSES.has(node.status) ? [node] : []
   })
@@ -261,18 +254,23 @@ function gutterLines(node: AgentNode, height: number, last: boolean): string {
   }).join('\n')
 }
 
-function subtreeSize(node: AgentNode, children: Map<string, AgentNode[]>): number {
-  return 1 + (children.get(node.id) ?? []).reduce((total, child) => total + subtreeSize(child, children), 0)
+function inlineMessage(node: AgentNode): AgentMessage | undefined {
+  const outgoing = node.message
+  if (outgoing?.dir === 'up' && (node.received === undefined || outgoing.at === undefined
+    || (node.received.at ?? -Infinity) < outgoing.at)) return outgoing
+
+  return node.received ?? (outgoing?.at === undefined ? outgoing : undefined)
 }
 
-function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node: AgentNode, width: number, status: string, borderColor: string) {
+function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node: AgentNode, width: number, status: string, borderColor: string, dimmed: boolean, arrivalColor?: string) {
   const key = `card-${node.id}`
   const type = displayName(node.type) || 'agent'
   const title = displayName(node.name ?? '') || displayName(node.type) || 'agent'
   const label = displayName(node.label)
-  const message = node.message
+  const message = inlineMessage(node)
   const row1 = `${type} · ${status}`
   const row2 = label || '(no description)'
+  const statusColor = status === 'failed' ? 'error' : undefined
   const row3 = message === undefined
     ? ''
     : `${message.dir === 'down' ? '▶' : '◀'} ${message.text || (message.dir === 'down' ? '(no prompt)' : '(no text)')}`
@@ -281,13 +279,13 @@ function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node:
     && [title, displayName(node.type), label, (message?.text ?? '').replace(/…$/, '')].every(text => PRINTABLE.test(text))
   if (!drawable) {
     return (
-      <Box key={key} flexDirection="column" borderStyle="round" borderColor={borderColor}>
-        <Text wrap="truncate-end">
+      <Box key={key} flexDirection="column" borderStyle="round" borderColor={arrivalColor ?? borderColor} borderDimColor={dimmed}>
+        <Text wrap="truncate-end" dimColor={dimmed}>
           <Text bold>{title}</Text>
-          {title !== type ? ` · ${type} · ${status}` : ` · ${status}`}
+          <Text color={statusColor}>{title !== type ? ` · ${type} · ${status}` : ` · ${status}`}</Text>
         </Text>
-        <Text wrap="truncate-end">{row2}</Text>
-        <Text wrap="truncate-end">{row3 || ' '}</Text>
+        <Text wrap="truncate-end" dimColor={dimmed}>{row2}</Text>
+        <Text wrap="truncate-end" dimColor={dimmed}>{row3 || ' '}</Text>
       </Box>
     )
   }
@@ -300,14 +298,15 @@ function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node:
 
   return (
     <Box key={key} mono>
-      <Text>
+      <Text dimColor={dimmed}>
         <Text color={borderColor}>{`╭${'─'.repeat(titleLeft)} `}</Text>
         <Text bold>{shownTitle}</Text>
         <Text color={borderColor}>{` ${'─'.repeat(titleSpace - titleLeft)}╮\n│ `}</Text>
-        <Text>{fit(row1, cells)}</Text>
+        <Text color={statusColor}>{fit(row1, cells)}</Text>
         <Text color={borderColor}>{' │\n│ '}</Text>
         <Text>{fit(row2, cells)}</Text>
-        <Text color={borderColor}>{' │\n│ '}</Text>
+        <Text color={borderColor}>{' │\n'}</Text>
+        <Text color={arrivalColor ?? borderColor}>{'│ '}</Text>
         <Text>{fit(row3, cells)}</Text>
         <Text color={borderColor}>{` │\n╰${'─'.repeat(inside)}╯`}</Text>
       </Text>
@@ -315,19 +314,27 @@ function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node:
   )
 }
 
-function renderBranch(elements: Pick<ElementTable, 'Box' | 'Text'>, view: TreeView, node: AgentNode, depth: number, last: boolean) {
-  const { Box, Text } = elements
+function renderBranch(elements: BranchElements, view: TreeView, node: AgentNode, depth: number, last: boolean) {
+  const { Box, Text, Client } = elements
   const kids = view.children.get(node.id) ?? []
+  const height = CARD_ROWS * subtreeSize(node, view.children)
+  const resting = gutterLines(node, height, last)
+  const transits = view.overlays.get(node.id)
 
   return (
     <Box key={`branch-${node.id}`} flexDirection="row">
       <Box key={`gutter-${node.id}`} mono width={GUTTER} flexDirection="column">
-        <Text>{gutterLines(node, 5 * subtreeSize(node, view.children), last)}</Text>
+        <Text>{resting}</Text>
       </Box>
       <Box flexDirection="column">
-        {renderNodeCard(elements, node, view.columns - GUTTER * depth, view.status(node), view.color(node.type))}
+        {renderNodeCard(elements, node, view.columns - GUTTER * depth, view.status(node), view.color(node.type), view.dimmed(node), view.flash.get(node.id))}
         {kids.map((kid, index) => renderBranch(elements, view, kid, depth + 1, index === kids.length - 1))}
       </Box>
+      {Client && transits ? (
+        <Box mono position="absolute" top={0} left={0} width={GUTTER} height={height}>
+          <Client key={`pulse-${node.id}`} module="./pulse.tsx" props={{ resting, transits }} width={GUTTER} height={height} />
+        </Box>
+      ) : null}
     </Box>
   )
 }
@@ -368,12 +375,175 @@ function reconcileNodes(nodes: AgentNode[], listed: AgentInfo[]): AgentNode[] {
   })
 }
 
+function newerMessage(previous: AgentMessage | null | undefined, message: AgentMessage): AgentMessage {
+  return previous?.at !== undefined && message.at !== undefined && previous.at > message.at ? previous : message
+}
+
+async function deliverMessage($: Dollar, node: AgentNode, message: AgentMessage): Promise<string> {
+  const recipient = message.dir === 'down'
+    ? node.id
+    : node.parentId
+  const nodes = await read($, agentNodes)
+  if (recipient === undefined || (message.dir === 'up' && !nodes.some(candidate => candidate.id === recipient))) {
+    await update($, rootMessage, previous => newerMessage(previous, message))
+    return 'root-agent'
+  }
+
+  await update($, agentNodes, current => current.map(candidate => candidate.id === recipient
+    ? { ...candidate, received: newerMessage(candidate.received, message) }
+    : candidate))
+  return recipient
+}
+
+function arrivalMessage(route: PacketRoute): AgentMessage {
+  return { dir: route.dir, text: route.node.message?.text ?? '', at: route.at + route.durationMs }
+}
+
+function arrivalIds(data: unknown): string[] {
+  if (typeof data !== 'object' || data === null || !('arrivals' in data) || !Array.isArray(data.arrivals)) return []
+
+  return data.arrivals.filter((id): id is string => typeof id === 'string')
+}
+
+type Flow = {
+  motion: boolean
+  ttl: number
+  deliveryTimer: ReturnType<Dollar['clock']['after']> | undefined
+  deliveryGeneration: number
+  expiryTimer: ReturnType<Dollar['clock']['after']> | undefined
+  expiryGeneration: number
+  delivered: Set<string>
+}
+
+async function queueDeliveries($: Dollar, flow: Flow): Promise<void> {
+  const generation = ++flow.deliveryGeneration
+  const now = await optional(() => $.clock.now())
+  if (now === undefined || generation !== flow.deliveryGeneration) return
+
+  const { topLevel, children } = nodeTree(await read($, agentNodes))
+  if (generation !== flow.deliveryGeneration) return
+
+  const routes = packetRoutes(topLevel, children)
+  flow.delivered = new Set(routes.filter(route => flow.delivered.has(route.id)).map(route => route.id))
+  flow.deliveryTimer?.cancel()
+  flow.deliveryTimer = undefined
+  let nextAt = Infinity
+  for (const route of routes) {
+    if (flow.delivered.has(route.id)) continue
+
+    const message = arrivalMessage(route)
+    const at = message.at!
+    if (at > now && flow.motion) {
+      nextAt = Math.min(nextAt, at)
+    } else {
+      flow.delivered.add(route.id)
+      await deliverMessage($, route.node, message)
+    }
+  }
+  if (nextAt < Infinity && generation === flow.deliveryGeneration) {
+    flow.deliveryTimer = $.clock.after(nextAt - now, () => { void queueDeliveries($, flow).catch(() => {}) })
+  }
+}
+
+function expiryPlan(flow: Flow, nodes: AgentNode[], now: number) {
+  let flightUntil = -Infinity
+  if (flow.motion) {
+    const tree = nodeTree(nodes)
+    for (const { at, durationMs } of packetRoutes(tree.topLevel, tree.children)) {
+      flightUntil = Math.max(flightUntil, at + durationMs)
+    }
+  }
+  return expireFinished(nodes, now, flow.ttl, flightUntil, flow.motion)
+}
+
+async function refreshExpiry($: Dollar, flow: Flow): Promise<void> {
+  const generation = ++flow.expiryGeneration
+  flow.expiryTimer?.cancel()
+  flow.expiryTimer = undefined
+  const now = await optional(() => $.clock.now())
+  if (now === undefined || generation !== flow.expiryGeneration) return
+
+  let plan = expiryPlan(flow, await read($, agentNodes), now)
+  if (generation !== flow.expiryGeneration) return
+  if (plan.removed.length) {
+    await update($, agentNodes, nodes => {
+      if (generation !== flow.expiryGeneration) return nodes
+
+      plan = expiryPlan(flow, nodes, now)
+      return plan.nodes
+    })
+    if (generation !== flow.expiryGeneration) return
+    if (plan.removed.length) await update($, droppedIds, ids => [...new Set([...ids, ...plan.removed])])
+  }
+
+  if (generation === flow.expiryGeneration && Number.isFinite(plan.nextAt)) {
+    const delay = Math.min(0x7fffffff, Math.max(1, Math.ceil(plan.nextAt - now)))
+    flow.expiryTimer = $.clock.after(delay, () => {
+      if (generation !== flow.expiryGeneration) return
+
+      void (async () => {
+        await queueDeliveries($, flow)
+        if (generation !== flow.expiryGeneration) return
+        await refreshExpiry($, flow)
+        $.ui.invalidate('ui.render')
+      })().catch(() => {})
+    })
+  }
+}
+
 export const register: Register = (on, options) => {
   const requestedColumns = options.pane_columns
   const paneColumns = typeof requestedColumns === 'number' && Number.isSafeInteger(requestedColumns) && requestedColumns >= 24
     ? requestedColumns
     : 96
   const roleCache: RoleCache = { colors: new Map(), directories: undefined }
+  const motion = options.motion !== false
+  const ttl = finishedLifetime(options.finished_ttl_seconds)
+  const usage = createUsage(motion, PANE)
+  let packetFaulted = false
+  const flow: Flow = {
+    motion,
+    ttl,
+    deliveryTimer: undefined,
+    deliveryGeneration: 0,
+    expiryTimer: undefined,
+    expiryGeneration: 0,
+    delivered: new Set<string>(),
+  }
+  const flashes = new Map<RenderSurface, Map<string, string>>()
+
+  on('session.measure', async ($, e, next) => {
+    await usage.measure({
+      now: () => $.clock.now(),
+      every: (ms, fn) => $.clock.every(ms, fn),
+      invalidate: () => $.ui.invalidate('ui.render'),
+      usage: () => $.session.usage(),
+      resolve: input => $.ui.resolve(input),
+    }, e)
+    return next(e)
+  })
+
+  on('ui.message', { component: 'Pane', element: 'usage-motion' }, async ($, e, next) => {
+    await usage.message({
+      now: () => $.clock.now(),
+      every: (ms, fn) => $.clock.every(ms, fn),
+      invalidate: () => $.ui.invalidate('ui.render'),
+      usage: () => $.session.usage(),
+      resolve: input => $.ui.resolve(input),
+    }, e)
+    return next(e)
+  })
+
+  on('ui.fault', { component: 'Pane', element: 'usage-motion' }, ($, e, next) => {
+    usage.fault({
+      now: () => $.clock.now(),
+      every: (ms, fn) => $.clock.every(ms, fn),
+      invalidate: () => $.ui.invalidate('ui.render'),
+      usage: () => $.session.usage(),
+      resolve: input => $.ui.resolve(input),
+    }, e)
+    return next(e)
+  })
 
   on('session.start', async ($, e, next) => {
     roleCache.colors.clear()
@@ -394,12 +564,22 @@ export const register: Register = (on, options) => {
         .map(agent => agent.id)
       await update($, bossAgents, () => activeChildren)
       const dropped = await read($, droppedIds)
-      await changeNodes($, nodes => rebuildNodes(nodes, listed, dropped))
+      const now = await optional(() => $.clock.now())
+      await changeNodes($, nodes => rebuildNodes(nodes, listed, dropped), now)
       const revived = listed
         .filter(agent => agent.kind === 'local_agent' && dropped.includes(agent.id) && ACTIVE_AGENT_STATUSES.has(agent.status))
         .map(agent => agent.id)
       if (revived.length) await update($, droppedIds, ids => ids.filter(id => !revived.includes(id)))
     }
+    await queueDeliveries($, flow)
+    await refreshExpiry($, flow)
+    await usage.seed({
+      now: () => $.clock.now(),
+      every: (ms, fn) => $.clock.every(ms, fn),
+      invalidate: () => $.ui.invalidate('ui.render'),
+      usage: () => $.session.usage(),
+      resolve: input => $.ui.resolve(input),
+    })
 
     await showStatus($)
     await $.command.register({
@@ -441,7 +621,10 @@ export const register: Register = (on, options) => {
           .filter(agent => agent.kind === 'local_agent' && ACTIVE_AGENT_STATUSES.has(agent.status) && agent.parentId === undefined)
           .map(agent => agent.id)
         await update($, bossAgents, tracked => tracked.filter(id => activeChildren.includes(id)))
-        await changeNodes($, nodes => reconcileNodes(nodes, listed))
+        const now = await optional(() => $.clock.now())
+        await changeNodes($, nodes => reconcileNodes(nodes, listed), now)
+        await queueDeliveries($, flow)
+        await refreshExpiry($, flow)
       }
     }
 
@@ -459,9 +642,11 @@ export const register: Register = (on, options) => {
 
     if (typeof agentId === 'string' && e.isTeammate === undefined && e.workflow === undefined) {
       const text = snippet(str(e.prompt))
+      const at = await optional(() => $.clock.now())
+      const message: AgentMessage = { dir: 'down', text, ...(at === undefined ? {} : { at }) }
       await changeNodes($, previous => (previous.some(node => node.id === agentId)
         ? previous.map(node => (node.id === agentId
-          ? { ...node, status: 'running', ...(text ? { message: { dir: 'down', text } } : {}) }
+          ? { ...node, status: 'running', ...(text ? { message } : {}), ...(at === undefined ? { received: message } : {}) }
           : node))
         : [
           ...previous,
@@ -472,10 +657,13 @@ export const register: Register = (on, options) => {
             ...(typeof e.name === 'string' ? { name: e.name } : {}),
             label: str(e.description),
             status: 'running',
-            message: { dir: 'down', text },
+            message,
+            ...(at === undefined ? { received: message } : {}),
           },
-        ]))
+        ]), at)
       await update($, droppedIds, ids => (ids.includes(agentId) ? ids.filter(id => id !== agentId) : ids))
+      await queueDeliveries($, flow)
+      await refreshExpiry($, flow)
     }
 
     $.ui.invalidate('ui.render')
@@ -488,11 +676,56 @@ export const register: Register = (on, options) => {
     }
 
     const result = await next(e)
-    const message: AgentNode['message'] = { dir: 'up', text: snippet(str(e.text)) }
-    await changeNodes($, nodes => nodes.map(node => (node.id === e.agentId ? { ...node, status: e.status, message } : node)))
+    const at = await optional(() => $.clock.now())
+    const message: AgentMessage = { dir: 'up', text: snippet(str(e.text)), ...(at === undefined ? {} : { at }) }
+    await changeNodes($, nodes => nodes.map(node => (node.id === e.agentId ? { ...node, status: e.status, message } : node)), at)
+    if (at === undefined) {
+      const sender = (await read($, agentNodes)).find(node => node.id === e.agentId)
+      if (sender) await deliverMessage($, sender, message)
+    }
+    await queueDeliveries($, flow)
+    await refreshExpiry($, flow)
 
     $.ui.invalidate('ui.render')
     return result
+  })
+
+  on('ui.fault', async ($, e, next) => {
+    if (e.requestId === PANE && e.component === 'Pane' && e.element.startsWith('pulse-') && e.module.endsWith('pulse.tsx')) {
+      packetFaulted = true
+      $.ui.invalidate('ui.render')
+    }
+
+    return next(e)
+  })
+
+  on('ui.message', async ($, e, next) => {
+    if (e.requestId !== PANE || e.component !== 'Pane' || !e.element.startsWith('pulse-') || !e.module.endsWith('pulse.tsx')) return next(e)
+
+    const ids = new Set(arrivalIds(e.data))
+    if (ids.size === 0) return next(e)
+
+    const nodes = await read($, agentNodes)
+    const { topLevel, children } = nodeTree(nodes)
+    const routes = packetRoutes(topLevel, children)
+    const colors = await roleColors($, roleCache, nodes.map(node => node.type))
+    for (const route of routes) {
+      if (!ids.has(route.id) || e.element !== `pulse-${route.node.id}`) continue
+
+      flow.delivered.add(route.id)
+      const recipient = await deliverMessage($, route.node, arrivalMessage(route))
+      const surfaceFlashes = flashes.get(e.surface) ?? new Map<string, string>()
+      flashes.set(e.surface, surfaceFlashes)
+      const color = colors.get(route.node.type) ?? NO_AGENT_COLOR
+      surfaceFlashes.set(recipient, color)
+      $.ui.invalidate('ui.render')
+      $.clock.after(ARRIVAL_FLASH_MS, () => {
+        surfaceFlashes.delete(recipient)
+        $.ui.invalidate('ui.render')
+      })
+    }
+
+    return next(e)
   })
 
   on('command.run', { command: COMMAND }, async $ => {
@@ -515,7 +748,7 @@ export const register: Register = (on, options) => {
     const tracked = await read($, bossAgents)
     const rootType = id.classicAgentType || id.infoAgentType || 'boss'
     const nodes = await read($, agentNodes)
-    const dropped = (await read($, droppedIds)).length
+    const latestRootMessage = await read($, rootMessage)
     const listed = await optional(() => $.agent.list())
     const live = new Map(Array.isArray(listed) ? listed.filter(agent => agent.kind === 'local_agent').map(agent => [agent.id, agent] as const) : [])
     const bossBusy = Array.isArray(listed)
@@ -524,20 +757,12 @@ export const register: Register = (on, options) => {
         return info !== undefined && ACTIVE_AGENT_STATUSES.has(info.status)
       })
       : tracked.length > 0
-    const ids = new Set(nodes.map(node => node.id))
-    const children = new Map<string, AgentNode[]>()
-    const topLevel: AgentNode[] = []
-    for (const node of nodes) {
-      if (node.parentId === undefined || !ids.has(node.parentId)) {
-        topLevel.push(node)
-        continue
-      }
-
-      children.set(node.parentId, [...(children.get(node.parentId) ?? []), node])
-    }
-
+    const { topLevel, children } = nodeTree(nodes)
     const colors = await roleColors($, roleCache, [rootType, ...nodes.map(node => node.type)])
     const columns = e.props.bodyColumns
+    const color = (type: string) => colors.get(type) ?? NO_AGENT_COLOR
+    const now = motion ? await optional(() => $.clock.now()) : undefined
+    const flash = flashes.get(e.surface) ?? new Map<string, string>()
     const view: TreeView = {
       columns,
       children,
@@ -545,11 +770,21 @@ export const register: Register = (on, options) => {
         const info = UNFINISHED_NODE_STATUSES.has(node.status) ? live.get(node.id) : undefined
         return info ? nodeStatus(info.status) : node.status
       },
-      color: type => colors.get(type) ?? NO_AGENT_COLOR,
+      color,
+      overlays: packetOverlays(packetRoutes(topLevel, children), !packetFaulted && 'Client' in elements ? now : undefined, color),
+      flash,
+      dimmed: node => expiryDimmed(node, now, ttl),
     }
 
     return (
       <Box flexDirection="column">
+        {usage.render({
+      now: () => $.clock.now(),
+      every: (ms, fn) => $.clock.every(ms, fn),
+      invalidate: () => $.ui.invalidate('ui.render'),
+      usage: () => $.session.usage(),
+      resolve: input => $.ui.resolve(input),
+    }, e)}
         {id.sessionTitle ? (
           <Box flexDirection="row">
             <Text bold>Session name</Text>
@@ -565,10 +800,11 @@ export const register: Register = (on, options) => {
           name: rootType === 'boss' ? 'Boss' : displayName(rootType),
           status: working || bossBusy ? 'working' : 'idle',
           borderColor: colors.get(rootType) ?? NO_AGENT_COLOR,
+          ...(latestRootMessage === null ? {} : { message: latestRootMessage }),
+          ...(flash.has('root-agent') ? { arrivalColor: flash.get('root-agent') } : {}),
         })}
         <Box key="tree" flexDirection="column" overflowY="scroll">
           {topLevel.map((node, index) => renderBranch(elements, view, node, 1, index === topLevel.length - 1))}
-          {dropped >= 1 ? <Text dimColor>{`… ${dropped} finished agent${dropped === 1 ? '' : 's'} not shown`}</Text> : null}
         </Box>
       </Box>
     )

@@ -231,3 +231,13 @@ If `~/.claude/settings.json` already has other top-level keys (e.g. `agent` from
 - Start a session and confirm `boss` is the active agent (it should identify itself as the executive orchestrator, not dispatch tests/code before decomposing the request).
 - Give `boss` a trivial multi-step request and confirm the pipeline actually reaches `coding-lead`, and that `coding-lead` can successfully dispatch a `coder` (i.e. `agent-allowlist-guard.sh` isn't blocking the one `subagent_type` it's supposed to allow). Also confirm that Phase 2 reaches `test-lead`, that `test-lead` can dispatch `gherkin-writer`, `parameter-tester`, and `test-writer`, and that it is refused `coder`.
 - After a `git pull` that adds, removes, or renames files under `agents/` or `hooks/`, re-run `./scripts/sync-claude-config.sh`. Then `find ~/.claude/agents ~/.claude/hooks -type l ! -exec test -e {} \; -print` must print nothing.
+
+## 5. Flow viewer dependencies
+
+Run these from `mods/flow-viewer`:
+
+- `npm ci --ignore-scripts` — install from the lockfile.
+- `npm audit --package-lock-only --ignore-scripts` — audit without installing.
+- `npm install --package-lock-only --ignore-scripts` — refresh the lockfile after a `package.json` change, without installing.
+
+Scripts are ignored on purpose (`.npmrc` sets `ignore-scripts=true`), and the `typescript` pin is exact (`save-exact=true`).

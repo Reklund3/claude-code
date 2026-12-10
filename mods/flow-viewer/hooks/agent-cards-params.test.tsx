@@ -1,14 +1,13 @@
 // Input-space tests for the flow-viewer agent cards: B-41 (a report flows back
 // up the line), B-42 (fallbacks for missing fields), B-44 (a long or padded
 // message is cut), B-45 (spawns that make no card), B-46 (a hot reload rebuilds
-// the cards), B-51 (the cap), B-55 (an unusable pane_columns), B-56 (a resume
-// refreshes the card in place), B-59 (a card that cannot be drawn on the grid
-// uses a bordered Box) and B-79 (a named fallback card shows the type once more).
-// Scenarios without a B-number are named by their scenario title: a reload that
-// still lists dropped agents (F2), a resume of a dropped agent (F9), the cap
-// running when a report arrives (F5), the cut marker and the surrogate pair (F7,
-// F8) and the removal of bidi and zero-width characters (F8). Written before the
-// cards exist.
+// the cards), B-55 (an unusable pane_columns), B-56 (a resume refreshes the card
+// in place), B-59 (a card that cannot be drawn on the grid uses a bordered Box)
+// and B-79 (a named fallback card shows the type once more). Scenarios without a
+// B-number are named by their scenario title: a reload that lists a finished
+// agent as running again (F2), a resume of an agent the finished timer removed
+// (F9), the cut marker and the surrogate pair (F7, F8) and the removal of bidi
+// and zero-width characters (F8). Written before the cards exist.
 //
 // The harness and helpers come from hooks/harness.ts. `claude plugin test
 // <folder>` loads the plugin under test from its manifest, so this file imports
@@ -24,7 +23,7 @@
 //
 // Row labels: every table row is its own test, named `B-nn <title> [<row>]`, so
 // a failing row names itself in the runner's output.
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 import {
   PANE_ID,
   baseHarness,
@@ -399,62 +398,8 @@ for (const row of RELOAD_ROWS) {
   })
 }
 
-// ---- B-51 ----
-// Scenario Outline: The cap drops the oldest finished leaf
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `a-${from + i}`)
 const branches = (ids: string[]) => ids.map(id => `branch-${id}`)
-
-const CAP_ROWS = [
-  {
-    setup: 'a-1 to a-12 spawned by the main loop, each reported completed',
-    arrange: async ($: any, h: any) => {
-      for (const id of range(1, 12)) await spawn($, h, id)
-      for (const id of range(1, 12)) await report($, id, 'completed', 'done')
-    },
-    next: 'a-13',
-    holdsChild: false,
-    expected: [...branches(range(2, 13)), 'Text:… 1 finished agent not shown'],
-  },
-  {
-    setup: 'a-1 to a-12 spawned by the main loop, none reported',
-    arrange: async ($: any, h: any) => {
-      for (const id of range(1, 12)) await spawn($, h, id)
-    },
-    next: 'a-13',
-    holdsChild: false,
-    expected: branches(range(1, 13)),
-  },
-  {
-    setup: 'a-1 spawned c-1 (running), main loop spawned a-2 to a-11, a-1 to a-11 reported completed',
-    arrange: async ($: any, h: any) => {
-      await spawn($, h, 'a-1')
-      await spawn($, h, 'c-1', { parentAgentId: 'a-1' })
-      for (const id of range(2, 11)) await spawn($, h, id)
-      for (const id of range(1, 11)) await report($, id, 'completed', 'done')
-    },
-    next: 'a-12',
-    holdsChild: true,
-    expected: ['branch-a-1', ...branches(range(3, 12)), 'Text:… 1 finished agent not shown'],
-  },
-] as const
-
-for (const row of CAP_ROWS) {
-  test(`B-51 The cap drops the oldest finished leaf [${row.setup} | new ${row.next}]`, async ($, on) => {
-    const h = harness($, on)
-    await start($)
-    await row.arrange($, h)
-
-    await spawn($, h, row.next)
-
-    await eachSurface($, tree => {
-      expect(treeChildren(tree)).toEqual(row.expected)
-      if (row.holdsChild) {
-        // a-1 is finished but is the parent of running c-1, so it stays.
-        expect(cardLines(findKey(tree, 'branch-a-1'), 'c-1')[1]).toBe(cardLine(34, 'architect · running'))
-      }
-    })
-  })
-}
 
 // ---- B-55 ----
 // Scenario Outline: An unusable pane_columns value falls back to 96
@@ -562,35 +507,16 @@ for (const row of NAMED_FALLBACK_ROWS) {
   })
 }
 
-// ---- Reload and cap: the dropped count survives (F2, F5, F9) ----
-const OVERFLOW = 'Text:… 1 finished agent not shown'
+// ---- Reload and resume: a finished agent that runs again (F2, F9) ----
 const startTimes = (ids: string[], over: (id: string) => any) =>
   ids.map((id, index) => agentInfo(id, { startTime: index + 1, ...over(id) }))
-const done = { status: 'completed', taskStatus: 'completed' }
-
-test('A reload that still lists dropped agents keeps the count and the order', async ($, on) => {
-  const h = harness($, on)
-  await start($)
-  for (const id of range(1, 12)) await spawn($, h, id)
-  for (const id of range(1, 12)) await report($, id, 'completed', 'done')
-  // a-13 pushes a-1 out: the cap counts one finished agent not shown.
-  await spawn($, h, 'a-13')
-
-  h.agents = startTimes(range(1, 13), id => (id === 'a-13' ? {} : done))
-  await start($)
-  await start($)
-
-  await eachSurface($, tree => {
-    expect(treeChildren(tree)).toEqual([...branches(range(2, 13)), OVERFLOW])
-  })
-})
 
 test('A dropped agent that is running again at reload comes back', async ($, on) => {
   const h = harness($, on)
   await start($)
   for (const id of range(1, 12)) await spawn($, h, id)
   await report($, 'a-1', 'completed', 'done')
-  // a-13 pushes the finished a-1 out: a-2 to a-13 are all running, one is not shown.
+  // No time passes, so the finished timer has not removed a-1: all 13 agents are on the pane.
   await spawn($, h, 'a-13')
 
   h.agents = startTimes(range(1, 13), () => ({}))
@@ -605,43 +531,26 @@ test('A dropped agent that is running again at reload comes back', async ($, on)
 
 test('Resuming a dropped agent removes it from the count', async ($, on) => {
   const h = harness($, on)
+  const clock = mock.clock(on, { now: 1_000_000 })
   await start($)
   for (const id of range(1, 12)) await spawn($, h, id)
   await report($, 'a-1', 'completed', 'done')
   await spawn($, h, 'a-13')
+  // a-1 is the only finished leaf: the finished timer (10 s) takes it off the pane.
+  await clock.advance(10_000)
+  await eachSurface($, tree => {
+    expect(treeChildren(tree)).toEqual(branches(range(2, 13)))
+  })
 
   await spawn($, h, 'a-1', { prompt: 'again', resume: { agentId: 'a-1' } })
+  // With a clock the prompt lands when its packet arrives.
+  await clock.advance(2000)
 
   await eachSurface($, tree => {
     expect(treeChildren(tree)).toEqual([...branches(range(2, 13)), 'branch-a-1'])
     const lines = cardLines(tree, 'a-1')
     expect(lines[1]).toBe(cardLine(37, 'architect · running'))
     expect(lines[3]).toBe(cardLine(37, '▶ again'))
-  })
-})
-
-test('The cap runs when a report arrives', async ($, on) => {
-  const h = harness($, on)
-  await start($)
-  for (const id of range(1, 13)) await spawn($, h, id)
-
-  await report($, 'a-1', 'completed', 'done')
-
-  await eachSurface($, tree => {
-    expect(treeChildren(tree)).toEqual([...branches(range(2, 13)), OVERFLOW])
-  })
-})
-
-test('Thirteen finished agents never stay drawn', async ($, on) => {
-  const h = harness($, on)
-  await start($)
-  for (const id of range(1, 13)) await spawn($, h, id)
-
-  for (const id of range(1, 13)) await report($, id, 'completed', 'done')
-
-  await eachSurface($, tree => {
-    expect(keyedWith(tree, 'card-')).toHaveLength(12)
-    expect(treeChildren(tree)).toEqual([...branches(range(2, 13)), OVERFLOW])
   })
 })
 

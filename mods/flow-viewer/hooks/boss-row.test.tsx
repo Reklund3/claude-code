@@ -10,96 +10,34 @@
 // stand for the engine and answer the calls the mod makes (`$.ui.open`,
 // `$.ui.panes`, ...) and the turn events the test raises.
 //
-// The harness and helpers below are copied from hooks/register.test.tsx, with
-// engine-side stubs added for turn.start ({ turnId }) and turn.complete
-// ({ text }), and 'Boss' in LABELS.
+// The harness and helpers come from hooks/harness.ts; the engine-side stubs for
+// turn.start ({ turnId }), turn.complete ({ text }), agent.list, agent.spawn and
+// agent.report, and 'Boss' in LABELS, are this file's own.
 //
 // Doubles used by every test (see `harness`):
 //   - a hot reload is a second `$.session.start` with `$.state` kept;
 //   - the stubs beneath the mod record each turn event that reached the engine,
 //     so a test that fires an event can show the event did go through.
 import { expect, test } from 'claude-code/testing'
+import { baseHarness, start, eachSurface, rowTextOf } from './harness'
 
-const PLUGIN = 'flow-viewer'
-const PANE_ID = 'flow'
-const PANE_TITLE = 'Pipeline flow'
-const SESSION_ID = '3f2c9a1b-0000-4000-8000-000000000000'
-const SURFACES = ['terminal', 'desktop'] as const
 const LABELS = ['Session name', 'Root agent', 'Boss']
 
-const PANE_PROPS = {
-  title: PANE_TITLE,
-  isFocused: false,
-  bodyColumns: 40,
-  placement: 'dock',
-  scroll: { offset: 0, bodyRows: 20 },
-  view: {},
-} as const
-
-// The hooks beneath the mod. `h` records what the mod called and holds what the
-// test lets the engine answer (session id, root agent, the open panes).
 function harness($: any, on: any) {
-  const h: any = {
-    opens: [] as any[],
-    closes: [] as any[],
-    statuses: [] as string[],
-    registers: [] as any[],
-    panes: [] as any[],
-    turnStarts: [] as any[],
-    turnCompletes: [] as any[],
-    agents: [] as any[],
-    agentListDeny: undefined as string | undefined,
-    spawnIds: [] as string[],
-    spawns: [] as any[],
-    reports: [] as any[],
-    sessionId: SESSION_ID,
-    agentType: undefined as string | undefined,
-  }
-
-  on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
-  on('classic.SessionStart', () => ({}))
-
-  on('command.register', (_: any, e: any) => {
-    h.registers.push({ ...e })
-
-    return { value: { command: e.name } }
-  })
+  const h = baseHarness($, on)
+  h.turnStarts = [] as any[]
+  h.turnCompletes = [] as any[]
+  h.agents = [] as any[]
+  h.agentListDeny = undefined as string | undefined
+  h.spawnIds = [] as string[]
+  h.spawns = [] as any[]
+  h.reports = [] as any[]
 
   on('ui.status', (_: any, e: any) => {
     h.statuses.push(e.text)
 
     return { value: undefined }
   })
-
-  on('ui.open', (_: any, e: any) => {
-    h.opens.push({ ...e })
-    h.panes = h.panes.filter((p: any) => p.id !== e.id)
-    h.panes.push({
-      id: e.id,
-      title: e.title ?? e.id,
-      isShown: true,
-      isFocused: false,
-      isPlaced: true,
-    })
-
-    return { value: { isPlaced: true } }
-  })
-
-  on('ui.close', (_: any, e: any) => {
-    h.closes.push({ ...e })
-    h.panes = h.panes.filter((p: any) => p.id !== e.id)
-
-    return { value: undefined }
-  })
-
-  on('ui.panes', () => ({ value: h.panes.slice() }))
-  on('session.id', () => ({ value: h.sessionId }))
-  on('session.info', () => ({
-    value: {
-      transcriptPath: '',
-      ...(h.agentType === undefined ? {} : { agentType: h.agentType }),
-    },
-  }))
 
   // The engine's own end of the turn events: it echoes the turn's id, answers
   // a completed turn with its text. The
@@ -135,13 +73,7 @@ function harness($: any, on: any) {
     return { text: e.text }
   })
 
-  h.lastStatus = () => h.statuses[h.statuses.length - 1]
-
   return h
-}
-
-function start($: any) {
-  return $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
 }
 
 // A turn event as the engine raises it. The main loop carries no agentId.
@@ -205,59 +137,8 @@ function reportAgent($: any, agentId: string, parentAgentId?: string) {
   })
 }
 
-function drawPane($: any, surface: (typeof SURFACES)[number]) {
-  return $.ui.mount({
-    plugin: PLUGIN,
-    surface,
-    component: 'Pane',
-    requestId: PANE_ID,
-    props: PANE_PROPS,
-  })
-}
-
-// All text under a drawn node, in document order.
-function textOf(node: any): string {
-  if (typeof node === 'string') return node
-  if (node === null || typeof node !== 'object') return ''
-  const kids = Array.isArray(node.children) ? node.children : []
-
-  return kids.map(textOf).join('')
-}
-
-// The text of the row that carries `label`: the deepest drawn element showing
-// the label, or its parent when the label stands alone in its own element and
-// the parent holds no other row's label.
-function rowText(tree: any, label: string): string {
-  let hit: { node: any; parent: any } | undefined
-  const walk = (node: any, parent: any) => {
-    if (node === null || typeof node !== 'object') return
-    if (textOf(node).includes(label)) hit = { node, parent }
-    for (const kid of Array.isArray(node.children) ? node.children : []) {
-      walk(kid, node)
-    }
-  }
-  walk(tree, undefined)
-  if (!hit) return ''
-
-  const own = textOf(hit.node)
-  const bare = own.trim().replace(/:$/, '').trim()
-  if (bare !== label) return own
-
-  const up = hit.parent ? textOf(hit.parent) : own
-  const others = LABELS.filter(l => l !== label)
-
-  return others.some(l => up.includes(l)) ? own : up
-}
-
-// Draws the pane on each surface and hands each drawn tree to `check`.
-async function eachSurface($: any, check: (tree: any, surface: string) => void) {
-  for (const surface of SURFACES) {
-    const ui = await drawPane($, surface)
-    const tree = await ui.drawn()
-    await ui.unmount()
-    check(tree, surface)
-  }
-}
+// The text of the row that carries `label` (see rowTextOf in harness.ts).
+const rowText = (tree: any, label: string) => rowTextOf(LABELS, tree, label)
 
 // The Boss row must exist and read exactly `state` ("idle" or "working").
 function expectBoss(tree: any, state: 'idle' | 'working') {

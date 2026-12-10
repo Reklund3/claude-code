@@ -20,168 +20,35 @@
 //   - /clear and /resume are a `$.classic.SessionStart({ source })`.
 import { expect, test } from 'claude-code/testing'
 import type { AgentInfo } from 'claude-code'
+import { COMMAND, PANE_ID, PANE_TITLE, SESSION_ID, SHORT_ID, baseHarness, start, eachSurface, textOf, elems, findKey, rowTextOf } from './harness'
 
-const PLUGIN = 'flow-viewer'
-const COMMAND = 'agentflow-kenobi'
-const PANE_ID = 'flow'
-const PANE_TITLE = 'Pipeline flow'
-const SESSION_ID = '3f2c9a1b-0000-4000-8000-000000000000'
-const SHORT_ID = '3f2c9a1b'
-const SURFACES = ['terminal', 'desktop'] as const
 const LABELS = ['Session name', 'Root agent']
 
-const PANE_PROPS = {
-  title: PANE_TITLE,
-  isFocused: false,
-  bodyColumns: 40,
-  placement: 'dock',
-  scroll: { offset: 0, bodyRows: 20 },
-  view: {},
-} as const
-
-// The hooks beneath the mod. `h` records what the mod called and holds what the
-// test lets the engine answer (session id, root agent, the open panes).
+// The hooks beneath the mod: the shared stubs from hooks/harness.ts and this
+// file's own (the refusing ui.status and agent.list). `h` records what the mod
+// called and holds what the test lets the engine answer (session id, root
+// agent, the open panes).
 function harness($: any, on: any) {
-  const h: any = {
-    opens: [] as any[],
-    closes: [] as any[],
-    statuses: [] as string[],
-    registers: [] as any[],
-    order: [] as string[],
-    statusesAtRegister: undefined as string[] | undefined,
-    panes: [] as any[],
-    agents: [] as AgentInfo[],
-    sessionId: SESSION_ID,
-    agentType: undefined as string | undefined,
-    registerDeny: false,
-  }
-
-  on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
-  on('classic.SessionStart', () => ({}))
-
-  on('command.register', (_: any, e: any) => {
-    h.order.push('command.register')
-    h.registers.push({ ...e })
-    h.statusesAtRegister = h.statuses.slice()
-    if (h.registerDeny) return { deny: `the name "${e.name}" is taken` }
-
-    return { value: { command: e.name } }
-  })
+  const h = baseHarness($, on)
+  h.agents = [] as AgentInfo[]
+  // `$.ui.status` rejects when set: the stub answers `{ deny }`.
+  h.statusDeny = false
 
   on('ui.status', (_: any, e: any) => {
     h.order.push('ui.status')
+    if (h.statusDeny) return { deny: 'the status line is unavailable' }
     h.statuses.push(e.text)
 
     return { value: undefined }
   })
 
-  on('ui.open', (_: any, e: any) => {
-    h.order.push('ui.open')
-    h.opens.push({ ...e })
-    h.panes = h.panes.filter((p: any) => p.id !== e.id)
-    h.panes.push({
-      id: e.id,
-      title: e.title ?? e.id,
-      isShown: true,
-      isFocused: false,
-      isPlaced: true,
-    })
-
-    return { value: { isPlaced: true } }
-  })
-
-  on('ui.close', (_: any, e: any) => {
-    h.order.push('ui.close')
-    h.closes.push({ ...e })
-    h.panes = h.panes.filter((p: any) => p.id !== e.id)
-
-    return { value: undefined }
-  })
-
-  on('ui.panes', () => ({ value: h.panes.slice() }))
   on('agent.list', () => ({ value: h.agents.slice() }))
-  on('session.id', () => ({ value: h.sessionId }))
-  on('session.info', () => ({
-    value: {
-      transcriptPath: '',
-      ...(h.agentType === undefined ? {} : { agentType: h.agentType }),
-    },
-  }))
-
-  // The person runs the command.
-  h.run = () =>
-    $.command.run({
-      command: COMMAND,
-      args: '',
-      origin: { kind: 'composer' },
-      presentation: { isFullscreen: true, columns: 120 },
-    })
-  // The person closes the pane with Ctrl+X then X: the engine no longer lists it.
-  h.personCloses = () => {
-    h.panes = h.panes.filter((p: any) => p.id !== PANE_ID)
-  }
-  h.lastStatus = () => h.statuses[h.statuses.length - 1]
 
   return h
 }
 
-function start($: any) {
-  return $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-}
-
-function drawPane($: any, surface: (typeof SURFACES)[number]) {
-  return $.ui.mount({
-    plugin: PLUGIN,
-    surface,
-    component: 'Pane',
-    requestId: PANE_ID,
-    props: PANE_PROPS,
-  })
-}
-
-// All text under a drawn node, in document order.
-function textOf(node: any): string {
-  if (typeof node === 'string') return node
-  if (node === null || typeof node !== 'object') return ''
-  const kids = Array.isArray(node.children) ? node.children : []
-
-  return kids.map(textOf).join('')
-}
-
-// The text of the row that carries `label`: the deepest drawn element showing
-// the label, or its parent when the label stands alone in its own element and
-// the parent holds no other row's label.
-function rowText(tree: any, label: string): string {
-  let hit: { node: any; parent: any } | undefined
-  const walk = (node: any, parent: any) => {
-    if (node === null || typeof node !== 'object') return
-    if (textOf(node).includes(label)) hit = { node, parent }
-    for (const kid of Array.isArray(node.children) ? node.children : []) {
-      walk(kid, node)
-    }
-  }
-  walk(tree, undefined)
-  if (!hit) return ''
-
-  const own = textOf(hit.node)
-  const bare = own.trim().replace(/:$/, '').trim()
-  if (bare !== label) return own
-
-  const up = hit.parent ? textOf(hit.parent) : own
-  const others = LABELS.filter(l => l !== label)
-
-  return others.some(l => up.includes(l)) ? own : up
-}
-
-// Draws the pane on each surface and hands each drawn tree to `check`.
-async function eachSurface($: any, check: (tree: any, surface: string) => void) {
-  for (const surface of SURFACES) {
-    const ui = await drawPane($, surface)
-    const tree = await ui.drawn()
-    await ui.unmount()
-    check(tree, surface)
-  }
-}
+// The text of the row that carries `label` (see rowTextOf in harness.ts).
+const rowText = (tree: any, label: string) => rowTextOf(LABELS, tree, label)
 
 // Scenario: No pane exists when a process starts                     (B-01)
 test('No pane exists when a process starts', async ($, on) => {
@@ -572,19 +439,8 @@ test('B-39 A nested agent\'s card hangs under its parent', async ($, on) => {
   await start($)
   await h.run()
 
-  // The drawn elements carry their `key` as `props.key`.
-  const elems = (node: any): any[] =>
-    (node && Array.isArray(node.children) ? node.children : []).filter((k: any) => k !== null && typeof k === 'object')
-  const findKey = (node: any, key: string): any => {
-    if (node === null || typeof node !== 'object') return undefined
-    if (node.props?.key === key) return node
-    for (const kid of elems(node)) {
-      const hit = findKey(kid, key)
-      if (hit) return hit
-    }
-
-    return undefined
-  }
+  // The drawn elements carry their `key` as `props.key` (elems and findKey come
+  // from hooks/harness.ts).
   const keysOf = (node: any) => elems(node).map(kid => kid.props?.key)
   const found = (tree: any, key: string, surface: string): any => {
     const node = findKey(tree, key)
@@ -623,4 +479,45 @@ test('B-39 A nested agent\'s card hangs under its parent', async ($, on) => {
     expect(lines(tree, 'gutter-coder-1', surface)).toEqual([bar, '└─ ', blank, blank, blank])
     expect(textOf(found(tree, 'card-lead-1', surface)).split('\n')[1]).toBe(`│ ${'coding-lead · waiting'.padEnd(33)} │`)
   })
+})
+
+// Scenario: The command registers even when session info fails      (F6)
+test('The command registers even when session info fails', async ($, on) => {
+  const h = harness($, on)
+  h.infoDeny = true
+
+  // A failing $.session.info() may throw out of session.start or be caught by
+  // the mod; either way the contract asks the command registered and the status
+  // line set.
+  await start($).catch(() => undefined)
+
+  expect(h.registers).toHaveLength(1)
+  expect(h.registers[0]).toMatchObject({ name: COMMAND })
+  expect(h.statuses.length).toBeGreaterThan(0)
+})
+
+// Scenario: The session name is kept even when session info fails   (F6)
+test('The session name is kept even when session info fails', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  h.infoDeny = true
+
+  await $.classic.SessionStart({ source: 'startup', session_title: 'test' }).catch(() => undefined)
+
+  await eachSurface($, tree => {
+    expect(rowText(tree, 'Session name')).toContain('test')
+  })
+})
+
+// Scenario: classic.SessionStart passes the engine's answer through when the
+// status line fails                                                  (T8)
+test("classic.SessionStart passes the engine's answer through when the status line fails", async ($, on) => {
+  const h = harness($, on)
+  h.classicAnswer = { additionalContext: ['engine answer'] }
+  await start($)
+  h.statusDeny = true
+
+  const result = await $.classic.SessionStart({ source: 'startup' })
+
+  expect(result).toEqual({ additionalContext: ['engine answer'] })
 })

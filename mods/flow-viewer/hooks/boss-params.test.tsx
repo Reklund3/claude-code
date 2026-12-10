@@ -1,91 +1,31 @@
 // Input-space tests for the flow-viewer Boss row and the dock-width request:
 // B-20 and B-21 (the $.ui.open call), B-24 and B-25 (the Boss row across turn
 // events), B-30 and B-32..B-34 and B-36 (the Boss row across direct children's
-// spawns, reports and a hot reload). Written before the implementation exists. The harness and helpers
-// are copied from register.test.tsx, with engine-side stubs for turn.start,
-// turn.complete, agent.list, agent.spawn and agent.report, and 'Boss' among the
-// row labels.
+// spawns, reports and a hot reload). Written before the implementation exists. The
+// harness and helpers come from hooks/harness.ts, with this file's own engine-side
+// stubs for turn.start, turn.complete, agent.list, agent.spawn and agent.report,
+// and 'Boss' among the row labels.
 import { expect, test } from 'claude-code/testing'
+import { PANE_ID, PANE_TITLE, baseHarness, start, eachSurface, textOf, rowTextOf } from './harness'
 
-const PLUGIN = 'flow-viewer'
-const COMMAND = 'agentflow-kenobi'
-const PANE_ID = 'flow'
-const PANE_TITLE = 'Pipeline flow'
-const SESSION_ID = '3f2c9a1b-0000-4000-8000-000000000000'
-const SHORT_ID = '3f2c9a1b'
-const SURFACES = ['terminal', 'desktop'] as const
 const ENGINE_TEXT = 'engine answer'
 const MAIN_TURN = 'turn-main-1'
 const SUB_TURN = 'turn-sub-1'
 const LABELS = ['Session name', 'Root agent', 'Boss']
 
-const PANE_PROPS = {
-  title: PANE_TITLE,
-  isFocused: false,
-  bodyColumns: 40,
-  placement: 'dock',
-  scroll: { offset: 0, bodyRows: 20 },
-  view: {},
-} as const
-
-// The hooks beneath the mod. `h` records what the mod called and holds what the
-// test lets the engine answer (session id, root agent, the open panes).
+// The hooks beneath the mod: the shared stubs from hooks/harness.ts and this
+// file's own. `h` records what the mod called and holds what the test lets the
+// engine answer (session id, root agent, the open panes).
 function harness($: any, on: any) {
-  const h: any = {
-    opens: [] as any[],
-    closes: [] as any[],
-    statuses: [] as string[],
-    registers: [] as any[],
-    order: [] as string[],
-    statusesAtRegister: undefined as string[] | undefined,
-    panes: [] as any[],
-    sessionId: SESSION_ID,
-    agentType: undefined as string | undefined,
-    registerDeny: false,
-    // What $.agent.list() lists, and what $.agent.spawn answers.
-    agents: [] as any[],
-    agentListDeny: undefined as string | undefined,
-    spawnAnswer: { model: 'test-model', agentId: 'bg-1' } as any,
-  }
-
-  on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
-  on('classic.SessionStart', () => ({}))
-
-  on('command.register', (_: any, e: any) => {
-    h.order.push('command.register')
-    h.registers.push({ ...e })
-    h.statusesAtRegister = h.statuses.slice()
-    if (h.registerDeny) return { deny: `the name "${e.name}" is taken` }
-
-    return { value: { command: e.name } }
-  })
+  const h = baseHarness($, on)
+  // What $.agent.list() lists, and what $.agent.spawn answers.
+  h.agents = [] as any[]
+  h.agentListDeny = undefined as string | undefined
+  h.spawnAnswer = { model: 'test-model', agentId: 'bg-1' } as any
 
   on('ui.status', (_: any, e: any) => {
     h.order.push('ui.status')
     h.statuses.push(e.text)
-
-    return { value: undefined }
-  })
-
-  on('ui.open', (_: any, e: any) => {
-    h.order.push('ui.open')
-    h.opens.push({ ...e })
-    h.panes = h.panes.filter((p: any) => p.id !== e.id)
-    h.panes.push({
-      id: e.id,
-      title: e.title ?? e.id,
-      isShown: true,
-      isFocused: false,
-      isPlaced: true,
-    })
-
-    return { value: { isPlaced: true } }
-  })
-
-  on('ui.close', (_: any, e: any) => {
-    h.order.push('ui.close')
-    h.closes.push({ ...e })
-    h.panes = h.panes.filter((p: any) => p.id !== e.id)
 
     return { value: undefined }
   })
@@ -103,89 +43,11 @@ function harness($: any, on: any) {
   on('agent.spawn', () => h.spawnAnswer)
   on('agent.report', (_: any, e: any) => ({ text: e.text }))
 
-  on('ui.panes', () => ({ value: h.panes.slice() }))
-  on('session.id', () => ({ value: h.sessionId }))
-  on('session.info', () => ({
-    value: {
-      transcriptPath: '',
-      ...(h.agentType === undefined ? {} : { agentType: h.agentType }),
-    },
-  }))
-
-  // The person runs the command.
-  h.run = (presentation: any = { isFullscreen: true, columns: 120 }) =>
-    $.command.run({
-      command: COMMAND,
-      args: '',
-      origin: { kind: 'composer' },
-      presentation,
-    })
-  // The person closes the pane with Ctrl+X then X: the engine no longer lists it.
-  h.personCloses = () => {
-    h.panes = h.panes.filter((p: any) => p.id !== PANE_ID)
-  }
-  h.lastStatus = () => h.statuses[h.statuses.length - 1]
-
   return h
 }
 
-function start($: any) {
-  return $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-}
-
-function drawPane($: any, surface: (typeof SURFACES)[number]) {
-  return $.ui.mount({
-    plugin: PLUGIN,
-    surface,
-    component: 'Pane',
-    requestId: PANE_ID,
-    props: PANE_PROPS,
-  })
-}
-
-// All text under a drawn node, in document order.
-function textOf(node: any): string {
-  if (typeof node === 'string') return node
-  if (node === null || typeof node !== 'object') return ''
-  const kids = Array.isArray(node.children) ? node.children : []
-
-  return kids.map(textOf).join('')
-}
-
-// The text of the row that carries `label`: the deepest drawn element showing
-// the label, or its parent when the label stands alone in its own element and
-// the parent holds no other row's label.
-function rowText(tree: any, label: string): string {
-  let hit: { node: any; parent: any } | undefined
-  const walk = (node: any, parent: any) => {
-    if (node === null || typeof node !== 'object') return
-    if (textOf(node).includes(label)) hit = { node, parent }
-    for (const kid of Array.isArray(node.children) ? node.children : []) {
-      walk(kid, node)
-    }
-  }
-  walk(tree, undefined)
-  if (!hit) return ''
-
-  const own = textOf(hit.node)
-  const bare = own.trim().replace(/:$/, '').trim()
-  if (bare !== label) return own
-
-  const up = hit.parent ? textOf(hit.parent) : own
-  const others = LABELS.filter(l => l !== label)
-
-  return others.some(l => up.includes(l)) ? own : up
-}
-
-// Draws the pane on each surface and hands each drawn tree to `check`.
-async function eachSurface($: any, check: (tree: any, surface: string) => void) {
-  for (const surface of SURFACES) {
-    const ui = await drawPane($, surface)
-    const tree = await ui.drawn()
-    await ui.unmount()
-    check(tree, surface)
-  }
-}
+// The text of the row that carries `label` (see rowTextOf in harness.ts).
+const rowText = (tree: any, label: string) => rowTextOf(LABELS, tree, label)
 
 // What the mod asked the engine to open, with the keys the contract forbids.
 function expectDockRequest(call: any) {
@@ -517,3 +379,52 @@ for (const row of TURN_END_ROWS) {
     await expectBoss($, row.boss, `after turn.complete with ${row.listing}`)
   })
 }
+
+// ---- The Boss card's working word is computed at draw time from the listing ----
+
+// Scenario: The Boss card reads idle when its background child ended without a
+// report (F3)
+test('The Boss card reads idle when its background child ended without a report', async ($, on) => {
+  const h = harness($, on)
+  await bossWithRunningChild($, h)
+
+  // No report and no turn event was heard; the listing shows bg-1 killed.
+  h.agents = [agentInfo('bg-1', { status: 'killed', taskStatus: 'killed' })]
+
+  await expectBoss($, 'idle', 'after the listing shows bg-1 killed')
+})
+
+// Scenario: The Boss card keeps a tracked child when the listing fails
+// (regression guard; B-35 covers the reload case)
+test('The Boss card keeps a tracked child when the listing fails', async ($, on) => {
+  const h = harness($, on)
+  await bossWithRunningChild($, h)
+
+  // The listing fails while the pane is drawn: the tracked ids are the fallback.
+  h.agentListDeny = 'the listing is unavailable'
+
+  await expectBoss($, 'working', 'after the listing fails')
+})
+
+// Scenario: An idle child reads idle, and so does the Boss card (F10)
+test('An idle child reads idle, and so does the Boss card', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  h.spawnAnswer = { model: 'test-model', agentId: 'bg-1' }
+  await $.agent.spawn({ prompt: 'work', subagentType: 'general-purpose' } as any)
+  h.agents = [agentInfo('bg-1')]
+  await mainStart($)
+  await turnEnd($, { reason: 'answer' })
+  await expectBoss($, 'working', 'precondition: Boss turn ended, bg-1 running')
+
+  h.agents = [agentInfo('bg-1', { status: 'idle' })]
+
+  // Boss part (regression guard: the Boss already treats idle as inactive).
+  await expectBoss($, 'idle', 'after the listing shows bg-1 idle')
+  // Card part (EXPECTED-RED until the child card reads the live idle status).
+  await eachSurface($, (tree, surface) => {
+    const text = textOf(tree)
+    expect(`(${surface}): child card reads "general-purpose · idle" = ${text.includes('general-purpose · idle')}`)
+      .toBe(`(${surface}): child card reads "general-purpose · idle" = true`)
+  })
+})

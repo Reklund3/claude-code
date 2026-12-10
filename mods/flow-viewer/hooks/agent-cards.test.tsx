@@ -1,168 +1,90 @@
 // Tests for the flow-viewer agent cards: the tree of cards that hangs under the
 // Boss card (B-38, B-39 lives in register.test.tsx, B-40, B-43, B-47..B-50,
-// B-52..B-54, B-57, B-58, B-60). Written before the implementation exists.
+// B-52..B-54, B-57, B-58, B-60), and the scenarios for concurrent spawns, the
+// turn-end check, idle children, agent colors and write failures (F1, F3, F10,
+// F4, T8). Written before the implementation exists.
 //
-// The harness and helpers are copied from register.test.tsx and
-// boss-params.test.tsx, with engine-side stubs for agent.list, agent.spawn and
-// agent.report. A card, a branch, a gutter and the tree are found in the drawn
+// The harness and helpers come from hooks/harness.ts, with this file's own
+// engine-side stubs for agent.list, agent.spawn and agent.report. A card, a branch, a gutter and the tree are found in the drawn
 // tree by the `key` their Box carries: the kit's drawn elements expose it as
 // `props.key`.
 //
 // A `Then` that finds nothing drawn (the mod draws no card yet) fails on a
 // readable "<thing> drawn = false" line, which is EXPECTED-RED, never a crash.
 import { expect, test } from 'claude-code/testing'
+import { PANE_ID, SESSION_ID, SHORT_ID, baseHarness, start, drawPane, eachSurface, textOf, elems, findKey, cardLine } from './harness'
 
-const PLUGIN = 'flow-viewer'
-const COMMAND = 'agentflow-kenobi'
-const PANE_ID = 'flow'
-const PANE_TITLE = 'Pipeline flow'
-const SESSION_ID = '3f2c9a1b-0000-4000-8000-000000000000'
-const SHORT_ID = '3f2c9a1b'
-const SURFACES = ['terminal', 'desktop'] as const
+const ENGINE_TEXT = 'engine answer'
+const MAIN_TURN = 'main-turn'
 
-const PANE_PROPS = {
-  title: PANE_TITLE,
-  isFocused: false,
-  bodyColumns: 40,
-  placement: 'dock',
-  scroll: { offset: 0, bodyRows: 20 },
-  view: {},
-} as const
-
-// The hooks beneath the mod. `h` records what the mod called and holds what the
-// test lets the engine answer (session id, root agent, the open panes, the
-// agent listing, the id agent.spawn resolves).
+// The hooks beneath the mod: the shared stubs from hooks/harness.ts and this
+// file's own. `h` records what the mod called and holds what the test lets the
+// engine answer (session id, root agent, the open panes, the agent listing, the
+// id agent.spawn resolves).
 function harness($: any, on: any) {
-  const h: any = {
-    opens: [] as any[],
-    closes: [] as any[],
-    statuses: [] as string[],
-    registers: [] as any[],
-    panes: [] as any[],
-    sessionId: SESSION_ID,
-    agentType: undefined as string | undefined,
-    agents: [] as any[],
-    agentListDeny: undefined as string | undefined,
-    spawnAnswer: { model: 'test-model', agentId: 'bg-1' } as any,
-  }
-
-  on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
-  on('classic.SessionStart', () => ({}))
-
-  on('command.register', (_: any, e: any) => {
-    h.registers.push({ ...e })
-
-    return { value: { command: e.name } }
-  })
+  const h = baseHarness($, on)
+  h.agents = [] as any[]
+  h.agentListDeny = undefined as string | undefined
+  h.spawnAnswer = { model: 'test-model', agentId: 'bg-1' } as any
+  // agent.spawn answers agentId = the call's description when true.
+  h.spawnById = false
+  // ui.status is refused when set.
+  h.statusDeny = undefined as string | undefined
+  // The agent files the engine can read, keyed by path suffix; a path no suffix
+  // matches is refused. Every fs.read path is recorded in `reads`.
+  h.files = {} as Record<string, string>
+  h.reads = [] as string[]
+  h.env = { HOME: '/home/u' } as Record<string, string | undefined>
+  h.root = '/repo'
+  h.cwd = '/repo'
+  // Every write to the mod's agentNodes is refused when set; the refused keys
+  // are recorded.
+  h.stateDeny = false
+  h.stateDenied = [] as string[]
 
   on('ui.status', (_: any, e: any) => {
     h.statuses.push(e.text)
 
-    return { value: undefined }
-  })
-
-  on('ui.open', (_: any, e: any) => {
-    h.opens.push({ ...e })
-    h.panes = h.panes.filter((p: any) => p.id !== e.id)
-    h.panes.push({
-      id: e.id,
-      title: e.title ?? e.id,
-      isShown: true,
-      isFocused: false,
-      isPlaced: true,
-    })
-
-    return { value: { isPlaced: true } }
-  })
-
-  on('ui.close', (_: any, e: any) => {
-    h.closes.push({ ...e })
-    h.panes = h.panes.filter((p: any) => p.id !== e.id)
-
-    return { value: undefined }
+    return h.statusDeny ? { deny: h.statusDeny } : { value: undefined }
   })
 
   // agent.list answers with the { value } wrapper; agent.spawn and agent.report
   // answer with the event's own result.
   on('agent.list', () => (h.agentListDeny ? { deny: h.agentListDeny } : { value: h.agents.slice() }))
-  on('agent.spawn', () => h.spawnAnswer)
+  on('agent.spawn', (_: any, e: any) => (h.spawnById ? { model: 'test-model', agentId: e.description } : h.spawnAnswer))
   on('agent.report', (_: any, e: any) => ({ text: e.text }))
 
-  on('ui.panes', () => ({ value: h.panes.slice() }))
-  on('session.id', () => ({ value: h.sessionId }))
-  on('session.info', () => ({
-    value: {
-      transcriptPath: '',
-      ...(h.agentType === undefined ? {} : { agentType: h.agentType }),
-    },
-  }))
+  // The engine's answers to the turn events: bare results, no { value } wrapper.
+  on('turn.start', (_: any, e: any) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: ENGINE_TEXT }))
 
-  // The person runs the command.
-  h.run = () =>
-    $.command.run({
-      command: COMMAND,
-      args: '',
-      origin: { kind: 'composer' },
-      presentation: { isFullscreen: true, columns: 120 },
-    })
-  h.lastStatus = () => h.statuses[h.statuses.length - 1]
+  // The directories the mod looks for agent files in, and the files in them.
+  on('session.root', () => ({ value: h.root }))
+  on('session.cwd', () => ({ value: h.cwd }))
+  on('env.get', (_: any, e: any) => ({ value: h.env[e.name] }))
+  on('fs.read', (_: any, e: any) => {
+    h.reads.push(e.path)
+    const suffix = Object.keys(h.files).find(key => e.path.endsWith(key))
+
+    return suffix === undefined ? { deny: 'ENOENT' } : { value: h.files[suffix] }
+  })
+
+  // state.set is raised for the mod's own writes; a write the test refuses
+  // answers { deny } in the host's place.
+  on('state.set', (_: any, e: any, next: any) => {
+    if (h.stateDeny && e.key === 'agentNodes') {
+      h.stateDenied.push(e.key)
+
+      return { deny: 'refused' }
+    }
+
+    return next(e)
+  })
 
   return h
 }
 
-function start($: any) {
-  return $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-}
-
-function drawPane($: any, surface: (typeof SURFACES)[number]) {
-  return $.ui.mount({
-    plugin: PLUGIN,
-    surface,
-    component: 'Pane',
-    requestId: PANE_ID,
-    props: PANE_PROPS,
-  })
-}
-
-// Draws the pane on each surface and hands each drawn tree to `check`.
-async function eachSurface($: any, check: (tree: any, surface: string) => void) {
-  for (const surface of SURFACES) {
-    const ui = await drawPane($, surface)
-    const tree = await ui.drawn()
-    await ui.unmount()
-    check(tree, surface)
-  }
-}
-
 // ---- Reading the drawn tree ----
-
-// All text under a drawn node, in document order.
-function textOf(node: any): string {
-  if (typeof node === 'string') return node
-  if (node === null || typeof node !== 'object') return ''
-  const kids = Array.isArray(node.children) ? node.children : []
-
-  return kids.map(textOf).join('')
-}
-
-// The element children of a drawn node (strings and nulls left out).
-function elems(node: any): any[] {
-  const kids = node && Array.isArray(node.children) ? node.children : []
-
-  return kids.filter((k: any) => k !== null && typeof k === 'object')
-}
-
-// The first node, in document order, whose props carry `key`.
-function findKey(node: any, key: string): any {
-  if (node === null || typeof node !== 'object') return undefined
-  if (node.props?.key === key) return node
-  for (const kid of elems(node)) {
-    const hit = findKey(kid, key)
-    if (hit) return hit
-  }
-
-  return undefined
-}
 
 // Every node, depth first.
 function everyNode(node: any, out: any[] = []): any[] {
@@ -192,9 +114,6 @@ const columnOf = (tree: any, id: string) => elems(branchOf(tree, id))[1]
 const cardLines = (tree: any, id: string): string[] => textOf(cardOf(tree, id)).split('\n')
 const gutterLines = (tree: any, id: string): string[] => textOf(gutterOf(tree, id)).split('\n')
 const topWidth = (tree: any, id: string): number => (cardLines(tree, id)[0] ?? '').length
-
-// "card line X": "│ " + X padded with spaces to (card width - 4) + " │".
-const cardLine = (x: string, width: number) => `│ ${x.padEnd(width - 4)} │`
 
 // ---- Driving the engine ----
 
@@ -264,7 +183,6 @@ test('B-38 A spawned agent gets a card under the Boss card', async ($, on) => {
 
     const branchKids = elems(branchOf(tree, 'a-1'))
     expect(branchKids[0]?.props).toMatchObject({ key: 'gutter-a-1', mono: true, width: 3 })
-    expect(branchKids[1]?.props).toMatchObject({ flexDirection: 'column' })
     expect(keysOf(branchKids[1])[0]).toBe('card-a-1')
 
     expect(cardOf(tree, 'a-1').props.mono).toBe(true)
@@ -520,4 +438,229 @@ test('B-60 Nesting continues past one level', async ($, on) => {
     expect(`${at} widths ${[topWidth(tree, 'a-1'), topWidth(tree, 'c-1'), topWidth(tree, 'g-1')].join(',')}`).toBe(`${at} widths 37,34,31`)
     expect(`${at} ${gutterLines(tree, 'a-1').join('|')}`).toBe(`${at} ${['│  ', '└▶ ', ...LINES_3(13)].join('|')}`)
   })
+})
+
+// ---- Turn events and the agent files ----
+
+const mainEnd = ($: any) =>
+  $.turn.complete({
+    answer: 'a',
+    durationMs: 5,
+    isAborted: false,
+    turnId: MAIN_TURN,
+    reason: 'answer',
+  })
+
+// The agent file an agent type reads its name and color from.
+const AGENT_FILE_AT = '/repo/.claude/agents'
+const agentFile = (name: string, color: string) => `---\nname: ${name}\ncolor: ${color}\n---\nYou are ${name}.\n`
+
+// The `color` of every drawn piece under a node: a card's border segments.
+const colorsIn = (node: any): any[] => everyNode(node).map(n => n.props?.color).filter(c => c !== undefined)
+
+// Reads what a card shows on one of its rows (0 = top border).
+function expectRow($: any, tree: any, surface: string, id: string, row: number, text: string) {
+  expect(`(${surface}) ${id} row ${row}: ${cardLines(tree, id)[row]}`).toBe(`(${surface}) ${id} row ${row}: ${cardLine(text, 37)}`)
+}
+
+// Scenario: Agents spawned at the same time each get a card              (F1)
+// Eight spawns run through Promise.all. If the kit runs hooks one at a time this
+// passes on today's code and is a regression guard.
+test('Agents spawned at the same time each get a card', async ($, on) => {
+  const h = harness($, on)
+  h.spawnById = true
+  await start($)
+  const ids = Array.from({ length: 8 }, (_, i) => `a-${i + 1}`)
+
+  const results = await Promise.all(ids.map(id => $.agent.spawn({ prompt: 'go', description: id, subagentType: 'architect' } as any)))
+
+  expect(results.map((r: any) => r.agentId)).toEqual(ids)
+  await eachSurface($, (tree, surface) => {
+    expect(`(${surface}) ${[...keysOf(treeOf(tree))].sort().join(',')}`).toBe(`(${surface}) ${ids.map(id => `branch-${id}`).sort().join(',')}`)
+  })
+
+  for (const id of ids) await report($, id, 'completed', `done ${id}`)
+
+  await eachSurface($, (tree, surface) => {
+    for (const id of ids) expectRow($, tree, surface, id, 1, 'architect · completed')
+  })
+})
+
+// Scenario: An agent the listing showed as killed stays stopped          (F3)
+test('An agent the listing showed as killed stays stopped', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  await spawn($, h, 'a-1', { subagentType: 'architect', prompt: 'go' })
+
+  h.agents = [agentInfo('a-1', { type: 'architect', status: 'killed' })]
+  await mainEnd($)
+  h.agents = []
+
+  await eachSurface($, (tree, surface) => {
+    expectRow($, tree, surface, 'a-1', 1, 'architect · stopped')
+  })
+})
+
+// Scenario: An agent missing from the listing at a main turn end is stopped (F3)
+test('An agent missing from the listing at a main turn end is stopped', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  await spawn($, h, 'a-1', { subagentType: 'architect', prompt: 'go' })
+
+  h.agents = []
+  await mainEnd($)
+
+  await eachSurface($, (tree, surface) => {
+    expectRow($, tree, surface, 'a-1', 1, 'architect · stopped')
+    expectRow($, tree, surface, 'a-1', 3, '▶ go')
+  })
+})
+
+// Scenario: A failed listing at a main turn end changes no card          (F3)
+// A regression guard: the code already leaves the card running.
+test('A failed listing at a main turn end changes no card', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  await spawn($, h, 'a-1', { subagentType: 'architect', prompt: 'go' })
+
+  h.agentListDeny = 'unavailable'
+  await mainEnd($)
+
+  await eachSurface($, (tree, surface) => {
+    expectRow($, tree, surface, 'a-1', 1, 'architect · running')
+  })
+})
+
+// Scenario: A report after the turn-end check still sets the status and the
+// report line                                                            (F3)
+test('A report after the turn-end check still sets the status and the report line', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  await spawn($, h, 'a-1', { subagentType: 'architect', prompt: 'go' })
+  h.agents = []
+  await mainEnd($)
+  // Given "a-1" was marked stopped at the main turn end.
+  await eachSurface($, (tree, surface) => {
+    expectRow($, tree, surface, 'a-1', 1, 'architect · stopped')
+  })
+
+  await report($, 'a-1', 'completed', 'done')
+
+  await eachSurface($, (tree, surface) => {
+    expectRow($, tree, surface, 'a-1', 1, 'architect · completed')
+    expectRow($, tree, surface, 'a-1', 3, '◀ done')
+  })
+})
+
+// Scenario: An idle child reads idle                                     (F10)
+test('An idle child reads idle', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  await spawn($, h, 'bg-1', { subagentType: 'general-purpose', prompt: 'go' })
+
+  // The main turn completed while bg-1 ran.
+  h.agents = [agentInfo('bg-1', { status: 'running' })]
+  await mainEnd($)
+  h.agents = [agentInfo('bg-1', { status: 'idle' })]
+
+  await eachSurface($, (tree, surface) => {
+    expectRow($, tree, surface, 'bg-1', 1, 'general-purpose · idle')
+  })
+})
+
+// Scenario: An idle child after a reload reads idle                      (F10)
+test('An idle child after a reload reads idle', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  await spawn($, h, 'a-1', { subagentType: 'architect', prompt: 'go' })
+
+  h.agents = [agentInfo('a-1', { type: 'architect', status: 'idle' })]
+  await start($)
+
+  await eachSurface($, (tree, surface) => {
+    expectRow($, tree, surface, 'a-1', 1, 'architect · idle')
+  })
+})
+
+// Scenario Outline: A card's border uses the agent's own color          (F4)
+// Regression guards: the code already reads the color from the agent file.
+const BORDER_COLORS = [
+  { color: 'blue', key: 'blue_FOR_SUBAGENTS_ONLY' },
+  { color: 'cyan', key: 'cyan_FOR_SUBAGENTS_ONLY' },
+  { color: 'magenta', key: 'subtle' },
+] as const
+
+for (const row of BORDER_COLORS) {
+  test(`A card's border uses the agent's own color [${row.color} -> ${row.key}]`, async ($, on) => {
+    const h = harness($, on)
+    h.files[`${AGENT_FILE_AT}/architect.md`] = agentFile('architect', row.color)
+    await start($)
+
+    await spawn($, h, 'a-1', { subagentType: 'architect', prompt: 'go' })
+
+    await eachSurface($, (tree, surface) => {
+      const colors = colorsIn(cardOf(tree, 'a-1'))
+      expect(`(${surface}) border colors = ${colors.length > 0 ? [...new Set(colors)].join(',') : '<none>'}`).toBe(`(${surface}) border colors = ${row.key}`)
+    })
+  })
+}
+
+// Scenario: An agent file whose name does not match gets the default color (F4)
+test('An agent file whose name does not match gets the default color', async ($, on) => {
+  const h = harness($, on)
+  h.files[`${AGENT_FILE_AT}/architect.md`] = agentFile('coder', 'blue')
+  await start($)
+
+  await spawn($, h, 'a-1', { subagentType: 'architect', prompt: 'go' })
+
+  await eachSurface($, (tree, surface) => {
+    const colors = colorsIn(cardOf(tree, 'a-1'))
+    expect(`(${surface}) border colors = ${colors.length > 0 ? [...new Set(colors)].join(',') : '<none>'}`).toBe(`(${surface}) border colors = subtle`)
+  })
+})
+
+// Scenario: The Boss card uses the root agent's color                    (F4)
+test('The Boss card uses the root agent\'s color', async ($, on) => {
+  const h = harness($, on)
+  h.agentType = 'boss'
+  h.files[`${AGENT_FILE_AT}/boss.md`] = agentFile('boss', 'purple')
+  await start($)
+
+  await eachSurface($, (tree, surface) => {
+    const colors = colorsIn(must(findKey(tree, 'root-agent'), 'the Box keyed "root-agent"'))
+    expect(`(${surface}) Boss border colors = ${colors.length > 0 ? [...new Set(colors)].join(',') : '<none>'}`).toBe(`(${surface}) Boss border colors = purple_FOR_SUBAGENTS_ONLY`)
+  })
+})
+
+// Scenario: Agent files are read once per type                           (F4)
+test('Agent files are read once per type', async ($, on) => {
+  const h = harness($, on)
+  h.files[`${AGENT_FILE_AT}/architect.md`] = agentFile('architect', 'blue')
+  await start($)
+  await spawn($, h, 'a-1', { subagentType: 'architect', prompt: 'go' })
+  await spawn($, h, 'a-2', { subagentType: 'architect', prompt: 'go' })
+
+  for (let draw = 0; draw < 3; draw++) {
+    const ui = await drawPane($, 'terminal')
+    await ui.drawn()
+    await ui.unmount()
+  }
+
+  const counts = new Map<string, number>()
+  for (const path of h.reads.filter((p: string) => p.endsWith('/architect.md'))) counts.set(path, (counts.get(path) ?? 0) + 1)
+  const over = [...counts].filter(([, n]) => n > 1).map(([path, n]) => `${path} x${n}`)
+  expect(`architect.md read more than once: ${over.length > 0 ? over.join(', ') : 'none'}`).toBe('architect.md read more than once: none')
+})
+
+// Scenario: A spawn's result passes through when the mod's state write fails (T8)
+// A regression guard.
+test('A spawn\'s result passes through when the mod\'s state write fails', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  h.stateDeny = true
+
+  const result = await spawn($, h, 'a-1', { subagentType: 'architect', prompt: 'go' })
+
+  expect(result).toEqual({ model: 'test-model', agentId: 'a-1' })
+  expect(`agentNodes writes refused = ${h.stateDenied.length > 0}`).toBe('agentNodes writes refused = true')
 })

@@ -94,8 +94,8 @@ It works in a scratch git worktree under `$TMPDIR/claude-mutation/`, never in yo
 `mods/flow-viewer` is an optional mod. It adds an `/agentflow-kenobi` command that toggles a "Pipeline flow" pane, plus an always-on status line showing the root agent and the session name (or the first 8 characters of the session id). The pane shows:
 
 - the session name, when one is set, and the root agent;
-- a Boss card that reads `working` while the main loop runs or a background agent it started is still active, and `idle` otherwise;
-- a card for each subagent, nested under the agent that spawned it on `├` and `└` lines. A `▶` on the line marks the prompt sent down to the agent and a `◀` the report sent back up, and the card shows the first line of that message. Finished cards stay until more than 12 are kept; the oldest finished ones are then dropped and counted at the bottom. The card area scrolls.
+- a Boss card that reads `working` while the main loop runs or a background agent it started is still active, and `idle` otherwise (including when the only agents left are idle);
+- a card for each subagent, nested under the agent that spawned it on `├` and `└` lines. A card whose parent has no card (a teammate, a workflow agent, or one the pane never saw) is drawn at the top level. Each card's border takes the agent's own `color` from its agent file, or a neutral border when it has none. A `▶` on the line marks the prompt sent down to the agent and a `◀` the report sent back up. The message line is the first non-blank line of that prompt or report; when it is longer than 120 characters it is cut to 119 characters followed by `…`. A child whose agent is `idle` (between turns) reads `idle` and is not counted as active. Finished cards stay until more than 12 are kept; the oldest finished ones are then dropped and counted at the bottom. The card area scrolls.
 
 The pane asks for 96 columns; change this with the `pane_columns` setting in `/config` (minimum 24). The docked pane is at most 45% of the terminal's width, so it is 96 columns wide only on a terminal of about 214 columns.
 

@@ -202,8 +202,8 @@ Surfaces:
 The earlier sections 4 to 6 (the graph model with plan, role, slice and attempt keys; advisor markers; $.store persistence; the later behavioral contract and its implementation plan; and the prompt edits to agents/coding-lead.md and agents/test-lead.md) moved to flow-viewer-later-phases-2026-12-06.md. They are not built in phase three.
 
 ### 4.1 State
-- `agentNodes`: `AgentNode[]` in spawn order; each node is `{ id, parentId?, type, name?, label, status, message? }`. `status` is running, waiting, completed, failed or stopped. `message` is `{ dir: 'down' | 'up', text }`, with text at most 120 characters (SNIPPET).
-- `droppedNodes`: how many finished nodes the cap has dropped.
+- `agentNodes`: `AgentNode[]` in spawn order; each node is `{ id, parentId?, type, name?, label, status, message? }`. `status` is running, waiting, idle, completed, failed or stopped. `message` is `{ dir: 'down' | 'up', text }`, with text at most 120 characters (SNIPPET).
+- `droppedIds`: the ids of finished nodes the cap has dropped; the count shown is its length.
 - Both live in $.state and are declared in `types/index.d.ts`. Nothing goes to $.store.
 
 ### 4.2 Sources
@@ -224,7 +224,7 @@ The earlier sections 4 to 6 (the graph model with plan, role, slice and attempt 
 The contract is B-38 to B-60 (B-39 changed) in the architect's report of 2026-12-09 and is not in this file. The earlier section 5 contract is in flow-viewer-later-phases-2026-12-06.md.
 
 ## 6. Implementation plan (phase three)
-1. `types/index.d.ts`: add `AgentNode`, `agentNodes` and `droppedNodes`.
+1. `types/index.d.ts`: add `AgentNode`, `agentNodes` and `droppedIds`.
 2. `register.tsx`: atoms and constants (NODE_CAP 12, SNIPPET 120, gutter 3); pane_columns fallback 96; spawn, report and session.start hooks; the ui.render tree. Every hook returns `next(e)`'s result unchanged.
 3. Tests: change B-39; add B-38 and B-40 to B-60.
 4. README section, plugin.json description, `.gitignore`.
@@ -255,7 +255,7 @@ The contract is B-38 to B-60 (B-39 changed) in the architect's report of 2026-12
 - **R8, nested spawns** from leads are visible to a hook (claude-code.d.ts:643-667, 22029-22036; the second range moved from 21935-21937). This needs one live check at spawn depth 2 (`.claude/settings.json:3`).
 - **R9, status between spawn and report** comes from the render-time `$.agent.list()`. When the list fails, the stored status shows.
 - **R10, scrolling.** `overflowY` scrolls only in the terminal; other surfaces scroll the whole tree (claude-code.d.ts:1452).
-- **R11, tracked tsconfig.json.** `mods/flow-viewer/tsconfig.json` was committed in 47b796b. A `.gitignore` entry does not untrack it; `git rm --cached` does.
+- **R11, untracked tsconfig.json.** `mods/flow-viewer/tsconfig.json` and the file it extends are written by the engine; both are git-ignored (.gitignore) and untracked, and they stay that way, because tracking only tsconfig.json would ship an `extends` that is broken on every fresh clone.
 
 ## 9. Practices the skill recommends
 

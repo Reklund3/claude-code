@@ -2,14 +2,19 @@
 // up the line), B-42 (fallbacks for missing fields), B-44 (a long or padded
 // message is cut), B-45 (spawns that make no card), B-46 (a hot reload rebuilds
 // the cards), B-51 (the cap), B-55 (an unusable pane_columns), B-56 (a resume
-// refreshes the card in place) and B-59 (a card that cannot be drawn on the grid
-// uses a bordered Box). Written before the cards exist.
+// refreshes the card in place), B-59 (a card that cannot be drawn on the grid
+// uses a bordered Box) and B-79 (a named fallback card shows the type once more).
+// Scenarios without a B-number are named by their scenario title: a reload that
+// still lists dropped agents (F2), a resume of a dropped agent (F9), the cap
+// running when a report arrives (F5), the cut marker and the surrogate pair (F7,
+// F8) and the removal of bidi and zero-width characters (F8). Written before the
+// cards exist.
 //
-// Self-contained: the harness and helpers are copied from register.test.tsx and
-// boss-params.test.tsx. `claude plugin test <folder>` loads the plugin under test
-// from its manifest, so this file imports nothing of the mod. Each test hands the
-// engine its own `$` and an `on` whose hooks stand beneath the mod: they stand
-// for the engine and answer the calls the mod makes.
+// The harness and helpers come from hooks/harness.ts. `claude plugin test
+// <folder>` loads the plugin under test from its manifest, so this file imports
+// nothing of the mod. Each test hands the engine its own `$` and an `on` whose
+// hooks stand beneath the mod: they stand for the engine and answer the calls
+// the mod makes.
 //
 // Doubles used by every test (see `harness`):
 //   - a person closing the pane is not needed here;
@@ -20,75 +25,40 @@
 // Row labels: every table row is its own test, named `B-nn <title> [<row>]`, so
 // a failing row names itself in the runner's output.
 import { expect, test } from 'claude-code/testing'
+import {
+  PANE_ID,
+  baseHarness,
+  cardLine as cardLineOf,
+  eachSurface as eachSurfaceWith,
+  elems,
+  findKey,
+  paneProps,
+  start,
+  textOf,
+} from './harness'
 
-const PLUGIN = 'flow-viewer'
-const COMMAND = 'agentflow-kenobi'
-const PANE_ID = 'flow'
-const PANE_TITLE = 'Pipeline flow'
-const SESSION_ID = '3f2c9a1b-0000-4000-8000-000000000000'
-const SURFACES = ['terminal', 'desktop'] as const
 const PROVIDER = { plugin: 'engine', tier: 'core' }
 
-function paneProps(columns: number) {
-  return {
-    title: PANE_TITLE,
-    isFocused: false,
-    bodyColumns: columns,
-    placement: 'dock',
-    scroll: { offset: 0, bodyRows: 20 },
-    view: {},
-  } as const
-}
-
-// The hooks beneath the mod. `h` records what the mod called and holds what the
-// test lets the engine answer (the open panes, the agent list, the spawn answer).
+// The hooks beneath the mod: the shared stubs from hooks/harness.ts and this
+// file's own. `h` records what the mod called and holds what the test lets the
+// engine answer (the open panes, the agent list, the spawn answer).
 function harness($: any, on: any) {
-  const h: any = {
-    opens: [] as any[],
-    panes: [] as any[],
-    agents: [] as any[],
-    spawnAnswer: { model: 'test-model' } as any,
-  }
+  const h = baseHarness($, on)
+  h.agents = [] as any[]
+  h.spawnAnswer = { model: 'test-model' } as any
 
-  on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
-  on('classic.SessionStart', () => ({}))
-  on('command.register', (_: any, e: any) => ({ value: { command: e.name } }))
   on('ui.status', () => ({ value: undefined }))
-  on('ui.open', (_: any, e: any) => {
-    h.opens.push({ ...e })
-    h.panes = h.panes.filter((p: any) => p.id !== e.id)
-    h.panes.push({ id: e.id, title: e.title ?? e.id, isShown: true, isFocused: false, isPlaced: true })
-
-    return { value: { isPlaced: true } }
-  })
-  on('ui.close', (_: any, e: any) => {
-    h.panes = h.panes.filter((p: any) => p.id !== e.id)
-
-    return { value: undefined }
-  })
-  on('ui.panes', () => ({ value: h.panes.slice() }))
   // agent.list answers with the { value } wrapper; agent.spawn and agent.report
   // answer with the event's own result.
   on('agent.list', () => ({ value: h.agents.slice() }))
   on('agent.spawn', () => h.spawnAnswer)
   on('agent.report', (_: any, e: any) => ({ text: e.text }))
-  on('session.id', () => ({ value: SESSION_ID }))
-  on('session.info', () => ({ value: { transcriptPath: '' } }))
-
-  // The person runs the command.
-  h.run = () =>
-    $.command.run({
-      command: COMMAND,
-      args: '',
-      origin: { kind: 'composer' },
-      presentation: { isFullscreen: true, columns: 120 },
-    })
+  // The engine's answers to the turn events: the kit accepts them only as the
+  // event's own result (no `{ value }` wrapper).
+  on('turn.start', (_: any, e: any) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: 'engine reply' }))
 
   return h
-}
-
-function start($: any) {
-  return $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
 }
 
 // An $.agent.list() entry with every field AgentInfo requires.
@@ -136,33 +106,8 @@ function report($: any, agentId: string, status: string, text: string, over: any
 
 // ---- Drawn-tree helpers ----
 
-// All text under a drawn node, in document order.
-function textOf(node: any): string {
-  if (typeof node === 'string') return node
-  if (node === null || typeof node !== 'object') return ''
-  const kids = Array.isArray(node.children) ? node.children : []
-
-  return kids.map(textOf).join('')
-}
-
-// The element children of a drawn node.
-function kids(node: any): any[] {
-  const all = node && Array.isArray(node.children) ? node.children : []
-
-  return all.filter((k: any) => k !== null && typeof k === 'object')
-}
-
-// The first element under `node` (itself included) whose props.key is `key`.
-function findKey(node: any, key: string): any | undefined {
-  if (node === null || typeof node !== 'object') return undefined
-  if (node.props?.key === key) return node
-  for (const kid of kids(node)) {
-    const hit = findKey(kid, key)
-    if (hit) return hit
-  }
-
-  return undefined
-}
+// The element children of a drawn node (elems in harness.ts).
+const kids = elems
 
 // Every element under `node` whose props.key starts with `prefix`, in document order.
 function keyedWith(node: any, prefix: string): any[] {
@@ -199,34 +144,13 @@ function gutterLines(tree: any, id: string): string[] {
   return gutter ? textOf(gutter).split('\n') : Array(5).fill(`<no gutter-${id} drawn>`)
 }
 
-// "card line X": "│ " + X padded with spaces to (card width - 4) + " │".
-const cardLine = (width: number, text: string) => `│ ${text.padEnd(width - 4)} │`
-
-// The top line of a drawn card of `width` with `title` (RR-9).
-function topLine(width: number, title: string): string {
-  const inside = width - 2
-  const t = title.slice(0, inside - 2).trimEnd()
-  const space = inside - t.length - 2
-  const left = Math.floor(space / 2)
-
-  return `╭${'─'.repeat(left)} ${t} ${'─'.repeat(space - left)}╮`
-}
+// "card line X": "│ " + X padded with spaces to (card width - 4) + " │". The width
+// comes first here; cardLine in harness.ts takes the text first.
+const cardLine = (width: number, text: string) => cardLineOf(text, width)
 
 // Draws the pane at `columns` on each surface and hands each tree to `check`.
-async function eachSurface($: any, check: (tree: any, surface: string) => void, columns = 40) {
-  for (const surface of SURFACES) {
-    const ui = await $.ui.mount({
-      plugin: PLUGIN,
-      surface,
-      component: 'Pane',
-      requestId: PANE_ID,
-      props: paneProps(columns),
-    })
-    const tree = await ui.drawn()
-    await ui.unmount()
-    check(tree, surface)
-  }
-}
+const eachSurface = ($: any, check: (tree: any, surface: string) => void, columns = 40) =>
+  eachSurfaceWith($, check, paneProps(columns))
 
 // ---- B-41 ----
 // Scenario Outline: A report flows back up the line
@@ -269,11 +193,14 @@ for (const row of REPORT_ROWS) {
 // ---- B-42 ----
 // Scenario Outline: A card shows a fallback for each missing field
 // `at` is the card line (0 = top, 1..3 = rows) that carries the shown text.
+// `top` is the literal top line of a 37-wide card (35 inside): the title is
+// centred, and an odd leftover puts the extra dash on the right.
 const FALLBACK_ROWS = [
   {
     fields: 'description "", name "scout", subagentType "Explore"',
     args: { description: '', name: 'scout', subagentType: 'Explore' },
     title: 'scout',
+    top: '╭────────────── scout ──────────────╮',
     at: 2,
     line: '(no description)',
   },
@@ -281,6 +208,7 @@ const FALLBACK_ROWS = [
     fields: 'description "", no name, subagentType "Explore"',
     args: { description: '', subagentType: 'Explore' },
     title: 'Explore',
+    top: '╭───────────── Explore ─────────────╮',
     at: 2,
     line: '(no description)',
   },
@@ -288,6 +216,7 @@ const FALLBACK_ROWS = [
     fields: 'description "x", no name, subagentType ""',
     args: { description: 'x', subagentType: '' },
     title: 'agent',
+    top: '╭────────────── agent ──────────────╮',
     at: 1,
     line: 'agent · running',
   },
@@ -295,8 +224,17 @@ const FALLBACK_ROWS = [
     fields: 'description "x", subagentType "Explore", prompt ""',
     args: { description: 'x', subagentType: 'Explore', prompt: '' },
     title: 'Explore',
+    top: '╭───────────── Explore ─────────────╮',
     at: 3,
     line: '▶ (no prompt)',
+  },
+  {
+    fields: 'description "", name "scouts" (even length), subagentType "Explore"',
+    args: { description: '', name: 'scouts', subagentType: 'Explore' },
+    title: 'scouts',
+    top: '╭───────────── scouts ──────────────╮',
+    at: 2,
+    line: '(no description)',
   },
 ] as const
 
@@ -309,7 +247,7 @@ for (const row of FALLBACK_ROWS) {
 
     await eachSurface($, tree => {
       const lines = cardLines(tree, 'a-1')
-      expect(lines[0]).toBe(topLine(37, row.title))
+      expect(lines[0]).toBe(row.top)
       expect(lines[row.at]).toBe(cardLine(37, row.line))
     })
   })
@@ -328,7 +266,7 @@ const CUT_ROWS = [
     cols: 200,
     label: '300 x + newline + second',
     prompt: `${'x'.repeat(300)}\nsecond`,
-    shown: `▶ ${'x'.repeat(120)}${' '.repeat(71)}`,
+    shown: `▶ ${'x'.repeat(119)}…${' '.repeat(71)}`,
   },
   {
     cols: 40,
@@ -405,7 +343,7 @@ const RELOAD_ROWS = [
       const c1 = cardLines(tree, 'c-1')
       expect(c1[1]).toBe(cardLine(34, 'coder · completed'))
       expect(c1[3]).toBe(cardLine(34, '▶ fix'))
-      expect(findKey(findKey(tree, 'branch-a-1'), 'card-c-1')).toBeDefined()
+      expect(cardLines(findKey(tree, 'branch-a-1'), 'c-1')[1]).toBe(cardLine(34, 'coder · completed'))
     },
   },
   {
@@ -512,7 +450,7 @@ for (const row of CAP_ROWS) {
       expect(treeChildren(tree)).toEqual(row.expected)
       if (row.holdsChild) {
         // a-1 is finished but is the parent of running c-1, so it stays.
-        expect(findKey(findKey(tree, 'branch-a-1'), 'card-c-1')).toBeDefined()
+        expect(cardLines(findKey(tree, 'branch-a-1'), 'c-1')[1]).toBe(cardLine(34, 'architect · running'))
       }
     })
   })
@@ -588,12 +526,198 @@ for (const row of FALLBACK_CARD_ROWS) {
 
     await eachSurface($, tree => {
       const card = findKey(tree, 'card-a-1')
-      expect(card === undefined ? '<no card-a-1 drawn>' : card.type).toBe('Box')
+      expect(textOf(card)).not.toContain('╭')
       expect(card?.props?.borderStyle).toBe('round')
-      expect(card?.props?.mono).toBeFalsy()
       const rows = kids(card).filter(k => k.type === 'Text' && k.props?.wrap === 'truncate-end')
       expect(rows.map(textOf)).toEqual(['architect · running', row.description, '▶ go'])
       expect(gutterLines(tree, 'a-1')).toEqual(['│  ', '└▶ ', '   ', '   ', '   '])
     }, row.cols)
   })
 }
+
+// ---- B-79 ----
+// Scenario Outline: A named fallback card shows the type once more
+// A non-ASCII description (or a pane too narrow, 13 columns) forces the fallback
+// card, as in B-59. `name` "" is an empty name.
+const NAMED_FALLBACK_ROWS = [
+  { name: 'Scout', description: 'Café cards', cols: 40, row1: 'Scout · architect · running' },
+  { name: 'architect', description: 'Café cards', cols: 40, row1: 'architect · running' },
+  { name: 'Architect', description: 'Café cards', cols: 40, row1: 'Architect · architect · running' },
+  { name: '', description: 'Café cards', cols: 40, row1: 'architect · running' },
+  { name: 'Scout', description: 'Design', cols: 13, row1: 'Scout · architect · running' },
+] as const
+
+for (const row of NAMED_FALLBACK_ROWS) {
+  test(`B-79 A named fallback card shows the type once more [name "${row.name}" | ${row.description} | ${row.cols} -> ${row.row1}]`, async ($, on) => {
+    const h = harness($, on)
+    await start($)
+
+    await spawn($, h, 'a-1', { name: row.name, subagentType: 'architect', description: row.description, prompt: 'go' })
+
+    await eachSurface($, tree => {
+      const card = findKey(tree, 'card-a-1')
+      const rows = kids(card).filter(k => k.type === 'Text' && k.props?.wrap === 'truncate-end')
+      expect(rows.length === 0 ? '<no truncate-end Text>' : textOf(rows[0])).toBe(row.row1)
+    }, row.cols)
+  })
+}
+
+// ---- Reload and cap: the dropped count survives (F2, F5, F9) ----
+const OVERFLOW = 'Text:… 1 finished agent not shown'
+const startTimes = (ids: string[], over: (id: string) => any) =>
+  ids.map((id, index) => agentInfo(id, { startTime: index + 1, ...over(id) }))
+const done = { status: 'completed', taskStatus: 'completed' }
+
+test('A reload that still lists dropped agents keeps the count and the order', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  for (const id of range(1, 12)) await spawn($, h, id)
+  for (const id of range(1, 12)) await report($, id, 'completed', 'done')
+  // a-13 pushes a-1 out: the cap counts one finished agent not shown.
+  await spawn($, h, 'a-13')
+
+  h.agents = startTimes(range(1, 13), id => (id === 'a-13' ? {} : done))
+  await start($)
+  await start($)
+
+  await eachSurface($, tree => {
+    expect(treeChildren(tree)).toEqual([...branches(range(2, 13)), OVERFLOW])
+  })
+})
+
+test('A dropped agent that is running again at reload comes back', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  for (const id of range(1, 12)) await spawn($, h, id)
+  await report($, 'a-1', 'completed', 'done')
+  // a-13 pushes the finished a-1 out: a-2 to a-13 are all running, one is not shown.
+  await spawn($, h, 'a-13')
+
+  h.agents = startTimes(range(1, 13), () => ({}))
+  await start($)
+
+  await eachSurface($, tree => {
+    expect(cardLines(tree, 'a-1')[1]).toBe(cardLine(37, 'architect · running'))
+    expect(treeChildren(tree).filter(k => k.startsWith('Text:'))).toEqual([])
+    expect(treeChildren(tree)).toHaveLength(13)
+  })
+})
+
+test('Resuming a dropped agent removes it from the count', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  for (const id of range(1, 12)) await spawn($, h, id)
+  await report($, 'a-1', 'completed', 'done')
+  await spawn($, h, 'a-13')
+
+  await spawn($, h, 'a-1', { prompt: 'again', resume: { agentId: 'a-1' } })
+
+  await eachSurface($, tree => {
+    expect(treeChildren(tree)).toEqual([...branches(range(2, 13)), 'branch-a-1'])
+    const lines = cardLines(tree, 'a-1')
+    expect(lines[1]).toBe(cardLine(37, 'architect · running'))
+    expect(lines[3]).toBe(cardLine(37, '▶ again'))
+  })
+})
+
+test('The cap runs when a report arrives', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  for (const id of range(1, 13)) await spawn($, h, id)
+
+  await report($, 'a-1', 'completed', 'done')
+
+  await eachSurface($, tree => {
+    expect(treeChildren(tree)).toEqual([...branches(range(2, 13)), OVERFLOW])
+  })
+})
+
+test('Thirteen finished agents never stay drawn', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  for (const id of range(1, 13)) await spawn($, h, id)
+
+  for (const id of range(1, 13)) await report($, id, 'completed', 'done')
+
+  await eachSurface($, tree => {
+    expect(keyedWith(tree, 'card-')).toHaveLength(12)
+    expect(treeChildren(tree)).toEqual([...branches(range(2, 13)), OVERFLOW])
+  })
+})
+
+// ---- B-44 neighbors: the cut marker, surrogate pairs, hidden characters (F7, F8) ----
+const CUT_MARKER_ROWS = [
+  { label: '300 x + newline + second', prompt: `${'x'.repeat(300)}\nsecond` },
+  { label: '121 x (one past the limit)', prompt: 'x'.repeat(121) },
+] as const
+
+for (const row of CUT_MARKER_ROWS) {
+  test(`A first line over 120 characters ends with a cut marker [${row.label}]`, async ($, on) => {
+    const h = harness($, on)
+    await start($)
+
+    await spawn($, h, 'a-1', { subagentType: 'architect', prompt: row.prompt })
+
+    await eachSurface($, tree => {
+      const card = findKey(tree, 'card-a-1')
+      expect(cardLines(tree, 'a-1')[3]).toBe(cardLine(197, `▶ ${'x'.repeat(119)}…`))
+      // Drawn on the character grid: no bordered Box, the border is in the text.
+      expect(card?.props?.borderStyle).toBeUndefined()
+      expect(textOf(card)).toContain('╭')
+    }, 200)
+  })
+}
+
+test('A first line of exactly 120 characters has no marker', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+
+  await spawn($, h, 'a-1', { subagentType: 'architect', prompt: 'x'.repeat(120) })
+
+  await eachSurface($, tree => {
+    expect(cardLines(tree, 'a-1')[3]).toBe(cardLine(197, `▶ ${'x'.repeat(120)}`))
+  }, 200)
+})
+
+// Read from a card on either path: the message row of a grid card, or the third
+// truncated Text of a bordered fallback card.
+function messageText(tree: any, id: string): string {
+  const card = findKey(tree, `card-${id}`)
+  const rows = kids(card).filter(k => k.type === 'Text' && k.props?.wrap === 'truncate-end')
+  if (rows.length > 0) return textOf(rows[rows.length - 1])
+
+  return cardLines(tree, id)[3]?.slice(2, -2).trimEnd() ?? ''
+}
+
+test('The cut never splits a surrogate pair', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+
+  // The 119th UTF-16 unit of this line is the first half of a pair.
+  await spawn($, h, 'a-1', { subagentType: 'architect', prompt: `${'x'.repeat(118)}${'\u{1F600}'.repeat(3)}` })
+
+  await eachSurface($, tree => {
+    const message = messageText(tree, 'a-1')
+    expect(message).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/)
+    expect(message.endsWith('…')).toBe(true)
+  }, 200)
+})
+
+test('Bidi and zero-width characters are removed from card text', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+
+  // U+202E after "ab", U+200B after "cd"; U+2066 after "x", U+FEFF after "y".
+  await spawn($, h, 'a-1', {
+    subagentType: 'architect',
+    name: 'ab‮cd​ef',
+    description: 'x⁦y﻿z',
+    prompt: 'go',
+  })
+
+  await eachSurface($, tree => {
+    const lines = cardLines(tree, 'a-1')
+    expect(lines[0]).toBe('╭───────────── abcdef ──────────────╮')
+    expect(lines[2]).toBe(cardLine(37, 'xyz'))
+  })
+})

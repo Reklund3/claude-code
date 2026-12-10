@@ -11,12 +11,12 @@ export type AgentNode = {
   type: string
   name?: string
   label: string
-  status: 'running' | 'waiting' | 'completed' | 'failed' | 'stopped'
+  status: 'running' | 'waiting' | 'idle' | 'completed' | 'failed' | 'stopped'
   message?: { dir: 'down' | 'up'; text: string }
 }
 
 declare module 'claude-code' {
   interface PluginState {
-    'flow-viewer': { identity: Identity; bossWorking: boolean; bossAgents: string[]; agentNodes: AgentNode[]; droppedNodes: number }
+    'flow-viewer': { identity: Identity; bossWorking: boolean; bossAgents: string[]; agentNodes: AgentNode[]; droppedIds: string[] }
   }
 }

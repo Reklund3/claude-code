@@ -23,7 +23,7 @@ type AgentNode = {
   type: string
   name?: string
   label: string
-  status: 'running' | 'waiting' | 'completed' | 'failed' | 'stopped'
+  status: 'running' | 'waiting' | 'idle' | 'completed' | 'failed' | 'stopped'
   message?: { dir: 'down' | 'up'; text: string }
 }
 
@@ -44,7 +44,7 @@ const identity = atom({ plugin: 'flow-viewer', key: 'identity' } as const, {})
 const bossWorking = atom({ plugin: 'flow-viewer', key: 'bossWorking' } as const, false)
 const bossAgents = atom({ plugin: 'flow-viewer', key: 'bossAgents' } as const, [] as string[])
 const agentNodes = atom({ plugin: 'flow-viewer', key: 'agentNodes' } as const, [] as AgentNode[])
-const droppedNodes = atom({ plugin: 'flow-viewer', key: 'droppedNodes' } as const, 0)
+const droppedIds = atom({ plugin: 'flow-viewer', key: 'droppedIds' } as const, [] as string[])
 const ACTIVE_AGENT_STATUSES = new Set(['pending', 'running', 'waiting'])
 const AGENT_COLORS = new Set(['red', 'blue', 'green', 'yellow', 'purple', 'orange', 'pink', 'cyan'])
 const NO_AGENT_COLOR = 'subtle'
@@ -102,16 +102,28 @@ async function roleColor($: Dollar, type: string, directories: Set<string>): Pro
   return NO_AGENT_COLOR
 }
 
-async function roleColors($: Dollar, types: string[]): Promise<Map<string, string>> {
+type RoleCache = {
+  colors: Map<string, Promise<string>>
+  directories: Promise<Set<string>> | undefined
+}
+
+async function roleColors($: Dollar, cache: RoleCache, types: string[]): Promise<Map<string, string>> {
   const safeTypes = [...new Set(types.filter(type => /^[\w-]{1,128}$/.test(type)))]
   if (!safeTypes.length) return new Map()
 
-  const directories = await roleDirectories($)
-  return new Map(await Promise.all(safeTypes.map(async type => [type, await roleColor($, type, directories)] as const)))
+  const directories = cache.directories ??= roleDirectories($)
+  return new Map(await Promise.all(safeTypes.map(async type => {
+    const color = cache.colors.get(type) ?? directories.then(found => roleColor($, type, found))
+    cache.colors.set(type, color)
+    return [type, await color] as const
+  })))
 }
 
 function displayName(name: string): string {
-  return name.replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, ' ').trim()
+  return name
+    .replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\u200b-\u200d\u2060-\u2064\ufeff]/g, '')
+    .replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, ' ')
+    .trim()
 }
 
 function renderAgentCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, columns: number, card: AgentCard) {
@@ -152,7 +164,11 @@ function str(value: unknown): string {
 function snippet(source: string): string {
   for (const line of source.split('\n')) {
     const text = displayName(line)
-    if (text) return text.slice(0, SNIPPET)
+    if (!text) continue
+
+    const points = Array.from(text)
+
+    return points.length > SNIPPET ? `${points.slice(0, SNIPPET - 1).join('')}…` : text
   }
 
   return ''
@@ -161,8 +177,9 @@ function snippet(source: string): string {
 function nodeStatus(status: string): AgentNode['status'] {
   switch (status) {
     case 'waiting':
-    case 'idle':
       return 'waiting'
+    case 'idle':
+      return 'idle'
     case 'completed':
       return 'completed'
     case 'failed':
@@ -174,25 +191,29 @@ function nodeStatus(status: string): AgentNode['status'] {
   }
 }
 
-function capNodes(nodes: AgentNode[], dropped: number): { nodes: AgentNode[]; dropped: number } {
+function capNodes(nodes: AgentNode[]): { nodes: AgentNode[]; dropped: string[] } {
   let kept = nodes
-  let count = dropped
+  const dropped: string[] = []
   while (kept.length > NODE_CAP) {
     const parents = new Set(kept.map(node => node.parentId))
     const index = kept.findIndex(node => FINISHED_NODE_STATUSES.has(node.status) && !parents.has(node.id))
     if (index < 0) break
 
+    dropped.push(kept[index]!.id)
     kept = kept.filter((_, at) => at !== index)
-    count += 1
   }
 
-  return { nodes: kept, dropped: count }
+  return { nodes: kept, dropped }
 }
 
-async function storeNodes($: Dollar, nodes: AgentNode[], dropped: number): Promise<void> {
-  const capped = capNodes(nodes, dropped)
-  await update($, agentNodes, () => capped.nodes)
-  await update($, droppedNodes, () => capped.dropped)
+async function changeNodes($: Dollar, change: (nodes: AgentNode[]) => AgentNode[]): Promise<void> {
+  let dropped: string[] = []
+  await update($, agentNodes, nodes => {
+    const capped = capNodes(change(nodes))
+    dropped = capped.dropped
+    return capped.nodes
+  })
+  if (dropped.length) await update($, droppedIds, ids => [...new Set([...ids, ...dropped])])
 }
 
 function nodeOf(info: AgentInfo, message?: AgentNode['message']): AgentNode {
@@ -207,7 +228,7 @@ function nodeOf(info: AgentInfo, message?: AgentNode['message']): AgentNode {
   }
 }
 
-function rebuildNodes(previous: AgentNode[], listed: AgentInfo[]): AgentNode[] {
+function rebuildNodes(previous: AgentNode[], listed: AgentInfo[], dropped: string[]): AgentNode[] {
   const local = listed.filter(agent => agent.kind === 'local_agent')
   const byId = new Map(local.map(agent => [agent.id, agent] as const))
   const known = new Set(previous.map(node => node.id))
@@ -218,7 +239,7 @@ function rebuildNodes(previous: AgentNode[], listed: AgentInfo[]): AgentNode[] {
     return FINISHED_NODE_STATUSES.has(node.status) ? [node] : []
   })
   const added = local
-    .filter(agent => !known.has(agent.id))
+    .filter(agent => !known.has(agent.id) && (!dropped.includes(agent.id) || ACTIVE_AGENT_STATUSES.has(agent.status)))
     .sort((a, b) => a.startTime - b.startTime)
     .map(agent => nodeOf(agent))
 
@@ -257,13 +278,13 @@ function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node:
     : `${message.dir === 'down' ? '▶' : '◀'} ${message.text || (message.dir === 'down' ? '(no prompt)' : '(no text)')}`
 
   const drawable = width >= 11
-    && [title, displayName(node.type), label, message?.text ?? ''].every(text => PRINTABLE.test(text))
+    && [title, displayName(node.type), label, (message?.text ?? '').replace(/…$/, '')].every(text => PRINTABLE.test(text))
   if (!drawable) {
     return (
       <Box key={key} flexDirection="column" borderStyle="round" borderColor={borderColor}>
         <Text wrap="truncate-end">
           <Text bold>{title}</Text>
-          {` · ${status}`}
+          {title !== type ? ` · ${type} · ${status}` : ` · ${status}`}
         </Text>
         <Text wrap="truncate-end">{row2}</Text>
         <Text wrap="truncate-end">{row3 || ' '}</Text>
@@ -331,14 +352,20 @@ async function showStatus($: Dollar): Promise<void> {
   await $.ui.status(statusText(id))
 }
 
-async function activeLocalAgents($: Dollar) {
-  const agents = await optional(() => $.agent.list())
-  return agents?.filter(agent => agent.kind === 'local_agent' && ACTIVE_AGENT_STATUSES.has(agent.status))
-}
+const UNFINISHED_NODE_STATUSES = new Set(['running', 'waiting', 'idle'])
+const ENDED_AGENT_STATUSES = new Set(['completed', 'failed', 'killed'])
 
-async function activeMainChildren($: Dollar): Promise<string[] | undefined> {
-  const agents = await activeLocalAgents($)
-  return agents?.filter(agent => agent.parentId === undefined).map(agent => agent.id)
+function reconcileNodes(nodes: AgentNode[], listed: AgentInfo[]): AgentNode[] {
+  const byId = new Map(listed.filter(agent => agent.kind === 'local_agent').map(agent => [agent.id, agent] as const))
+
+  return nodes.map(node => {
+    if (!UNFINISHED_NODE_STATUSES.has(node.status)) return node
+
+    const info = byId.get(node.id)
+    if (info === undefined) return { ...node, status: 'stopped' }
+
+    return ENDED_AGENT_STATUSES.has(info.status) ? { ...node, status: nodeStatus(info.status) } : node
+  })
 }
 
 export const register: Register = (on, options) => {
@@ -346,15 +373,18 @@ export const register: Register = (on, options) => {
   const paneColumns = typeof requestedColumns === 'number' && Number.isSafeInteger(requestedColumns) && requestedColumns >= 24
     ? requestedColumns
     : 96
+  const roleCache: RoleCache = { colors: new Map(), directories: undefined }
 
   on('session.start', async ($, e, next) => {
-    const sessionId = await $.session.id()
-    const info = await $.session.info()
+    roleCache.colors.clear()
+    roleCache.directories = undefined
+    const sessionId = await optional(() => $.session.id())
+    const info = await optional(() => $.session.info())
     await update($, identity, (prev: Identity): Identity => ({
       ...(prev.sessionTitle === undefined ? {} : { sessionTitle: prev.sessionTitle }),
       ...pick('classicAgentType', prev.classicAgentType),
-      ...pick('infoAgentType', info.agentType),
-      sessionId,
+      ...pick('infoAgentType', info?.agentType),
+      ...pick('sessionId', sessionId),
     }))
     await update($, bossWorking, (): boolean => false)
     const listed = await optional(() => $.agent.list())
@@ -363,7 +393,12 @@ export const register: Register = (on, options) => {
         .filter(agent => agent.kind === 'local_agent' && ACTIVE_AGENT_STATUSES.has(agent.status) && agent.parentId === undefined)
         .map(agent => agent.id)
       await update($, bossAgents, () => activeChildren)
-      await storeNodes($, rebuildNodes(await read($, agentNodes), listed), await read($, droppedNodes))
+      const dropped = await read($, droppedIds)
+      await changeNodes($, nodes => rebuildNodes(nodes, listed, dropped))
+      const revived = listed
+        .filter(agent => agent.kind === 'local_agent' && dropped.includes(agent.id) && ACTIVE_AGENT_STATUSES.has(agent.status))
+        .map(agent => agent.id)
+      if (revived.length) await update($, droppedIds, ids => ids.filter(id => !revived.includes(id)))
     }
 
     await showStatus($)
@@ -376,13 +411,13 @@ export const register: Register = (on, options) => {
   })
 
   on('classic.SessionStart', async ($, e, next) => {
-    const sessionId = await $.session.id()
-    const info = await $.session.info()
+    const sessionId = await optional(() => $.session.id())
+    const info = await optional(() => $.session.info())
     await update($, identity, (): Identity => ({
       ...pick('sessionTitle', e.session_title),
       ...pick('classicAgentType', e.agent_type),
-      ...pick('infoAgentType', info.agentType),
-      sessionId,
+      ...pick('infoAgentType', info?.agentType),
+      ...pick('sessionId', sessionId),
     }))
     await showStatus($)
 
@@ -400,9 +435,13 @@ export const register: Register = (on, options) => {
   on('turn.complete', async ($, e, next) => {
     if (e.agentId === undefined) {
       await update($, bossWorking, (): boolean => false)
-      const activeChildren = await activeMainChildren($)
-      if (activeChildren !== undefined) {
+      const listed = await optional(() => $.agent.list())
+      if (Array.isArray(listed)) {
+        const activeChildren = listed
+          .filter(agent => agent.kind === 'local_agent' && ACTIVE_AGENT_STATUSES.has(agent.status) && agent.parentId === undefined)
+          .map(agent => agent.id)
         await update($, bossAgents, tracked => tracked.filter(id => activeChildren.includes(id)))
+        await changeNodes($, nodes => reconcileNodes(nodes, listed))
       }
     }
 
@@ -420,9 +459,7 @@ export const register: Register = (on, options) => {
 
     if (typeof agentId === 'string' && e.isTeammate === undefined && e.workflow === undefined) {
       const text = snippet(str(e.prompt))
-      const previous = await read($, agentNodes)
-      const known = previous.some(node => node.id === agentId)
-      const updated: AgentNode[] = known
+      await changeNodes($, previous => (previous.some(node => node.id === agentId)
         ? previous.map(node => (node.id === agentId
           ? { ...node, status: 'running', ...(text ? { message: { dir: 'down', text } } : {}) }
           : node))
@@ -437,8 +474,8 @@ export const register: Register = (on, options) => {
             status: 'running',
             message: { dir: 'down', text },
           },
-        ]
-      await storeNodes($, updated, await read($, droppedNodes))
+        ]))
+      await update($, droppedIds, ids => (ids.includes(agentId) ? ids.filter(id => id !== agentId) : ids))
     }
 
     $.ui.invalidate('ui.render')
@@ -451,11 +488,8 @@ export const register: Register = (on, options) => {
     }
 
     const result = await next(e)
-    const previous = await read($, agentNodes)
-    if (previous.some(node => node.id === e.agentId)) {
-      const message: AgentNode['message'] = { dir: 'up', text: snippet(str(e.text)) }
-      await update($, agentNodes, nodes => nodes.map(node => (node.id === e.agentId ? { ...node, status: e.status, message } : node)))
-    }
+    const message: AgentNode['message'] = { dir: 'up', text: snippet(str(e.text)) }
+    await changeNodes($, nodes => nodes.map(node => (node.id === e.agentId ? { ...node, status: e.status, message } : node)))
 
     $.ui.invalidate('ui.render')
     return result
@@ -481,9 +515,15 @@ export const register: Register = (on, options) => {
     const tracked = await read($, bossAgents)
     const rootType = id.classicAgentType || id.infoAgentType || 'boss'
     const nodes = await read($, agentNodes)
-    const dropped = await read($, droppedNodes)
+    const dropped = (await read($, droppedIds)).length
     const listed = await optional(() => $.agent.list())
     const live = new Map(Array.isArray(listed) ? listed.filter(agent => agent.kind === 'local_agent').map(agent => [agent.id, agent] as const) : [])
+    const bossBusy = Array.isArray(listed)
+      ? tracked.some(id => {
+        const info = live.get(id)
+        return info !== undefined && ACTIVE_AGENT_STATUSES.has(info.status)
+      })
+      : tracked.length > 0
     const ids = new Set(nodes.map(node => node.id))
     const children = new Map<string, AgentNode[]>()
     const topLevel: AgentNode[] = []
@@ -496,13 +536,13 @@ export const register: Register = (on, options) => {
       children.set(node.parentId, [...(children.get(node.parentId) ?? []), node])
     }
 
-    const colors = await roleColors($, [rootType, ...nodes.map(node => node.type)])
+    const colors = await roleColors($, roleCache, [rootType, ...nodes.map(node => node.type)])
     const columns = e.props.bodyColumns
     const view: TreeView = {
       columns,
       children,
       status: node => {
-        const info = node.status === 'running' || node.status === 'waiting' ? live.get(node.id) : undefined
+        const info = UNFINISHED_NODE_STATUSES.has(node.status) ? live.get(node.id) : undefined
         return info ? nodeStatus(info.status) : node.status
       },
       color: type => colors.get(type) ?? NO_AGENT_COLOR,
@@ -523,7 +563,7 @@ export const register: Register = (on, options) => {
         {renderAgentCard(elements, columns, {
           key: 'root-agent',
           name: rootType === 'boss' ? 'Boss' : displayName(rootType),
-          status: working || tracked.length > 0 ? 'working' : 'idle',
+          status: working || bossBusy ? 'working' : 'idle',
           borderColor: colors.get(rootType) ?? NO_AGENT_COLOR,
         })}
         <Box key="tree" flexDirection="column" overflowY="scroll">

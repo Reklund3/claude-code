@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { AgentInfo, Elements, ElementTable, Hook, Register, RenderSurface } from 'claude-code'
 import type { AgentMessage, AgentNode } from '../types'
-import { CARD_ROWS, nodeTree, packetOverlays, packetRoutes, subtreeSize } from './packetRoutes'
+import { CARD_ROWS, isPulseFault, nodeTree, overlayClock, packetOverlays, packetRoutes, subtreeSize } from './packetRoutes'
 import type { PacketRoute, PacketTransit } from './packetRoutes'
 import { expireFinished, expiryDimmed, finishedLifetime, stampFinished } from './expiry'
 import { createUsage } from './usage'
@@ -691,7 +691,7 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.fault', async ($, e, next) => {
-    if (e.requestId === PANE && e.component === 'Pane' && e.element.startsWith('pulse-') && e.module.endsWith('pulse.tsx')) {
+    if (isPulseFault(e, PANE)) {
       packetFaulted = true
       $.ui.invalidate('ui.render')
     }
@@ -771,7 +771,7 @@ export const register: Register = (on, options) => {
         return info ? nodeStatus(info.status) : node.status
       },
       color,
-      overlays: packetOverlays(packetRoutes(topLevel, children), !packetFaulted && 'Client' in elements ? now : undefined, color),
+      overlays: packetOverlays(packetRoutes(topLevel, children), overlayClock(packetFaulted, 'Client' in elements, now), color),
       flash,
       dimmed: node => expiryDimmed(node, now, ttl),
     }

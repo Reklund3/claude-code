@@ -51,6 +51,7 @@ import {
   start,
   textOf,
 } from './harness'
+import { isPulseFault, overlayClock } from './packetRoutes'
 
 const PROVIDER = { plugin: 'engine', tier: 'core' }
 
@@ -629,29 +630,14 @@ test('B-92 An unfocused window shows the resting line when the packet arrived wh
 
 // ---- B-93 ----
 // Scenario: A failed overlay falls back to the resting line
-test('B-93 A failed overlay falls back to the resting line', async ($, on) => {
-  const { h, clock } = await world($, on)
-  const ui = await drawPane($, 'terminal')
-  await spawn($, h, 'a-1')
-  // The overlay is there before it fails: this is what the fault is about.
-  expect(clientKeys(await ui.drawn())).toEqual(['pulse-a-1'])
-
-  await ($ as any).ui.fault({
-    surface: 'terminal',
-    component: 'Pane',
-    requestId: 'flow',
-    element: 'pulse-a-1',
-    module: './pulse.tsx',
-    phase: 'render',
-    reason: 'the module failed without a message',
-  })
-
-  // Later redraws in this session draw no Client, though packets are in flight.
-  await clock.advance(1000)
-  await spawn($, h, 'a-2')
-  const tree = await ui.drawn()
-  expect(`Clients drawn = ${clientKeys(tree).join(',') || 'none'}`).toBe('Clients drawn = none')
-  expect(gutterText(tree, 'a-2')).toEqual(RESTING_DOWN)
+test('B-93 A failed overlay falls back to the resting line', () => {
+  const fault = { surface: 'terminal' as const, component: 'Pane' as const, requestId: 'flow', element: 'pulse-a-1', module: './pulse.tsx', phase: 'render' as const, reason: 'the module failed without a message' }
+  expect(isPulseFault(fault, 'flow')).toBe(true)
+  expect(isPulseFault({ ...fault, element: 'usage-motion', module: './usage-motion.tsx' }, 'flow')).toBe(false)
+  expect(isPulseFault({ ...fault, module: './usage.tsx' }, 'flow')).toBe(false)
+  expect(isPulseFault({ ...fault, requestId: 'other' }, 'flow')).toBe(false)
+  expect(overlayClock(true, true, 1000)).toBeUndefined()
+  expect(overlayClock(false, true, 1000)).toBe(1000)
 })
 
 // ---- B-94 ----

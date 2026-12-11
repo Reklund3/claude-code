@@ -1,3 +1,4 @@
+import type { UiFaultInput } from 'claude-code'
 import type { AgentNode } from '../types'
 
 export const CARD_ROWS = 5
@@ -83,6 +84,14 @@ export function packetRoutes(topLevel: AgentNode[], children: Map<string, AgentN
 
   visit(topLevel)
   return routes
+}
+
+export function isPulseFault(e: Pick<UiFaultInput, 'requestId' | 'component' | 'element' | 'module'>, pane: string): boolean {
+  return e.requestId === pane && e.component === 'Pane' && e.element.startsWith('pulse-') && e.module.endsWith('pulse.tsx')
+}
+
+export function overlayClock(packetFaulted: boolean, hasClient: boolean, now: number | undefined): number | undefined {
+  return !packetFaulted && hasClient ? now : undefined
 }
 
 export function packetOverlays(routes: PacketRoute[], now: number | undefined, color: (type: string) => string) {

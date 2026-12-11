@@ -1,5 +1,14 @@
 # Flow Viewer: later phases
-Moved from flow-viewer-plan-2026-12-06.md (old sections 4 to 6, plus related lines). Status: not built. Depends on phase three (the agent tree).
+
+This backlog follows the [native agent tree and Detailed Cards port](flow-viewer-plan-2026-12-06.md#4-native-agent-tree-and-detailed-cards). The graph, advisor indicators, session log, and persistence described here are planned.
+
+## Phase four sequence
+
+1. **Show slice IDs on the existing cards.** Adopt the dispatch prefix in section 4.3 and read it from specialist dispatches under the two pipeline leads. Show the ID alongside the assignment, with `slice ?` for an unlabelled specialist dispatch. Verify this with Task tools disabled.
+2. **Track attempts within a session.** A new agent ID creates a new attempt. A resume keeps the attempt associated with that agent ID. Keep this metadata after its visible card expires.
+3. **Group and annotate slices.** Use the plan slug when Task tools supply one and the session-scoped lead when no slug is available. Use the report IDs and unfenced `BLOCKED:` lines to reconcile attempts and mark stopped slices.
+
+The scenarios in section 7 describe the combined later-phase behavior, including features that follow this sequence.
 
 ## 1. Graph model (old section 4.1 to 4.4; the sub-numbers keep the old numbering)
 
@@ -24,7 +33,7 @@ Rules:
 - **Unresolved parent.** With no slug resolved (Task tools off, `boss.md:65`), the role goes under `main|<subagentType>#<n>`, marked "no slug".
 
 ### 4.3 Getting the slice ID
-1. **At dispatch (required for coders).** New convention: a lead's Agent `description` starts with `<slice id>: `. Edits:
+1. **At dispatch.** The lead begins each specialist Agent `description` with `<slice id>: `. The convention belongs at these dispatch points:
    - `agents/coding-lead.md:31`
    - `agents/test-lead.md:132`
 2. **At hand-back.** The `SLICE:` first line from test specialists confirms the ID. If it disagrees with the description prefix, the attempt is filed under the report's ID and flagged "slice mismatch".
@@ -58,7 +67,7 @@ Rules:
 
 - The graph lives in `$.state` and is mirrored to `$.store` under the plan key (last 20 plans).
 - `session.start` restores plans and joins them with `$.agent.list()` by `agentId`.
-- It must reconcile with phase three's `agentNodes`.
+- Reconcile the graph with `agentNodes` when drawing or reloading. Card TTL controls the visible tree. Attempt records carry retry history independently.
 
 ## 4. Status-line counts
 
@@ -181,9 +190,9 @@ Feature: Flow viewer shows the pipeline's live state
 
 ## 8. Implementation plan (old section 6)
 
-Step 2's `session.start` and `ui.render` entries must build on phase three's hooks rather than replace them.
+Extend the native plugin's existing `session.start` and `ui.render` hooks in the sequence above.
 
-1. Write `types/index.d.ts`: `PluginState['flow-viewer']` = `{ plans, roles, slices, attempts, advisor, log }`, keyed as in 4.2.
+1. Extend `types/index.d.ts` with the graph and later advisor and log keys, using the identities in section 4.2.
 2. `register.tsx`. Every hook calls `next(e)`; none denies or rewrites.
    - `tool.call` on `TaskCreate`: parse the subject.
    - `agent.spawn`: `await next(e)`, then create the attempt and resolve role and slice.
@@ -195,7 +204,7 @@ Step 2's `session.start` and `ui.render` entries must build on phase three's hoo
 3. Pure functions for parsing (subject, first line, fenced BLOCKED/GAP scan, slice prefix) and for reasoning about attempts and slices, tested in `*.test.tsx`.
 4. Prompt edits from 4.3 (`coding-lead.md:31`, `test-lead.md:132`; optionally `coder.md:26`).
 5. README/SETUP section.
-6. Run `claude plugin validate mods/flow-viewer` and `claude plugin test mods/flow-viewer`. There is no `tsc` step: this repo has no TypeScript install. The existing `tests/hooks/run.sh` covers only the bash gate (`tests/hooks/run.sh:1-4`) and stays unchanged.
+6. Run the [native validation, pinned TypeScript check, and plugin tests](flow-viewer-plan-2026-12-06.md#6-verification). The shell suite covers the orchestration hooks separately.
 
 ## 9. Data needed
 

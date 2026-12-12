@@ -59,7 +59,7 @@ const LEAD_TYPES = new Set(['coding-lead', 'test-lead'])
 const CODING_SPECIALISTS = new Set(['coder'])
 const TEST_SPECIALISTS = new Set(['gherkin-writer', 'parameter-tester', 'test-writer'])
 const TRACKED_TOP_LEVEL_ROLES = new Set(['architect', 'coding-lead', 'test-lead', 'docs', 'Explore'])
-const ACTIVE_STATUSES = new Set<string>(['running', 'waiting', 'idle', 'pending'])
+export const ACTIVE_STATUSES = new Set<string>(['running', 'waiting', 'idle', 'pending'])
 
 export function emptyGraph(): PipelineGraph {
   return {
@@ -255,7 +255,7 @@ function ensurePlan(graph: PipelineGraph, repo: string, slug: string): PlanRecor
   return plan
 }
 
-function findRoleByAgentId(graph: PipelineGraph, agentId: string): RoleRecord | undefined {
+export function findRoleByAgentId(graph: PipelineGraph, agentId: string): RoleRecord | undefined {
   for (const key of graph.roleOrder) {
     const role = graph.roles[key]
     if (role && role.agentIds.includes(agentId)) return role

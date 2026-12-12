@@ -103,6 +103,28 @@ declare module 'claude-code' {
       droppedIds: string[]
       rootMessage: AgentMessage | null
       pipeline: PipelineGraph
+      advisor: AdvisorState
     }
   }
+}
+
+export type AdvisorReason = 'blocked-slice checkpoint (inferred)' | 'before-done checkpoint (inferred)' | 'unclassified'
+
+export type AdvisorMarker = {
+  id: string
+  loop: string
+  turnId: string
+  stepIndex: number
+  requestSeq: number
+  reason: AdvisorReason
+  startedAt?: number
+  endedAt?: number
+}
+
+export type AdvisorState = {
+  markers: AdvisorMarker[]
+  requestSeq: number
+  mainSpawnSeq: number
+  mainDispatched: string[]
+  lastLeadReport?: { agentId: string; subagentType: 'coding-lead' | 'test-lead'; blocked: boolean; mainSpawnSeq: number }
 }

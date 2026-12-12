@@ -230,3 +230,23 @@ From plan section 2.3:
 ## 11. Mockups
 
 Mockups (b) and (c): see the plan's "Candidate view mockups".
+
+## 12. Deferred questions
+
+These came out of the advisor markers design (revision 2, the architect's report of 2026-12-11). That design is not in this file. Each question has a default that the design uses, so the advisor work does not wait on any of them.
+
+1. **Scheduled prompts.** A `/loop` or scheduled run (`origin` `scheduled-trigger`) does not start a new request. Default used. Open: whether it should. Affects the request boundary (`isPersonPrompt`) and any later session log grouped by request.
+2. **Prompts typed mid-turn.** A person prompt typed into a running turn (`turnId` set) continues the current request. Default used. Open: whether it should start a new one. Affects the request boundary and the before-done rule.
+3. **`/btw` and `/rewind`.** The advisor design resets main-loop advisor state for these, as it does for `/branch`, by reading them as `session.load` swaps (generated declarations, lines 6835-6837). That reading is unverified. Open: what `/btw` swaps, and whether `/rewind` binds a new conversation. Affects two rows of the reset table. No tests cover them until they are verified.
+
+## 13. Effort level on the pane
+
+The screenshot at `/Users/kenobi/Desktop/Screenshot 2026-10-21 at 10.33.02 PM.png` shows an effort level on the main session box ("effort ▮▮▮▮ high"). Plan section 7 excludes "an effort meter". Building this item would revise that exclusion. Nothing here is designed.
+
+What the repo and the API give us, as of the 2026-12-11 check:
+
+- **Configured effort.** Each agent definition sets `effort:` in its frontmatter (`agents/*.md:5`): boss `xhigh`; architect, coder, docs, parameter-tester, and test-writer `high`; coding-lead, gherkin-writer, mutation-tester, and test-lead `medium`. The mod already reads a `color:` line from the same frontmatter (`register.tsx:108-119`), so reading `effort:` is mechanically similar.
+- **Measured effort.** The generated declarations (build 2.1.346) expose the effort an agent actually runs at: `AgentInfo.effort` (`index.d.ts` 283-290), `AgentInfo.lastRequest.effort` (309-313 and 550-556), and `TurnStepInput.effort` for each request, main or subagent (22062-22071). `agent.spawn` has no effort field.
+- **Open: whether frontmatter is honored.** A call, an environment variable, the session, or the model can override the frontmatter value, and a model can cap it. Whether `effort: xhigh` in `boss.md` takes effect under `--agent boss` is unverified. A docs lookup on this is pending.
+
+Open questions for the design: show configured effort, measured effort, or both; and whether the main session's effort comes from `turn.step` alone. The advisor markers design already reads `turn.step`, so measured main effort would cost little to add there.

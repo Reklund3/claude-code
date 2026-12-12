@@ -1,6 +1,22 @@
 import { atom, read, update } from 'claude-code'
 import type { AgentInfo, Elements, ElementTable, Hook, Register, RenderSurface } from 'claude-code'
-import type { AgentMessage, AgentNode, PipelineGraph, SliceRecord } from '../types'
+import type { AdvisorMarker, AgentMessage, AgentNode, PipelineGraph, SliceRecord } from '../types'
+import {
+  addMarkers,
+  advisorColor,
+  advisorUses,
+  allFinished,
+  classifyAdvisor,
+  emptyAdvisor,
+  ensureAdvisor,
+  isPersonPrompt,
+  markerText,
+  recordLeadReport,
+  recordMainSpawn,
+  resetConversation,
+  startRequest,
+  swapBound,
+} from './advisor'
 import { CARD_ROWS, isPulseFault, nodeTree, overlayClock, packetOverlays, packetRoutes, subtreeSize } from './packetRoutes'
 import type { PacketRoute, PacketTransit } from './packetRoutes'
 import { expireFinished, expiryDimmed, finishedLifetime, stampFinished } from './expiry'
@@ -8,7 +24,9 @@ import { createUsage } from './usage'
 import {
   emptyGraph,
   ensureGraph,
+  findRoleByAgentId,
   hasPipelineData,
+  isLeadType,
   reconcileGraphWithList,
   recordAgentReport,
   recordAgentSpawn,
@@ -61,11 +79,17 @@ const agentNodes = atom({ plugin: 'flow-viewer', key: 'agentNodes' } as const, [
 const droppedIds = atom({ plugin: 'flow-viewer', key: 'droppedIds' } as const, [] as string[])
 const rootMessage = atom({ plugin: 'flow-viewer', key: 'rootMessage' } as const, null)
 const pipeline = atom({ plugin: 'flow-viewer', key: 'pipeline' } as const, emptyGraph())
+const advisor = atom({ plugin: 'flow-viewer', key: 'advisor' } as const, emptyAdvisor())
 const ACTIVE_AGENT_STATUSES = new Set(['pending', 'running', 'waiting'])
 const AGENT_COLORS = new Set(['red', 'blue', 'green', 'yellow', 'purple', 'orange', 'pink', 'cyan'])
 const NO_AGENT_COLOR = 'subtle'
 const FINISHED_NODE_STATUSES = new Set(['completed', 'failed', 'stopped'])
 const PRINTABLE = /^[\x20-\x7e]*$/
+
+async function resetAdvisorConversation($: Pick<Dollar, 'state' | 'ui'>): Promise<void> {
+  await update($, advisor, s => resetConversation(ensureAdvisor(s)))
+  $.ui.invalidate('ui.render')
+}
 
 async function optional<T>(load: () => Promise<T>): Promise<T | undefined> {
   try {
@@ -383,8 +407,13 @@ function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node:
   )
 }
 
-function renderPipeline({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, graph: PipelineGraph) {
-  if (!hasPipelineData(graph)) return null
+function renderPipeline(
+  { Box, Text }: Pick<ElementTable, 'Box' | 'Text'>,
+  graph: PipelineGraph,
+  markers: AdvisorMarker[],
+  markerColor: string,
+) {
+  if (!hasPipelineData(graph) && !markers.some(m => findRoleByAgentId(graph, m.loop) !== undefined)) return null
 
   const renderRole = (roleKey: string) => {
     const role = graph.roles[roleKey]
@@ -393,6 +422,7 @@ function renderPipeline({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, graph
       .map(k => graph.slices[k])
       .filter((s): s is SliceRecord => s !== undefined && s.roleKey === roleKey)
     const roleState = role.statusText ?? role.status ?? 'running'
+    const roleMarkers = markers.filter(m => role.agentIds.includes(m.loop))
     const roleTitle = [
       role.subagentType,
       role.latestName ? `"${role.latestName}"` : undefined,
@@ -402,6 +432,9 @@ function renderPipeline({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, graph
     return (
       <Box key={`role-${roleKey}`} flexDirection="column">
         <Text wrap="truncate-end">{`  ${roleTitle} · ${roleState}`}</Text>
+        {roleMarkers.length > 0 ? (
+          <Text key={`advisor-role-${roleKey}`} color={markerColor} wrap="truncate-end">{`    ${markerText(roleMarkers)}`}</Text>
+        ) : null}
         {role.unmatchedBlocked?.length ? (
           <Text wrap="truncate-end" color="error">{`    BLOCKED (unmatched): ${role.unmatchedBlocked.join(', ')}`}</Text>
         ) : null}
@@ -416,9 +449,13 @@ function renderPipeline({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, graph
                 if (!att) return null
                 const mismatch = att.sliceMismatch ? ` · slice mismatch (${att.sliceMismatch})` : ''
                 const dispName = att.name ? ` "${att.name}"` : ''
+                const attemptMarkers = markers.filter(m => m.loop === att.agentId)
                 return (
                   <Box key={`attempt-${aid}`} flexDirection="row">
                     <Text wrap="truncate-end">{`      #${att.number} ${att.subagentType}${dispName} disp ${att.agentId} · ${att.status}${mismatch}`}</Text>
+                    {attemptMarkers.length > 0 ? (
+                      <Text color={markerColor} wrap="truncate-end">{` · ${markerText(attemptMarkers)}`}</Text>
+                    ) : null}
                   </Box>
                 )
               })}
@@ -720,6 +757,10 @@ export const register: Register = (on, options) => {
       resolve: input => $.ui.resolve(input),
     })
 
+    try {
+      await update($, advisor, s => ensureAdvisor(s))
+    } catch {}
+
     await showStatus($)
     await $.command.register({
       name: COMMAND,
@@ -739,8 +780,62 @@ export const register: Register = (on, options) => {
       ...pick('sessionId', sessionId),
     }))
     await showStatus($)
+    try {
+      if (e.source === 'clear' || e.source === 'resume' || e.source === 'fork') await resetAdvisorConversation($)
+    } catch {}
 
     return next(e)
+  })
+
+  on('turn.step', async function* ($, e, next) {
+    const result = yield* next(e)
+    const uses = advisorUses(result)
+    if (uses.length) {
+      try {
+        const graph = ensureGraph(await read($, pipeline))
+        const openMainAgents = await read($, bossAgents)
+        const id = await read($, identity)
+        const current = ensureAdvisor(await read($, advisor))
+        const loop = e.agentId ?? 'main'
+        const rootIsBoss = (id.classicAgentType || id.infoAgentType) === 'boss'
+        const reason = classifyAdvisor({ loop, rootIsBoss, advisor: current, graph, openMainAgents })
+        const markers: AdvisorMarker[] = uses.map(use => ({
+          id: use.id,
+          loop,
+          turnId: e.turnId,
+          stepIndex: e.index,
+          requestSeq: current.requestSeq,
+          reason,
+          ...(typeof use.startedAt === 'number' ? { startedAt: use.startedAt } : {}),
+          ...(typeof use.endedAt === 'number' ? { endedAt: use.endedAt } : {}),
+        }))
+        await update($, advisor, s => addMarkers(ensureAdvisor(s), markers))
+        $.ui.invalidate('ui.render')
+      } catch {}
+    }
+    return result
+  })
+
+  on('prompt.submit', async ($, e, next) => {
+    const r = await next(e)
+    if (isPersonPrompt(e, r)) {
+      try {
+        const graph = ensureGraph(await read($, pipeline))
+        const open = await read($, bossAgents)
+        await update($, advisor, s => startRequest(ensureAdvisor(s), allFinished(graph, open)))
+      } catch {}
+    }
+    return r
+  })
+
+  on('session.load', async ($, e, next) => {
+    const r = await next(e)
+    if (swapBound(r)) {
+      try {
+        await resetAdvisorConversation($)
+      } catch {}
+    }
+    return r
   })
 
   on('turn.start', async ($, e, next) => {
@@ -804,6 +899,9 @@ export const register: Register = (on, options) => {
     const { agentId } = result
     if (agentId !== undefined && e.parentAgentId === undefined && e.isTeammate === undefined && e.workflow === undefined) {
       await update($, bossAgents, tracked => (tracked.includes(agentId) ? tracked : [...tracked, agentId]))
+      try {
+        await update($, advisor, s => recordMainSpawn(ensureAdvisor(s), str(e.subagentType)))
+      } catch {}
     }
 
     if (typeof agentId === 'string' && e.isTeammate === undefined && e.workflow === undefined) {
@@ -889,6 +987,19 @@ export const register: Register = (on, options) => {
       })
       return outcome.graph
     })
+
+    const reportGraph = outcome?.graph ?? ensureGraph(await read($, pipeline))
+    const reportRole = findRoleByAgentId(reportGraph, e.agentId)
+    const reportType = reportRole?.subagentType ?? str(e.subagentType)
+    try {
+      if (isLeadType(reportType) && (reportRole !== undefined || e.parentAgentId === undefined)) {
+        await update($, advisor, s => recordLeadReport(ensureAdvisor(s), {
+          agentId: e.agentId,
+          subagentType: reportType,
+          text: str(e.text),
+        }))
+      }
+    } catch {}
 
     await changeNodes($, nodes => nodes.map(node => {
       if (node.id !== e.agentId) {
@@ -987,6 +1098,22 @@ export const register: Register = (on, options) => {
       : tracked.length > 0
     const { topLevel, children } = nodeTree(nodes)
     const colors = await roleColors($, roleCache, [rootType, ...nodes.map(node => node.type)])
+    const adv = ensureAdvisor(await read($, advisor))
+    const markerColor = advisorColor(new Set([rootType, ...nodes.map(node => node.type)].map(t => colors.get(t) ?? NO_AGENT_COLOR)))
+    const mainMarkers = adv.markers.filter(m => m.loop === 'main')
+    const otherMarkers = adv.markers.filter(m => m.loop !== 'main')
+    const pipelineMarkers = otherMarkers.filter(m => findRoleByAgentId(graph, m.loop) !== undefined || graph.attempts[m.loop] !== undefined)
+    const loopLines: { loop: string; name: string; markers: AdvisorMarker[] }[] = []
+    for (const m of otherMarkers) {
+      if (findRoleByAgentId(graph, m.loop) !== undefined || graph.attempts[m.loop] !== undefined) continue
+      const seen = loopLines.find(l => l.loop === m.loop)
+      if (seen) {
+        seen.markers.push(m)
+        continue
+      }
+      const node = nodes.find(n => n.id === m.loop)
+      loopLines.push({ loop: m.loop, name: node ? displayName(node.name ?? node.type) : m.loop, markers: [m] })
+    }
     const columns = e.props.bodyColumns
     const color = (type: string) => colors.get(type) ?? NO_AGENT_COLOR
     const now = motion ? await optional(() => $.clock.now()) : undefined
@@ -1033,10 +1160,22 @@ export const register: Register = (on, options) => {
           ...(latestRootMessage === null ? {} : { message: latestRootMessage }),
           ...(flash.has('root-agent') ? { arrivalColor: flash.get('root-agent') } : {}),
         })}
+        {mainMarkers.length > 0 ? (
+          <Box key="advisor-main">
+            <Text color={markerColor} wrap="truncate-end">{markerText(mainMarkers)}</Text>
+          </Box>
+        ) : null}
         <Box key="tree" flexDirection="column" overflowY="scroll">
           {topLevel.map((node, index) => renderBranch(elements, view, node, 1, index === topLevel.length - 1))}
         </Box>
-        {renderPipeline(elements, graph)}
+        {renderPipeline(elements, graph, pipelineMarkers, markerColor)}
+        {loopLines.map(line => (
+          <Box key={`advisor-agent-${line.loop}`}>
+            <Text color={markerColor} wrap="truncate-end">
+              {markerText(line.markers).replace(/^(advisor(?: x\d+)?) ·/, (_, head: string) => `${head} · agent ${line.name} ·`)}
+            </Text>
+          </Box>
+        ))}
       </Box>
     )
   })

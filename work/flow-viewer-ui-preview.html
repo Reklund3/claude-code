@@ -1,0 +1,865 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flow Viewer UI Preview</title>
+<style>
+  @property --shield-charge {
+    syntax: "<percentage>";
+    inherits: false;
+    initial-value: 100%;
+  }
+  @property --hull-damage {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+  }
+  :root {
+    color-scheme: light dark;
+    scrollbar-gutter: stable both-edges;
+    --page: light-dark(#eef0f5, #14161e);
+    --panel: light-dark(#fcfcfe, #191c27);
+    --toolbar: light-dark(#e6e9f1, #202432);
+    --line: light-dark(#bfc5d5, #3b4256);
+    --text: light-dark(#242a3d, #e2e6f4);
+    --muted: light-dark(#555f78, #a5afc6);
+    --boss: light-dark(#70429d, #c2a2fa);
+    --architect: light-dark(#305da5, #91b6ff);
+    --test: light-dark(#9c3d73, #eda4d2);
+    --lead: light-dark(#126b75, #7bd7e3);
+    --code: light-dark(#2c6d46, #9bd8ae);
+    --danger: light-dark(#a5324c, #ffa0ae);
+    --mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    font: 16px/1.5 system-ui, sans-serif;
+    background: var(--page);
+    color: var(--text);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main { width: min(100% - 32px, 800px); margin: 34px auto; }
+  h1 { margin: 0 0 14px; font-size: 1.5rem; font-weight: 650; letter-spacing: -.025em; }
+  .preview-controls {
+    display: flex; align-items: end; flex-wrap: wrap; gap: 12px 20px;
+    padding-block: 12px; border-block: 1px solid var(--line);
+  }
+  .preview-controls label { display: grid; gap: 5px; font-size: .82rem; color: var(--muted); }
+  .preview-controls output { color: var(--text); font: .78rem var(--mono); }
+  .preview-controls input { width: 150px; min-height: 32px; margin: 0; accent-color: var(--boss); }
+  select, button {
+    min-height: 34px; padding: 4px 10px; font: inherit; font-size: .85rem;
+    color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  }
+  button { cursor: pointer; }
+  button:hover { background: var(--toolbar); }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--lead); outline-offset: 3px; }
+  .playback { display: flex; gap: 6px; margin-inline-start: auto; }
+  .playback button:first-child { min-width: 68px; }
+  .preview { display: grid; justify-items: center; padding-block: 16px; }
+  .pane {
+    font: 13px/1.48 var(--mono); font-variant-ligatures: none; font-variant-numeric: tabular-nums;
+    width: min(100%, calc(var(--columns, 52) * 1ch + 24px)); min-width: 0; min-height: 430px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  }
+  .pane-header {
+    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    padding: 7px 11px; border-block-end: 1px solid var(--line);
+    background: var(--toolbar); border-radius: 7px 7px 0 0;
+  }
+  .pane-header strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .session-limit, .count, .quiet, .log-time { color: var(--muted); }
+  .session-limit { display: inline-flex; flex: none; align-items: center; gap: .55ch; white-space: nowrap; }
+  #limit-value { inline-size: 10ch; text-align: end; }
+  .limit-ship { position: relative; display: inline-grid; place-items: center; width: 36px; height: 34px; }
+  .ship-hull {
+    --hull-damage: var(--damage-to, 0px);
+    position: relative; z-index: 1; width: 20px; height: 14px;
+  }
+  .ship-core, .ship-piece {
+    position: absolute; inset: 0; background: linear-gradient(90deg, var(--architect), var(--text));
+  }
+  .ship-core { clip-path: polygon(0 9%, 38% 28%, 69% 28%, 100% 50%, 69% 72%, 38% 72%, 0 91%, 16% 50%); }
+  .ship-pieces { visibility: hidden; }
+  .ship-tail {
+    clip-path: polygon(0 9%, 38% 28%, 38% 72%, 0 91%, 16% 50%);
+    transform: translate(calc(-.8 * var(--hull-damage)), calc(.55 * var(--hull-damage)));
+  }
+  .ship-body {
+    clip-path: polygon(38% 28%, 69% 28%, 69% 72%, 38% 72%);
+    transform: translateY(calc(-.65 * var(--hull-damage)));
+  }
+  .ship-nose {
+    clip-path: polygon(69% 28%, 100% 50%, 69% 72%);
+    transform: translate(var(--hull-damage), calc(.3 * var(--hull-damage)));
+  }
+  .hull-damaged .ship-core { visibility: hidden; }
+  .hull-damaged .ship-pieces { visibility: visible; }
+  .shield-failing .ship-core { animation: hide-hull 1ms 215ms both; }
+  .shield-failing .ship-pieces { animation: reveal-pieces 1ms 215ms both; }
+  .ship-shield, .shot-track {
+    position: absolute; left: 50%; top: 50%; width: 40px; height: 34px; pointer-events: none;
+  }
+  .ship-shield {
+    --shield-charge: var(--shield-to, 100%);
+    --amber-mix: clamp(0%, calc((25% - var(--shield-charge)) * 8), 100%);
+    --red-mix: clamp(0%, calc((12.5% - var(--shield-charge)) * 8), 100%);
+    --amber: light-dark(#ad7300, #ffc34d);
+    --tint: color-mix(in srgb, color-mix(in srgb, var(--code), var(--amber) var(--amber-mix)), var(--danger) var(--red-mix));
+    --strength: min(calc(var(--shield-charge) * 4), calc(40% + .6 * var(--shield-charge)));
+    width: 46px; height: 40px;
+    translate: -50% -50%;
+    scale: calc(80% + .2 * var(--shield-charge));
+    background: radial-gradient(ellipse closest-side,
+      transparent 42%,
+      color-mix(in srgb, var(--tint) calc(.22 * var(--strength)), transparent) 56%,
+      color-mix(in srgb, var(--tint) calc(.65 * var(--strength)), transparent) 66%,
+      color-mix(in srgb, var(--tint) var(--strength), transparent) 71%,
+      color-mix(in srgb, var(--tint) calc(.62 * var(--strength)), transparent) 76%,
+      color-mix(in srgb, var(--tint) calc(.25 * var(--strength)), transparent) 88%,
+      transparent 100%);
+  }
+  .shield-burst {
+    position: absolute; left: 50%; top: 50%; width: 54px; height: 48px;
+    translate: -50% -50%; opacity: 0; pointer-events: none;
+    background: radial-gradient(ellipse closest-side,
+      transparent 47%,
+      color-mix(in srgb, var(--danger) 28%, transparent) 59%,
+      var(--danger) 70%,
+      color-mix(in srgb, var(--danger) 60%, transparent) 78%,
+      transparent 100%);
+  }
+  .shot-track { z-index: 2; transform: translate(-50%, -50%) rotate(var(--shot-angle, 0deg)); }
+  .shield-impact {
+    position: absolute; inset: 0; opacity: 0;
+    background: radial-gradient(ellipse 10px 12px at 13% 50%, var(--danger), transparent);
+  }
+  .incoming-shot {
+    position: absolute; left: 50%; top: calc(50% - 1px); width: 9px; height: 2px;
+    border-radius: 2px; background: linear-gradient(90deg, transparent, var(--danger));
+    box-shadow: 2px 0 5px var(--danger); opacity: 0;
+  }
+  .limit-hit .incoming-shot { animation: ship-shot 220ms linear both; }
+  .limit-hit .shield-impact { animation: ship-impact 580ms ease-out 215ms both; }
+  .limit-hit .ship-shield { animation: shield-drain 370ms ease-out 215ms both; }
+  .limit-hit .ship-hull { animation: ship-shake 300ms ease-out 215ms both, hull-break 520ms ease-out 215ms both; }
+  .shield-failing .shield-burst { animation: shield-burst 560ms ease-out 215ms both; }
+  .is-paused .limit-hit .limit-ship span { animation-play-state: paused; }
+  @keyframes ship-shot {
+    0% { transform: translateX(-43px); opacity: 0; }
+    20%, 92% { opacity: 1; }
+    100% { transform: translateX(-24px); opacity: 0; }
+  }
+  @keyframes ship-impact {
+    0%, 100% { opacity: 0; }
+    10%, 39% { opacity: 1; }
+    26%, 62% { opacity: .3; }
+  }
+  @keyframes shield-drain {
+    from { --shield-charge: var(--shield-from); }
+    to { --shield-charge: var(--shield-to); }
+  }
+  @keyframes shield-burst {
+    0% { opacity: 0; scale: .7; }
+    15% { opacity: 1; scale: .83; }
+    45% { opacity: .65; }
+    100% { opacity: 0; scale: 1.18; }
+  }
+  @keyframes ship-shake {
+    0%, 100% { transform: translate(0); }
+    18% { transform: translate(var(--recoil-x), var(--recoil-y)); }
+    38% { transform: translate(calc(-.5 * var(--recoil-x)), calc(-.5 * var(--recoil-y))); }
+    61% { transform: translate(calc(.3 * var(--recoil-x)), calc(.3 * var(--recoil-y))); }
+    80% { transform: translate(calc(-.15 * var(--recoil-x)), calc(-.15 * var(--recoil-y))); }
+  }
+  @keyframes hull-break {
+    from { --hull-damage: var(--damage-from); }
+    to { --hull-damage: var(--damage-to); }
+  }
+  @keyframes hide-hull { from { visibility: visible; } to { visibility: hidden; } }
+  @keyframes reveal-pieces { from { visibility: hidden; } to { visibility: visible; } }
+  .pane-body { position: relative; padding: 10px 11px 14px; }
+  .run-summary { margin: 0 0 11px; }
+  .run-label { color: var(--boss); }
+  .count { display: block; }
+  .direction-line {
+    min-height: 2.9em; margin: 0 0 8px; padding-bottom: 6px;
+    border-bottom: 1px solid var(--line); overflow-wrap: anywhere;
+  }
+  .direction-line b { color: var(--lead); font-weight: 600; }
+  .direction-line span { display: block; color: var(--muted); font-size: .9em; }
+  .card {
+    --card-surface: color-mix(in srgb, var(--role) 5%, var(--panel));
+    position: relative; z-index: 1; min-width: 0; min-height: 48px;
+    border: 1px solid var(--role); border-radius: 5px;
+    padding: 6px 7px 5px; margin: 8px 0 4px; background: var(--card-surface);
+  }
+  .card-shell { display: flow-root; }
+  .card-name {
+    position: absolute; inset-block-start: -0.78em; inset-inline-start: 50%; translate: -50% 0;
+    padding-inline: .5ch; max-width: calc(100% - 1.5ch); background: var(--card-surface);
+    color: var(--role); font-weight: 600;
+  }
+  .card-agent { padding-block-start: 7px; }
+  .card-name, .card-status, .log-summary, .compact-name {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .status { color: var(--muted); }
+  .status-running { color: var(--code); }
+  .status-failed { color: var(--danger); }
+  .status-completed { color: var(--code); }
+  .signal { display: inline-block; }
+  .card-assignment, .card-text { overflow-wrap: anywhere; color: var(--muted); }
+  .card-assignment { margin-block: 2px 3px; }
+  .card-text { min-height: 1.48em; white-space: pre-wrap; color: var(--text); }
+  .branches { padding-inline-start: .35ch; }
+  .branch { position: relative; padding-inline-start: 2.1ch; padding-block-start: 2px; }
+  .branch::before, .branch::after { content: ""; position: absolute; pointer-events: none; }
+  .branch::before { inset-block: 0; inset-inline-start: 0; border-inline-start: 1px solid var(--line); }
+  .branch::after { top: 25px; left: 0; width: 2.1ch; border-block-start: 1px solid var(--line); }
+  .branch:last-child::before { bottom: auto; height: 26px; }
+  .compact, .log { list-style: none; padding: 0; margin: 0; }
+  .compact-row {
+    display: flex; align-items: baseline; justify-content: space-between; gap: .6ch;
+    padding-inline-start: calc(var(--depth) * 1.2ch); min-height: 1.65em;
+  }
+  .compact-name { color: var(--role); }
+  .compact-row .status { flex: none; }
+  .log > li { padding-block: 6px; border-bottom: 1px solid var(--line); }
+  .log-summary > b { color: var(--lead); font-weight: 600; }
+  .log-message { padding-inline-start: 2ch; color: var(--muted); overflow-wrap: anywhere; }
+  .log-message.status-failed { color: var(--danger); }
+  .flight {
+    position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none;
+    padding-inline: .15ch; border-radius: 3px; background: var(--panel);
+    color: var(--signal); font: 600 14px/1 var(--mono); text-shadow: 0 0 6px var(--signal);
+  }
+  .card-arriving { animation: arrive 380ms ease-out both; }
+  .card-receiving::after {
+    content: ""; position: absolute; border-radius: 2px;
+    background: var(--arrival-color); box-shadow: 0 0 8px var(--arrival-color);
+    animation: receive 550ms ease-out var(--arrival-delay) both; pointer-events: none;
+  }
+  .card-receiving[data-incoming="down"]::after {
+    inset-inline-start: -2px; inset-block-start: calc(var(--landing-row) - 6px);
+    width: 3px; height: 13px;
+  }
+  .card-receiving[data-incoming="up"]::after {
+    inset-inline-start: 0; inset-block-end: -2px; width: 13px; height: 3px;
+  }
+  .expiring { animation: expire var(--pulse-length) ease-in-out var(--pulse-delay) infinite; }
+  .is-playing .status-running .signal, .is-paused .status-running .signal {
+    animation: heartbeat 1.4s ease-in-out 2;
+  }
+  .is-paused .card-arriving, .is-paused .card-receiving::after,
+  .is-paused .status-running .signal, .is-paused .expiring { animation-play-state: paused; }
+  @keyframes expire {
+    from, to { opacity: 1; }
+    50% { opacity: .5; }
+  }
+  @keyframes arrive {
+    from { opacity: .55; }
+    to { opacity: 1; }
+  }
+  @keyframes receive {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+  @keyframes heartbeat {
+    50% { transform: scale(1.2); text-shadow: 0 0 7px currentColor; }
+  }
+  @media (max-width: 540px) {
+    main { margin-block-start: 18px; }
+    .playback { margin-inline-start: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; }
+    .expiring { opacity: .65; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Flow Viewer</h1>
+  <div class="preview-controls">
+    <label>Layout
+      <select id="layout">
+        <option value="cards" selected>Detailed Cards</option>
+        <option value="tree">Compact Tree</option>
+        <option value="log">Activity Log</option>
+      </select>
+    </label>
+    <label for="pane-width"><span>Pane width <output id="requested-width" for="pane-width">52 cols</output></span>
+      <input id="pane-width" type="range" min="24" max="72" value="52">
+    </label>
+    <label for="finished-ttl"><span>Finished TTL <output id="ttl-value" for="finished-ttl">10 s</output></span>
+      <input id="finished-ttl" type="range" min="5" max="120" value="10" aria-describedby="ttl-help">
+    </label>
+    <div class="playback" role="group" aria-label="Sample run controls">
+      <button id="play" type="button">Pause</button>
+      <button id="replay" type="button">Replay</button>
+    </div>
+  </div>
+  <p id="ttl-help" hidden>Completed and failed agents pulse for the last ten percent of their time to live, with a minimum of two seconds and a maximum of five seconds.</p>
+  <div class="preview">
+    <section class="pane" id="pane" aria-labelledby="pane-title">
+      <header class="pane-header">
+        <strong id="pane-title">Pipeline flow</strong>
+        <span class="session-limit" id="session-limit">
+          <span class="limit-ship" aria-hidden="true">
+            <span class="ship-shield"></span>
+            <span class="shield-burst"></span>
+            <span class="ship-hull">
+              <span class="ship-core"></span>
+              <span class="ship-pieces">
+                <span class="ship-piece ship-tail"></span>
+                <span class="ship-piece ship-body"></span>
+                <span class="ship-piece ship-nose"></span>
+              </span>
+            </span>
+            <span class="shot-track">
+              <span class="shield-impact"></span>
+              <span class="incoming-shot"></span>
+            </span>
+          </span>
+          <span id="limit-value"></span>
+        </span>
+      </header>
+      <div class="pane-body" id="pane-body">
+        <p class="run-summary"><span class="run-label">Sample run</span><span class="count" id="counts"></span></p>
+        <p class="direction-line" id="latest" aria-live="polite"></p>
+        <div id="layout-body"></div>
+      </div>
+    </section>
+  </div>
+</main>
+<script>
+(() => {
+  const roles = [
+    { id: 'boss', name: 'Boss', parent: null, color: '--boss', assignment: 'Coordinate the Flow Viewer update.' },
+    { id: 'architect', name: 'Architect', parent: 'boss', color: '--architect', assignment: 'Design responsive agent cards for terminal panes.' },
+    { id: 'test', name: 'Test Lead', parent: 'boss', color: '--test', assignment: 'Cover the narrow and wide pane layouts.' },
+    { id: 'lead', name: 'Coding Lead', parent: 'boss', color: '--lead', assignment: 'Build the detailed cards and manage the implementation.' },
+    { id: 'coder-a', name: 'Coder A', parent: 'lead', color: '--code', assignment: 'Implement the narrow layout.' },
+    { id: 'coder-b', name: 'Coder B', parent: 'lead', color: '--code', assignment: 'Retry the narrow layout after the snapshot failure.' }
+  ];
+  const startingUsage = { fiveHour: 0, weekly: 0 };
+  const shotAngles = [0, 180, -56, 62];
+  const sequence = [
+    { agent: 'architect', direction: 'down', status: 'running', text: 'Sketch responsive cards' },
+    { agent: 'architect', direction: 'up', status: 'completed', text: 'Design contract ready', usage: { fiveHour: 18, weekly: 26 } },
+    { agent: 'test', direction: 'down', status: 'running', text: 'Cover narrow and wide panes' },
+    { agent: 'test', direction: 'up', status: 'completed', text: 'Pane coverage ready' },
+    { agent: 'lead', direction: 'down', status: 'running', text: 'Build detailed cards', usage: { fiveHour: 51, weekly: 30 } },
+    { agent: 'coder-a', direction: 'down', status: 'running', text: 'Implement the narrow layout' },
+    { agent: 'coder-a', direction: 'up', status: 'failed', text: 'Snapshot mismatch at 24 columns\nThe narrow card clips the report line. Reproduced it in the terminal-width fixture.', usage: { fiveHour: 75, weekly: 31 } },
+    { agent: 'coder-b', direction: 'down', status: 'running', text: 'Fix the narrow layout', usage: { fiveHour: 80, weekly: 33 } },
+    { agent: 'coder-b', direction: 'up', status: 'completed', text: 'Narrow layout tests pass', usage: { fiveHour: 93, weekly: 37 } },
+    { agent: 'lead', direction: 'up', status: 'completed', text: 'Detailed cards ready', usage: { fiveHour: 100, weekly: 40 } }
+  ];
+  const roleById = new Map(roles.map(role => [role.id, role]));
+  const symbols = { running: '●', working: '●', waiting: '○', idle: '○', completed: '✓', failed: '×' };
+  const stepLength = 1250;
+  const packetDuration = 650;
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const layout = document.getElementById('layout');
+  const width = document.getElementById('pane-width');
+  const ttl = document.getElementById('finished-ttl');
+  const ttlValue = document.getElementById('ttl-value');
+  const requestedWidth = document.getElementById('requested-width');
+  const limitReadout = document.getElementById('session-limit');
+  const limitValue = document.getElementById('limit-value');
+  const shipShield = limitReadout.querySelector('.ship-shield');
+  const shipHull = limitReadout.querySelector('.ship-hull');
+  const shieldImpact = limitReadout.querySelector('.shield-impact');
+  const playButton = document.getElementById('play');
+  const replayButton = document.getElementById('replay');
+  const pane = document.getElementById('pane');
+  const paneBody = document.getElementById('pane-body');
+  const layoutBody = document.getElementById('layout-body');
+  const counts = document.getElementById('counts');
+  const latest = document.getElementById('latest');
+  const states = new Map();
+  const delivered = [];
+  let step = 0;
+  let playing = false;
+  let pausedAt = null;
+  let pausedTime = 0;
+  let timer = null;
+  let expiryTimer = null;
+  let due = 0;
+  let remaining = null;
+  let flight = null;
+  let displayedUsage = startingUsage.fiveHour;
+  let shotIndex = 0;
+
+  function node(tag, className, text) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text) element.textContent = text;
+    return element;
+  }
+
+  function route(event) {
+    const agent = roleById.get(event.agent);
+    const parent = roleById.get(agent.parent);
+    return event.direction === 'down' ? [parent, agent] : [agent, parent];
+  }
+
+  function firstLine(text) {
+    return text.split('\n')[0];
+  }
+
+  function showEvent(event, received = true) {
+    if (!event) {
+      latest.replaceChildren(node('span', '', 'Starting sample run…'));
+      return;
+    }
+    const [sender, recipient] = route(event);
+    const arrow = event.direction === 'down' ? '↓' : '↑';
+    latest.replaceChildren(
+      node('b', '', arrow + ' ' + sender.name + ' → ' + recipient.name),
+      node('span', '', received ? firstLine(event.text) : 'In transit')
+    );
+  }
+
+  function clearLimitImpact() {
+    limitReadout.classList.remove('limit-hit', 'shield-failing');
+  }
+
+  function showLimit({ fiveHour, weekly }, animate = false) {
+    const weeklyHigher = weekly > fiveHour;
+    const percent = weeklyHigher ? weekly : fiveHour;
+    const shieldsDown = percent >= 80;
+    const charge = shieldsDown ? 0 : 100 - percent;
+    const damage = shieldsDown ? 1 + (percent - 80) / 4 : 0;
+    const limitType = weeklyHigher ? 'weekly' : '5-hour';
+    limitValue.textContent = (weeklyHigher ? 'Week ' : '5h ') + percent + '%';
+    limitReadout.title = 'Sample ' + limitType + ' usage · ' + (shieldsDown ? 'Shields down' : charge + '% shields');
+    if (animate && percent > displayedUsage && !motion.matches) {
+      const previousCharge = getComputedStyle(shipShield).getPropertyValue('--shield-charge').trim();
+      const previousDamage = getComputedStyle(shipHull).getPropertyValue('--hull-damage').trim();
+      if (limitReadout.classList.contains('limit-hit')) {
+        clearLimitImpact();
+        limitReadout.getBoundingClientRect();
+      }
+      shipShield.style.setProperty('--shield-from', previousCharge);
+      shipHull.style.setProperty('--damage-from', previousDamage);
+      const angle = shotAngles[shotIndex];
+      const radians = angle * Math.PI / 180;
+      const recoil = Math.min(4, 1.75 + (percent - displayedUsage) * .075);
+      limitReadout.style.setProperty('--shot-angle', angle + 'deg');
+      shipHull.style.setProperty('--recoil-x', (Math.cos(radians) * recoil).toFixed(2) + 'px');
+      shipHull.style.setProperty('--recoil-y', (Math.sin(radians) * recoil).toFixed(2) + 'px');
+      shotIndex = (shotIndex + 1) % shotAngles.length;
+      limitReadout.classList.toggle('shield-failing', displayedUsage < 80 && shieldsDown);
+      limitReadout.classList.add('limit-hit');
+    }
+    shipShield.style.setProperty('--shield-to', charge + '%');
+    shipHull.style.setProperty('--damage-to', damage + 'px');
+    limitReadout.classList.toggle('hull-damaged', shieldsDown);
+    displayedUsage = percent;
+  }
+
+  function statusLabel(status) {
+    const colorStatus = status === 'working' ? 'running' : status;
+    const label = node('span', 'status status-' + colorStatus);
+    label.append(node('span', 'signal', symbols[status]), ' ' + status);
+    return label;
+  }
+
+  function bossStatus() {
+    return timer !== null || remaining !== null || flight !== null ? 'working' : 'idle';
+  }
+
+  function agentCard(role, state, entering) {
+    const card = node('div', 'card card-agent' + (entering ? ' card-arriving' : ''));
+    card.dataset.agent = role.id;
+    card.dataset.status = state.status;
+    card.style.setProperty('--role', 'var(' + role.color + ')');
+    const status = node('div', 'card-status');
+    status.append(statusLabel(state.status));
+    const message = node('div', 'card-text');
+    const latest = delivered.findLast(item => item.recipient.id === role.id
+      || (item.sender.id === role.id && item.event.direction === 'up'));
+    if (latest) message.textContent = latest.event.text;
+    if (latest?.recipient.id === role.id && latest.arrival) {
+      const age = runTime() - latest.arrival.at;
+      if (age < 550) {
+        card.classList.add('card-receiving');
+        card.dataset.incoming = latest.event.direction;
+        card.style.setProperty('--arrival-color', 'var(' + latest.sender.color + ')');
+        card.style.setProperty('--landing-row', latest.arrival.row + 'px');
+        card.style.setProperty('--arrival-delay', -age + 'ms');
+      }
+    }
+    card.append(node('span', 'card-name', role.name), status,
+      node('div', 'card-assignment', role.assignment), message);
+    return card;
+  }
+
+  function visibleChildren(parent) {
+    return roles.filter(role => {
+      if (!states.has(role.id)) return false;
+      let ancestor = role.parent;
+      while (ancestor !== 'boss' && ancestor !== null && !states.has(ancestor)) {
+        ancestor = roleById.get(ancestor).parent;
+      }
+      return ancestor === parent;
+    });
+  }
+
+  function drawBranches(container, parent, entering) {
+    const children = visibleChildren(parent);
+    if (!children.length) return;
+    const branches = node('div', 'branches');
+    for (const role of children) {
+      const branch = node('div', 'branch');
+      const shell = node('div', 'card-shell');
+      shell.dataset.ttlAgent = role.id;
+      shell.append(agentCard(role, states.get(role.id), role.id === entering));
+      branch.append(shell);
+      drawBranches(branch, role.id, entering);
+      branches.append(branch);
+    }
+    container.append(branches);
+  }
+
+  function drawCompact(container, parent, depth) {
+    for (const role of visibleChildren(parent)) {
+      const item = node('li', 'compact-row');
+      item.dataset.ttlAgent = role.id;
+      item.style.setProperty('--depth', depth);
+      item.style.setProperty('--role', 'var(' + role.color + ')');
+      item.append(node('span', 'compact-name', '└─ ' + role.name), statusLabel(states.get(role.id).status));
+      container.append(item);
+      drawCompact(container, role.id, depth + 1);
+    }
+  }
+
+  function drawLog() {
+    const list = node('ol', 'log');
+    for (const { event, sender, recipient, time } of delivered.toReversed()) {
+      const arrow = event.direction === 'down' ? '↓ ' : '↑ ';
+      const entry = node('li');
+      const summary = node('div', 'log-summary');
+      summary.append(node('span', 'log-time', time + '  '), node('b', '', arrow), sender.name + ' → ' + recipient.name);
+      entry.append(summary, node('div', 'log-message' + (event.status === 'failed' ? ' status-failed' : ''), event.text));
+      list.append(entry);
+    }
+    return list;
+  }
+
+  function resizePane() {
+    const style = getComputedStyle(pane);
+    const cell = parseFloat(style.fontSize) * 0.6;
+    const available = Math.floor((pane.parentElement.clientWidth - 24) / cell);
+    const columns = Math.min(width.valueAsNumber, Math.max(24, available));
+    pane.style.setProperty('--columns', columns);
+    requestedWidth.textContent = columns === width.valueAsNumber
+      ? columns + ' cols'
+      : width.value + ' → ' + columns + ' cols';
+  }
+
+  function draw(entering) {
+    const agents = [...states.values()];
+    const running = agents.filter(agent => agent.status === 'running').length;
+    const completed = agents.filter(agent => agent.status === 'completed').length;
+    const failed = agents.filter(agent => agent.status === 'failed').length;
+    counts.textContent = running + ' running · ' + completed + ' done · ' + failed + ' failed';
+    layoutBody.replaceChildren();
+    if (layout.value === 'log') {
+      layoutBody.append(drawLog());
+      return;
+    }
+    const bossState = { status: bossStatus() };
+    if (layout.value === 'tree') {
+      const list = node('ul', 'compact');
+      const bossRow = node('li', 'compact-row');
+      bossRow.style.setProperty('--depth', 0);
+      bossRow.style.setProperty('--role', 'var(--boss)');
+      bossRow.append(node('span', 'compact-name', 'Boss'), statusLabel(bossState.status));
+      list.append(bossRow);
+      drawCompact(list, 'boss', 1);
+      layoutBody.append(list);
+    } else {
+      layoutBody.append(agentCard(roleById.get('boss'), bossState, false));
+      drawBranches(layoutBody, 'boss', entering);
+    }
+    updateExpiryStyles();
+  }
+
+  function recordDelivery(event, finishedTime = runTime()) {
+    const [sender, recipient] = route(event);
+    const finished = event.status === 'completed' || event.status === 'failed';
+    states.set(event.agent, finished && finishedTime !== null
+      ? { status: event.status, finishedAt: finishedTime }
+      : { status: event.status });
+    const time = '00:' + String(Math.floor((delivered.length * stepLength) / 1000)).padStart(2, '0');
+    const delivery = { event, sender, recipient, time };
+    delivered.push(delivery);
+    return delivery;
+  }
+
+  function landMessage(event, landingRow) {
+    const delivery = recordDelivery(event);
+    if (landingRow !== undefined) delivery.arrival = { row: landingRow, at: runTime() };
+    showEvent(event);
+    draw();
+    refreshExpiry();
+  }
+
+  function moveSignal(event) {
+    const agent = roleById.get(event.agent);
+    const fromCard = layoutBody.querySelector('[data-agent="' + agent.parent + '"]');
+    const toCard = layoutBody.querySelector('[data-agent="' + agent.id + '"]');
+    if (motion.matches || layout.value !== 'cards' || !fromCard || !toCard) {
+      landMessage(event);
+      return;
+    }
+
+    const [sender] = route(event);
+    const parent = fromCard.getBoundingClientRect();
+    const child = toCard.getBoundingClientRect();
+    const branch = toCard.closest('.branch').getBoundingClientRect();
+    const area = paneBody.getBoundingClientRect();
+    const spineX = branch.left - area.left;
+    const parentY = parent.bottom - area.top;
+    const childY = branch.top - area.top + 25;
+    const childX = child.left - area.left;
+    const vertical = Math.abs(childY - parentY);
+    const horizontal = Math.abs(childX - spineX);
+    const joint = vertical / Math.max(1, vertical + horizontal);
+    const outbound = event.direction === 'down';
+    const signal = node('span', 'flight', outbound ? '↓' : '↑');
+    signal.setAttribute('aria-hidden', 'true');
+    signal.style.setProperty('--signal', 'var(' + sender.color + ')');
+    paneBody.append(signal);
+    const frame = (x, y, offset) => ({
+      transform: 'translate(' + x + 'px,' + y + 'px) translate(-50%, -50%)',
+      offset
+    });
+    const frames = outbound
+      ? [frame(spineX, parentY, 0), frame(spineX, childY, joint), frame(childX, childY, 1)]
+      : [frame(childX, childY, 0), frame(spineX, childY, 1 - joint), frame(spineX, parentY, 1)];
+    const animation = signal.animate(frames, { duration: packetDuration, easing: 'ease-in-out' });
+    flight = {
+      animation, signal, event,
+      landingRow: childY + area.top - child.top,
+      landAt: runTime() + packetDuration + 35
+    };
+    animation.onfinish = () => {
+      if (flight?.signal === signal) finishFlight(true);
+    };
+    scheduleFlightFallback();
+  }
+
+  function scheduleFlightFallback() {
+    const active = flight;
+    if (!active) return;
+    active.fallback = setTimeout(() => {
+      if (flight === active) finishFlight(true);
+    }, Math.max(0, active.landAt - runTime()));
+  }
+
+  function clearFlight() {
+    if (!flight) return;
+    const active = flight;
+    flight = null;
+    clearTimeout(active.fallback);
+    active.animation.onfinish = null;
+    active.animation.cancel();
+    active.signal.remove();
+    return active;
+  }
+
+  function finishFlight(flash = false) {
+    const active = clearFlight();
+    if (active) landMessage(active.event, flash ? active.landingRow : undefined);
+  }
+
+  function syncControls() {
+    pane.classList.toggle('is-playing', playing);
+    pane.classList.toggle('is-paused', pausedAt !== null);
+    playButton.textContent = playing ? 'Pause' : 'Play';
+  }
+
+  function runTime() {
+    return (pausedAt ?? performance.now()) - pausedTime;
+  }
+
+  function expiryTiming() {
+    const lifetime = ttl.valueAsNumber * 1000;
+    return { lifetime, pulseWindow: Math.min(5000, Math.max(2000, lifetime * .1)) };
+  }
+
+  function updateExpiryStyles() {
+    const time = runTime();
+    const { lifetime, pulseWindow } = expiryTiming();
+    const pulseLength = pulseWindow / Math.max(1, Math.round(pulseWindow / 1000));
+    for (const container of layoutBody.querySelectorAll('[data-ttl-agent]')) {
+      const finishedAt = states.get(container.dataset.ttlAgent)?.finishedAt;
+      if (finishedAt === undefined) continue;
+      const untilExpiry = finishedAt + lifetime - time;
+      if (untilExpiry > pulseWindow) {
+        container.classList.remove('expiring');
+        delete container.dataset.expiry;
+        continue;
+      }
+      const deadline = String(finishedAt + lifetime);
+      if (container.dataset.expiry === deadline) continue;
+      container.dataset.expiry = deadline;
+      container.style.setProperty('--pulse-length', pulseLength + 'ms');
+      container.style.setProperty('--pulse-delay', Math.min(0, untilExpiry - pulseWindow) + 'ms');
+      container.classList.add('expiring');
+    }
+  }
+
+  function refreshExpiry() {
+    clearTimeout(expiryTimer);
+    expiryTimer = null;
+    const time = runTime();
+    const { lifetime, pulseWindow } = expiryTiming();
+    let delay = Infinity;
+    let removed = false;
+    for (const [id, agent] of states) {
+      if (agent.finishedAt === undefined) continue;
+      const untilExpiry = agent.finishedAt + lifetime - time;
+      if (untilExpiry <= 0) {
+        if (flight) continue;
+        states.delete(id);
+        removed = true;
+      } else {
+        const next = untilExpiry > pulseWindow ? untilExpiry - pulseWindow : untilExpiry;
+        delay = Math.min(delay, next);
+      }
+    }
+    if (removed) {
+      draw();
+    } else {
+      updateExpiryStyles();
+    }
+    if (!playing) return;
+    if (Number.isFinite(delay)) {
+      expiryTimer = setTimeout(refreshExpiry, Math.max(1, Math.ceil(delay)));
+    } else if (timer === null && !flight) {
+      playing = false;
+      syncControls();
+    }
+  }
+
+  function schedule(delay) {
+    due = performance.now() + delay;
+    timer = setTimeout(advance, delay);
+  }
+
+  function advance() {
+    if (step === sequence.length) {
+      timer = null;
+      if (flight) finishFlight(true);
+      draw();
+      refreshExpiry();
+      return;
+    }
+    if (flight) finishFlight(true);
+    const event = sequence[step];
+    const entering = event.direction === 'down' && !states.has(event.agent) ? event.agent : undefined;
+    if (entering) states.set(entering, { status: 'waiting' });
+    step += 1;
+    schedule(stepLength);
+    showEvent(event, false);
+    if (event.usage) showLimit(event.usage, true);
+    draw(entering);
+    moveSignal(event);
+    refreshExpiry();
+  }
+
+  function start(delay = 0) {
+    clearTimeout(timer);
+    clearTimeout(expiryTimer);
+    clearFlight();
+    clearLimitImpact();
+    shotIndex = 0;
+    showLimit(startingUsage);
+    states.clear();
+    delivered.length = 0;
+    step = 0;
+    playing = true;
+    pausedAt = null;
+    pausedTime = 0;
+    remaining = null;
+    syncControls();
+    showEvent();
+    schedule(delay);
+    draw();
+  }
+
+  playButton.addEventListener('click', () => {
+    if (playing) {
+      pausedAt = performance.now();
+      remaining = timer === null ? null : Math.max(0, due - pausedAt);
+      clearTimeout(timer);
+      clearTimeout(expiryTimer);
+      timer = null;
+      expiryTimer = null;
+      clearTimeout(flight?.fallback);
+      flight?.animation.pause();
+      playing = false;
+      syncControls();
+      return;
+    }
+    if (pausedAt === null) {
+      start();
+      return;
+    }
+    playing = true;
+    pausedTime += performance.now() - pausedAt;
+    pausedAt = null;
+    flight?.animation.play();
+    scheduleFlightFallback();
+    syncControls();
+    if (remaining !== null) {
+      schedule(remaining);
+      remaining = null;
+    }
+    refreshExpiry();
+  });
+
+  replayButton.addEventListener('click', () => start());
+  ttl.addEventListener('input', () => {
+    ttlValue.textContent = ttl.value + ' s';
+    refreshExpiry();
+  });
+  layout.addEventListener('change', () => {
+    if (flight) finishFlight();
+    else draw();
+  });
+  width.addEventListener('input', () => {
+    resizePane();
+    finishFlight();
+  });
+  motion.addEventListener('change', () => {
+    if (motion.matches) {
+      finishFlight();
+      clearLimitImpact();
+    }
+  });
+  shieldImpact.addEventListener('animationend', clearLimitImpact);
+
+  new ResizeObserver(resizePane).observe(pane.parentElement);
+  resizePane();
+  if (motion.matches) {
+    for (const event of sequence) {
+      recordDelivery(event, null);
+      if (event.usage) showLimit(event.usage);
+    }
+    step = sequence.length;
+    syncControls();
+    showEvent(sequence.at(-1));
+    draw();
+  } else {
+    start(450);
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flow Viewer Arcade Preview</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --canvas: #141620;
+    --panel: #1a1d2a;
+    --board: #10121c;
+    --line: #353b50;
+    --foreground: #e2e7f4;
+    --muted: #a7b1ca;
+    --purple: #c5a5ff;
+    --blue: #9bbcff;
+    --pink: #f6add6;
+    --cyan: #89e0ec;
+    --green: #a2e2b1;
+    --red: #ffa0ab;
+    --mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    color: var(--foreground);
+    background: var(--canvas);
+    font: 14px/1.5 var(--mono);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main { width: min(calc(100% - 24px), 594px); margin: 28px auto; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  h1 { margin: 0; font: 650 1.22rem/1.3 var(--mono); }
+  .transport { display: flex; gap: 6px; }
+  button, select {
+    min-height: 35px; padding: 4px 10px; font: inherit; color: var(--foreground);
+    background: var(--panel); border: 1px solid var(--line); border-radius: 5px;
+  }
+  button { cursor: pointer; }
+  button:hover, select:hover { border-color: var(--muted); }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+  #play { min-width: 72px; }
+  .pane { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  .pane-title { display: flex; justify-content: space-between; gap: 8px; padding: 7px 12px; border-bottom: 1px solid var(--line); }
+  .pane-title span { color: var(--muted); }
+  .field-wrap { display: grid; justify-items: center; background: var(--board); padding: 10px 4px; min-width: 0; }
+  .field { display: grid; grid-template-columns: repeat(37, 1ch); font: clamp(11px, 2.8vw, 17px)/1.16 var(--mono); white-space: pre; }
+  .cell { height: 1.16em; }
+  .cell[data-agent] { cursor: pointer; }
+  .route { margin: 0; min-height: 3.9em; border-top: 1px solid var(--line); padding: 8px 12px; overflow-wrap: anywhere; }
+  .route strong { display: block; color: var(--cyan); font-weight: 600; }
+  .route span { color: var(--muted); }
+  .inspector { display: grid; gap: 11px; padding: 12px; border-top: 1px solid var(--line); }
+  .inspect-top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .inspect-top label { color: var(--muted); }
+  .inspect-top select { min-width: 135px; }
+  .inspect-top output { margin-inline-start: auto; font-weight: 600; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  #message-route { display: block; color: var(--cyan); }
+  @media (max-width: 380px) {
+    main { margin-top: 16px; }
+    .inspect-top output { margin-inline-start: 0; }
+    dl { gap: 6px 8px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <h1>Flow Viewer Arcade</h1>
+    <div class="transport" role="group" aria-label="Sample run controls">
+      <button id="play" type="button">Pause</button>
+      <button id="replay" type="button">Replay</button>
+    </div>
+  </header>
+  <section class="pane" aria-label="Arcade view of the agent pipeline">
+    <header class="pane-title"><strong>Pipeline flow</strong><span>Sample run</span></header>
+    <div class="field-wrap"><div class="field" id="field" role="img" aria-label="Boss at the bottom and subagents above. Choose an agent below to read its details."></div></div>
+    <p class="route" id="route" aria-live="polite"><strong id="route-title"></strong><span id="route-message"></span></p>
+    <section class="inspector" aria-label="Agent details">
+      <div class="inspect-top">
+        <label for="selected">Inspect agent</label>
+        <select id="selected"></select>
+        <output id="agent-status" aria-live="polite"></output>
+      </div>
+      <dl>
+        <dt>Role</dt><dd id="agent-role"></dd>
+        <dt>Task</dt><dd id="agent-task"></dd>
+        <dt>Latest message</dt><dd><span id="message-route"></span><span id="agent-message"></span></dd>
+      </dl>
+    </section>
+  </section>
+</main>
+<script>
+(() => {
+  const columns = 37;
+  const rows = 15;
+  const stepLength = 1320;
+  const flightLength = 800;
+  const agents = [
+    { id: 'boss', name: 'Boss', role: 'Orchestrator', color: 'purple', x: 17, y: 11, art: ['  ▄  ', '▟███▙'], task: 'Coordinate the flow viewer update' },
+    { id: 'architect', name: 'Architect', role: 'Design', color: 'blue', x: 6, y: 1, art: ['▗   ▖', '▟■ ■▙', '  ▝  '], task: 'Design the responsive flow pane' },
+    { id: 'test', name: 'Test Lead', role: 'Testing', color: 'pink', x: 18, y: 1, art: [' ┌─┐ ', '■╵ ╵■', ' ╰─╯ '], task: 'Verify the narrow and wide pane layouts' },
+    { id: 'lead', name: 'Coding Lead', role: 'Implementation lead', color: 'cyan', x: 30, y: 1, art: [' ▟█▙ ', '▞█ █▚', ' ▘ ▝ '], task: 'Build the detailed agent cards' },
+    { id: 'coder-a', name: 'Coder A', role: 'Coder', color: 'green', x: 24, y: 6, art: [' ▖▗ ', '▐■■▌', ' ▘▝ '], task: 'Implement the narrow layout' },
+    { id: 'coder-b', name: 'Coder B', role: 'Coder', color: 'green', x: 33, y: 6, art: [' ▖▗ ', '▐■■▌', ' ▘▝ '], task: 'Fix the narrow layout after the failed attempt' }
+  ];
+  const routes = [
+    { from: 'boss', to: 'architect', kind: 'prompt', status: 'running', text: 'Design a pane that fits narrow docks.' },
+    { from: 'architect', to: 'boss', kind: 'report', status: 'completed', text: 'Design contract ready.' },
+    { from: 'boss', to: 'test', kind: 'prompt', status: 'running', text: 'Cover both pane widths.' },
+    { from: 'test', to: 'boss', kind: 'report', status: 'completed', text: 'Both pane widths are covered.' },
+    { from: 'boss', to: 'lead', kind: 'prompt', status: 'running', text: 'Build the detailed cards.' },
+    { from: 'lead', to: 'coder-a', kind: 'prompt', status: 'running', text: 'Implement the narrow layout.' },
+    { from: 'coder-a', to: 'lead', kind: 'report', status: 'failed', text: 'Snapshot mismatch at 24 columns.' },
+    { from: 'lead', to: 'coder-b', kind: 'prompt', status: 'running', text: 'Retry the narrow layout fix.' },
+    { from: 'coder-b', to: 'lead', kind: 'report', status: 'completed', text: 'Narrow layout tests pass.' },
+    { from: 'lead', to: 'boss', kind: 'report', status: 'completed', text: 'Detailed cards are ready.' }
+  ];
+  const agentById = new Map(agents.map(agent => [agent.id, agent]));
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const field = document.getElementById('field');
+  const select = document.getElementById('selected');
+  const play = document.getElementById('play');
+  const routeTitle = document.getElementById('route-title');
+  const routeMessage = document.getElementById('route-message');
+  const details = {
+    role: document.getElementById('agent-role'),
+    status: document.getElementById('agent-status'),
+    task: document.getElementById('agent-task'),
+    path: document.getElementById('message-route'),
+    message: document.getElementById('agent-message')
+  };
+  const screenCells = Array.from({ length: columns * rows }, () => {
+    const cell = document.createElement('span');
+    cell.className = 'cell';
+    cell.textContent = ' ';
+    return cell;
+  });
+  field.append(...screenCells);
+  for (const agent of agents) select.add(new Option(agent.name, agent.id));
+  const duration = routes.length * stepLength;
+  let elapsed = motion.matches ? duration : 0;
+  let started = performance.now();
+  let playing = !motion.matches;
+  let timer;
+
+  function currentTime() {
+    return Math.min(duration, elapsed + (playing ? performance.now() - started : 0));
+  }
+
+  function routeName(route) {
+    return agentById.get(route.from).name + ' → ' + agentById.get(route.to).name;
+  }
+
+  function deliveredCount(time) {
+    const whole = Math.floor(time / stepLength);
+    const arrivesAt = motion.matches ? 0 : flightLength;
+    return Math.min(routes.length, whole + (time % stepLength >= arrivesAt ? 1 : 0));
+  }
+
+  function draw() {
+    clearTimeout(timer);
+    const time = currentTime();
+    const index = Math.min(routes.length - 1, Math.floor(time / stepLength));
+    const phase = time % stepLength;
+    const route = routes[index];
+    const arrived = deliveredCount(time);
+    const complete = time >= duration;
+    const statuses = new Map([['boss', complete ? 'idle' : 'working']]);
+    for (const message of routes.slice(0, arrived)) {
+      statuses.set(message.kind === 'prompt' ? message.to : message.from, message.status);
+    }
+    const grid = Array.from({ length: columns * rows }, () => ({ glyph: ' ', color: 'muted' }));
+
+    function paint(x, y, glyph, color, agent) {
+      if (x < 0 || y < 0 || x >= columns || y >= rows) return;
+      grid[y * columns + x] = { glyph, color, agent };
+    }
+
+    for (const [x, y] of [[2, 1], [14, 0], [34, 2], [8, 7], [14, 6], [4, 10], [30, 11], [25, 13], [9, 13]]) {
+      paint(x, y, '·', 'line');
+    }
+    for (const agent of agents) {
+      const status = statuses.get(agent.id);
+      const isReceiving = !motion.matches && !complete && route.to === agent.id && phase >= flightLength && phase < flightLength + 240;
+      const color = isReceiving ? 'foreground' : status && status !== 'idle' ? agent.color : 'muted';
+      for (const [row, line] of agent.art.entries()) {
+        const left = agent.x - Math.floor(line.length / 2);
+        for (const [column, glyph] of [...line].entries()) {
+          if (glyph !== ' ') paint(left + column, agent.y + row, glyph, color, agent.id);
+        }
+      }
+      const nameRow = agent.y + agent.art.length;
+      const start = agent.x - Math.floor(agent.name.length / 2);
+      for (const [column, glyph] of [...agent.name].entries()) {
+        paint(start + column, nameRow, glyph, agent.id === select.value ? 'foreground' : color, agent.id);
+      }
+      if (status === 'failed') paint(start - 1, nameRow, '×', 'red', agent.id);
+    }
+
+    if (!motion.matches && !complete && phase < flightLength) {
+      const sender = agentById.get(route.from);
+      const recipient = agentById.get(route.to);
+      const fromY = sender.y + 1;
+      const toY = recipient.y + 1;
+      const progress = phase / flightLength;
+      for (const [distance, glyph] of [[.16, '·'], [.08, '∙'], [0, '●']]) {
+        if (progress < distance) continue;
+        const fraction = progress - distance;
+        const x = Math.round(sender.x + (recipient.x - sender.x) * fraction);
+        const y = Math.round(fromY + (toY - fromY) * fraction);
+        paint(x, y, glyph, distance ? sender.color : 'foreground');
+      }
+    }
+
+    for (const [i, cell] of grid.entries()) {
+      const element = screenCells[i];
+      if (element.textContent !== cell.glyph) element.textContent = cell.glyph;
+      if (element.dataset.color !== cell.color) {
+        element.style.color = 'var(--' + cell.color + ')';
+        element.dataset.color = cell.color;
+      }
+      if (element.dataset.agent !== cell.agent) {
+        if (cell.agent) element.dataset.agent = cell.agent;
+        else delete element.dataset.agent;
+      }
+    }
+
+    show(routeTitle, routeName(route));
+    show(routeMessage, route.text);
+    const agent = agentById.get(select.value);
+    const status = statuses.get(agent.id) ?? 'waiting';
+    const latest = routes.slice(0, arrived).findLast(message => message.from === agent.id || message.to === agent.id);
+    show(details.role, agent.role);
+    show(details.task, agent.task);
+    show(details.status, status);
+    details.status.style.color = 'var(--' + (status === 'failed' ? 'red' : agent.color) + ')';
+    show(details.path, latest ? routeName(latest) : '');
+    show(details.message, latest ? latest.text : 'No message yet');
+    if (complete) {
+      elapsed = duration;
+      playing = false;
+      play.textContent = 'Play';
+    }
+    if (playing) timer = setTimeout(draw, 50);
+  }
+
+  function show(element, text) {
+    if (element.textContent !== text) element.textContent = text;
+  }
+
+  function restart() {
+    elapsed = 0;
+    started = performance.now();
+    playing = true;
+    play.textContent = 'Pause';
+    draw();
+  }
+
+  play.addEventListener('click', () => {
+    if (playing) {
+      elapsed = currentTime();
+      playing = false;
+      play.textContent = 'Play';
+      draw();
+    } else if (elapsed >= duration) {
+      restart();
+    } else {
+      started = performance.now();
+      playing = true;
+      play.textContent = 'Pause';
+      draw();
+    }
+  });
+  document.getElementById('replay').addEventListener('click', restart);
+  select.addEventListener('change', draw);
+  field.addEventListener('click', event => {
+    const agent = event.target.closest('[data-agent]')?.dataset.agent;
+    if (agent) {
+      select.value = agent;
+      draw();
+    }
+  });
+  document.addEventListener('keydown', event => {
+    if (event.altKey || event.metaKey || event.ctrlKey || event.target.closest?.('button, select')) return;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      const offset = event.key === 'ArrowLeft' ? -1 : 1;
+      select.selectedIndex = (select.selectedIndex + offset + agents.length) % agents.length;
+      draw();
+    }
+    if (event.code === 'Space') {
+      event.preventDefault();
+      play.click();
+    }
+  });
+  motion.addEventListener('change', draw);
+  draw();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,184 @@
+<div id="flow-viewer-examples">
+  <div class="viz-carousel viz-dotted-background" aria-label="Flow Viewer layout concepts">
+    <section class="fv-stage" data-variant="Compact tree" aria-label="Compact tree">
+      <div class="fv-pane"><header><strong>Pipeline flow</strong><span class="fv-width"></span></header><div class="fv-body"></div></div>
+    </section>
+    <section class="fv-stage" data-variant="Detailed cards" aria-label="Detailed cards" hidden>
+      <div class="fv-pane"><header><strong>Pipeline flow</strong><span class="fv-width"></span></header><div class="fv-body"></div></div>
+    </section>
+    <section class="fv-stage" data-variant="Activity log" aria-label="Activity log" hidden>
+      <div class="fv-pane"><header><strong>Pipeline flow</strong><span class="fv-width"></span></header><div class="fv-body"></div></div>
+    </section>
+  </div>
+  <span class="fv-measure" aria-hidden="true">0000000000</span>
+</div>
+<style>
+#flow-viewer-examples {
+  --terminal-bg: light-dark(#f9fafc, #191b25);
+  --terminal-header: light-dark(#eef0f6, #232632);
+  --terminal-border: light-dark(#c8cddd, #424759);
+  --terminal-text: light-dark(#272c42, #e1e5f2);
+  --terminal-muted: light-dark(#565d75, #a1a9bf);
+  --terminal-purple: light-dark(#7040a7, #c6a8ff);
+  --terminal-blue: light-dark(#315ba8, #a4bcff);
+  --terminal-pink: light-dark(#a04176, #f1a9d0);
+  --terminal-cyan: light-dark(#186e7a, #7bd7e4);
+  --terminal-green: light-dark(#2a6b43, #9dd9ae);
+  --terminal-yellow: light-dark(#825b09, #e9c880);
+  --terminal-red: light-dark(#a6364f, #ff9baa);
+}
+#flow-viewer-examples .fv-stage {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  padding: 16px 12px;
+  min-block-size: 510px;
+  box-sizing: border-box;
+}
+#flow-viewer-examples .fv-stage[hidden] { display: none; }
+#flow-viewer-examples .fv-pane, #flow-viewer-examples .fv-measure {
+  font: 13px/1.45 ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  font-variant-ligatures: none;
+}
+#flow-viewer-examples .fv-measure { position: absolute; visibility: hidden; pointer-events: none; }
+#flow-viewer-examples .fv-pane {
+  width: min(100%, calc(var(--columns, 52) * 1ch + 26px));
+  min-block-size: 474px;
+  box-sizing: border-box;
+  border: 1px solid var(--terminal-border);
+  border-radius: 7px;
+  background: var(--terminal-bg);
+  color: var(--terminal-text);
+}
+#flow-viewer-examples .fv-pane header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-block-end: 1px solid var(--terminal-border);
+  border-radius: 6px 6px 0 0;
+  background: var(--terminal-header);
+}
+#flow-viewer-examples .fv-pane strong { font-weight: 600; }
+#flow-viewer-examples .fv-width, #flow-viewer-examples .fv-muted { color: var(--terminal-muted); }
+#flow-viewer-examples .fv-body { padding: 10px 12px 12px; white-space: pre; }
+#flow-viewer-examples .fv-line { min-block-size: 1.45em; }
+#flow-viewer-examples .fv-gap { margin-block-start: 8px; }
+#flow-viewer-examples .fv-role { color: var(--role); }
+#flow-viewer-examples .fv-running { color: var(--terminal-green); }
+#flow-viewer-examples .fv-waiting { color: var(--terminal-yellow); }
+#flow-viewer-examples .fv-failed { color: var(--terminal-red); }
+#flow-viewer-examples .fv-done { color: var(--terminal-muted); }
+</style>
+<script>
+(() => {
+  const root = document.getElementById('flow-viewer-examples');
+  const stages = Array.from(root.querySelectorAll('.fv-stage'));
+  const measure = root.querySelector('.fv-measure');
+  const options = { columns: 52 };
+  const agents = [
+    { name: 'Architect', role: 'blue', status: 'done', branch: '├─ ', dir: 'up', message: 'Design contract ready' },
+    { name: 'Test Lead', role: 'pink', status: 'waiting', branch: '├─ ', dir: 'up', message: 'Coverage map ready' },
+    { name: 'Coding Lead', role: 'cyan', status: 'running', branch: '└─ ', dir: 'down', message: 'Implement render slices' },
+    { name: 'Coder A', role: 'green', status: 'failed', branch: '   ├─ ', dir: 'up', message: 'Snapshot mismatch' },
+    { name: 'Coder B', role: 'green', status: 'running', branch: '   └─ ', dir: 'down', message: 'Fix narrow pane layout' }
+  ];
+  const symbols = { running: '●', waiting: '◌', failed: '×', done: '✓' };
+  const events = [
+    ['12:44:10', '↓', 'Coding Lead → Coder B', 'Fix narrow pane layout', 'running'],
+    ['12:43:22', '↑', 'Coder A → Coding Lead', 'Failed: snapshot mismatch', 'failed'],
+    ['12:42:08', '↑', 'Test Lead → Boss', 'Coverage map ready', 'waiting'],
+    ['12:39:43', '↑', 'Architect → Boss', 'Design contract ready', 'done']
+  ];
+
+  function shorten(text, width) {
+    return text.length <= width ? text : text.slice(0, width - 1).trimEnd() + '…';
+  }
+
+  function span(text, className, role) {
+    const element = document.createElement('span');
+    element.textContent = text;
+    if (className) element.className = className;
+    if (role) element.style.setProperty('--role', 'var(--terminal-' + role + ')');
+    return element;
+  }
+
+  function line(parent, parts, gap = false) {
+    const element = document.createElement('div');
+    element.className = gap ? 'fv-line fv-gap' : 'fv-line';
+    element.append(...parts);
+    parent.append(element);
+  }
+
+  function drawTree(body, columns) {
+    for (const agent of agents) {
+      const titleWidth = columns - agent.branch.length - agent.status.length - 4;
+      line(body, [
+        span(agent.branch, 'fv-muted'),
+        span(shorten(agent.name, titleWidth).padEnd(titleWidth), 'fv-role', agent.role),
+        span('  ' + symbols[agent.status] + ' ' + agent.status, 'fv-' + agent.status)
+      ]);
+      if (agent.status === 'failed') {
+        const indent = ' '.repeat(agent.branch.length);
+        line(body, [span(indent + shorten('↑ ' + agent.message, columns - indent.length), 'fv-failed')]);
+      }
+    }
+  }
+
+  function drawCards(body, columns) {
+    for (const agent of agents) {
+      const width = columns - agent.branch.length;
+      const title = ' ' + shorten(agent.name, width - 4) + ' ';
+      const rails = width - title.length - 2;
+      const left = Math.floor(rails / 2);
+      const lead = agent.branch.replace('─', agent.dir === 'down' ? '▶' : '◀');
+      const gutter = agent.branch.replace(/[├└]─ /, agent.branch.includes('├') ? '│  ' : '   ');
+      const frame = text => span(text, 'fv-role', agent.role);
+      const status = symbols[agent.status] + ' ' + agent.status;
+      const message = (agent.dir === 'down' ? '↓ ' : '↑ ') + agent.message;
+      line(body, [span(lead, 'fv-muted'), frame('╭' + '─'.repeat(left)), title, frame('─'.repeat(rails - left) + '╮')]);
+      line(body, [span(gutter, 'fv-muted'), frame('│ '), span(status.padEnd(width - 4), 'fv-' + agent.status), frame(' │')]);
+      line(body, [span(gutter, 'fv-muted'), frame('│ '), shorten(message, width - 4).padEnd(width - 4), frame(' │')]);
+      line(body, [span(gutter, 'fv-muted'), frame('╰' + '─'.repeat(width - 2) + '╯')]);
+    }
+  }
+
+  function drawActivity(body, columns) {
+    for (const [time, direction, route, message, status] of events) {
+      const indent = columns < 36 ? '   ' : '           ';
+      line(body, [span(time + '  ', 'fv-muted'), span(direction + ' ', 'fv-' + status), shorten(route, columns - 12)], true);
+      line(body, [span(indent + shorten(message, columns - indent.length), status === 'failed' ? 'fv-failed' : 'fv-muted')]);
+    }
+  }
+
+  function render() {
+    const cell = measure.getBoundingClientRect().width / 10 || 8;
+    const available = Math.floor((root.clientWidth - 54) / cell);
+    const columns = Math.min(options.columns, Math.max(24, available));
+    for (const stage of stages) {
+      stage.style.setProperty('--columns', columns);
+      stage.querySelector('.fv-width').textContent = columns + ' cols';
+      const body = stage.querySelector('.fv-body');
+      body.replaceChildren();
+      line(body, [span('Boss', 'fv-role', 'purple'), span('  working', 'fv-muted')]);
+      const summary = columns >= 33 ? '2 running · 1 waiting · 1 failed' : '2 run · 1 wait · 1 fail';
+      line(body, [span(summary, 'fv-muted')]);
+      if (stage.dataset.variant === 'Compact tree') drawTree(body, columns);
+      if (stage.dataset.variant === 'Detailed cards') drawCards(body, columns);
+      if (stage.dataset.variant === 'Activity log') drawActivity(body, columns);
+    }
+  }
+
+  render();
+  let previousWidth = root.clientWidth;
+  new ResizeObserver(() => {
+    if (root.clientWidth === previousWidth) return;
+    previousWidth = root.clientWidth;
+    render();
+  }).observe(root);
+  if (globalThis.Tweak) {
+    const tweak = new Tweak({ container: root, onChange: render });
+    tweak.addSlider(options, 'columns', { label: 'Pane width', min: 24, max: 72, unit: 'cols' });
+  }
+})();
+</script>

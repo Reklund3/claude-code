@@ -1,0 +1,838 @@
+import type { AgentInfo } from 'claude-code'
+import type {
+  AgentNode,
+  AttemptRecord,
+  AttemptStatus,
+  PipelineGraph,
+  PlanRecord,
+  RoleRecord,
+  SliceRecord,
+} from '../types'
+
+export type ParsedTaskSubject = {
+  planKey: string
+  repo: string
+  slug: string
+  subagentType: string
+  name?: string
+}
+
+export type NodeSpawnMeta = {
+  isSpecialist: boolean
+  sliceId?: string
+  assignment?: string
+  attemptNumber?: number
+  sliceMismatch?: string
+  roleStatus?: string
+}
+
+export type SpawnPipelineInput = {
+  agentId: string
+  parentAgentId?: string
+  subagentType: string
+  name?: string
+  description: string
+  resumeAgentId?: string
+}
+
+export type ReportPipelineInput = {
+  agentId: string
+  subagentType: string
+  status: 'completed' | 'failed' | 'stopped'
+  text: string
+}
+
+export type ReportPipelineOutcome = {
+  graph: PipelineGraph
+  roleStatus?: string
+  updatedAttempt?: {
+    agentId: string
+    sliceId?: string
+    attemptNumber: number
+    sliceMismatch?: string
+    status: AttemptStatus
+  }
+  supersededIds: string[]
+}
+
+const LEAD_TYPES = new Set(['coding-lead', 'test-lead'])
+const CODING_SPECIALISTS = new Set(['coder'])
+const TEST_SPECIALISTS = new Set(['gherkin-writer', 'parameter-tester', 'test-writer'])
+const TRACKED_TOP_LEVEL_ROLES = new Set(['architect', 'coding-lead', 'test-lead', 'docs', 'Explore'])
+const ACTIVE_STATUSES = new Set<string>(['running', 'waiting', 'idle', 'pending'])
+
+export function emptyGraph(): PipelineGraph {
+  return {
+    plans: {},
+    planOrder: [],
+    roles: {},
+    roleOrder: [],
+    slices: {},
+    sliceOrder: [],
+    attempts: {},
+    pendingTasks: [],
+    unresolvedSeq: 0,
+    spawnSeq: 0,
+  }
+}
+
+export function ensureGraph(raw: PipelineGraph | undefined): PipelineGraph {
+  if (!raw || typeof raw !== 'object') return emptyGraph()
+  return {
+    plans: raw.plans ?? {},
+    planOrder: Array.isArray(raw.planOrder) ? raw.planOrder : [],
+    roles: raw.roles ?? {},
+    roleOrder: Array.isArray(raw.roleOrder) ? raw.roleOrder : [],
+    slices: raw.slices ?? {},
+    sliceOrder: Array.isArray(raw.sliceOrder) ? raw.sliceOrder : [],
+    attempts: raw.attempts ?? {},
+    pendingTasks: Array.isArray(raw.pendingTasks) ? raw.pendingTasks : [],
+    unresolvedSeq: typeof raw.unresolvedSeq === 'number' ? raw.unresolvedSeq : 0,
+    spawnSeq: typeof raw.spawnSeq === 'number' ? raw.spawnSeq : 0,
+  }
+}
+
+export function sanitizeText(text: string): string {
+  return text
+    .replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\u200b-\u200d\u2060-\u2064\ufeff]/g, '')
+    .replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, ' ')
+    .trim()
+}
+
+export function isLeadType(type: string): type is 'coding-lead' | 'test-lead' {
+  return LEAD_TYPES.has(type)
+}
+
+export function isSpecialistForLead(parentType: string, subagentType: string): boolean {
+  if (parentType === 'coding-lead') return CODING_SPECIALISTS.has(subagentType)
+  if (parentType === 'test-lead') return TEST_SPECIALISTS.has(subagentType)
+  return false
+}
+
+export function isTrackedTopLevelRole(type: string): boolean {
+  return TRACKED_TOP_LEVEL_ROLES.has(type)
+}
+
+export function parseTaskSubject(subject: string): ParsedTaskSubject | undefined {
+  const cleaned = subject.replace(/^\uFEFF/, '').replace(/\r/g, '').trim()
+  const match = /^impl:\s*(.+?)\s*\|\s*([^|]+?)\s*\|\s*([A-Za-z0-9_.-]+)(?:\s+"([^"]*)")?\s*$/.exec(cleaned)
+  if (!match) return undefined
+
+  const repo = match[1]!.trim()
+  const slug = match[2]!.trim()
+  const subagentType = match[3]!.trim()
+  const name = match[4]?.trim()
+  if (!repo || !slug || !subagentType) return undefined
+
+  return {
+    planKey: `${repo}|${slug}`,
+    repo,
+    slug,
+    subagentType,
+    ...(name ? { name } : {}),
+  }
+}
+
+export function parseSlicePrefix(description: string): { sliceId: string; assignment: string } | undefined {
+  const cleaned = sanitizeText(description)
+  if (!cleaned) return undefined
+
+  const match = /^([^\s:]+):(?:\s+(.*)|$)/.exec(cleaned)
+  if (!match) return undefined
+
+  const sliceId = match[1]!
+  const assignment = (match[2] ?? '').trim()
+  return { sliceId, assignment }
+}
+
+export function parseFirstLineStatus(subagentType: string, text: string): string | undefined {
+  const rawFirst = (text.split('\n')[0] ?? '').replace(/^\uFEFF/, '').replace(/\r$/, '').trim()
+  if (!rawFirst) return undefined
+
+  if (subagentType === 'architect' && /^STATUS:\s*\S/.test(rawFirst)) return rawFirst
+  if (subagentType === 'test-lead' && /^TEST-STATUS:\s*\S/.test(rawFirst)) return rawFirst
+  return undefined
+}
+
+export function parseSpecialistSliceLine(text: string): string | undefined {
+  const rawFirst = (text.split('\n')[0] ?? '').replace(/^\uFEFF/, '').replace(/\r$/, '').trim()
+  if (!rawFirst) return undefined
+
+  const match = /^SLICE:\s*([^\s(]+)(?:\s*\([^)]*\))?(?:\s.*)?$/.exec(rawFirst)
+  return match?.[1]
+}
+
+export function parseUnfencedBlockedLines(text: string): string[] {
+  const found: string[] = []
+  const seen = new Set<string>()
+  let fence: { ch: '`' | '~'; len: number } | null = null
+  const lines = text.split('\n')
+
+  for (let i = 0; i < lines.length; i++) {
+    let line = lines[i]!
+    if (i === 0) line = line.replace(/^\uFEFF/, '')
+    line = line.replace(/\r$/, '')
+
+    if (fence === null) {
+      const open = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+      if (open) {
+        const seq = open[1]!
+        const ch = seq[0] as '`' | '~'
+        const rest = open[2]!
+        if (ch === '~' || !rest.includes('`')) {
+          fence = { ch, len: seq.length }
+          continue
+        }
+      }
+    } else {
+      const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)
+      if (close) {
+        const seq = close[1]!
+        if (seq[0] === fence.ch && seq.length >= fence.len) {
+          fence = null
+        }
+      }
+      continue
+    }
+
+    const match = /^[ \t]*(?:[-*]\s+)?BLOCKED:[ \t]*(.+)$/.exec(line)
+    if (!match) continue
+
+    const token = match[1]!.trim().match(/^([^\s,:;]+)/)?.[1]
+    if (token && !seen.has(token)) {
+      seen.add(token)
+      found.push(token)
+    }
+  }
+
+  return found
+}
+
+function cloneGraph(raw: PipelineGraph): PipelineGraph {
+  const base = ensureGraph(raw)
+  const plans: Record<string, PlanRecord> = {}
+  for (const [k, v] of Object.entries(base.plans)) {
+    plans[k] = { ...v, roleKeys: [...v.roleKeys] }
+  }
+  const roles: Record<string, RoleRecord> = {}
+  for (const [k, v] of Object.entries(base.roles)) {
+    roles[k] = {
+      ...v,
+      agentIds: [...v.agentIds],
+      ...(v.unmatchedBlocked ? { unmatchedBlocked: [...v.unmatchedBlocked] } : {}),
+    }
+  }
+  const slices: Record<string, SliceRecord> = {}
+  for (const [k, v] of Object.entries(base.slices)) {
+    slices[k] = { ...v, attemptIds: [...v.attemptIds] }
+  }
+  const attempts: Record<string, AttemptRecord> = {}
+  for (const [k, v] of Object.entries(base.attempts)) {
+    attempts[k] = { ...v }
+  }
+  return {
+    plans,
+    planOrder: [...base.planOrder],
+    roles,
+    roleOrder: [...base.roleOrder],
+    slices,
+    sliceOrder: [...base.sliceOrder],
+    attempts,
+    pendingTasks: base.pendingTasks.map(t => ({ ...t })),
+    unresolvedSeq: base.unresolvedSeq,
+    spawnSeq: base.spawnSeq,
+  }
+}
+
+function ensurePlan(graph: PipelineGraph, repo: string, slug: string): PlanRecord {
+  const key = `${repo}|${slug}`
+  let plan = graph.plans[key]
+  if (!plan) {
+    plan = { key, repo, slug, roleKeys: [] }
+    graph.plans[key] = plan
+    graph.planOrder.push(key)
+  }
+  return plan
+}
+
+function findRoleByAgentId(graph: PipelineGraph, agentId: string): RoleRecord | undefined {
+  for (const key of graph.roleOrder) {
+    const role = graph.roles[key]
+    if (role && role.agentIds.includes(agentId)) return role
+  }
+  return undefined
+}
+
+function findSliceByAgentId(graph: PipelineGraph, agentId: string): SliceRecord | undefined {
+  for (const key of graph.sliceOrder) {
+    const slice = graph.slices[key]
+    if (slice && slice.attemptIds.includes(agentId)) return slice
+  }
+  return undefined
+}
+
+function recomputeSliceAttempts(graph: PipelineGraph, slice: SliceRecord): string[] {
+  slice.attemptIds.sort((a, b) => (graph.attempts[a]?.seq ?? 0) - (graph.attempts[b]?.seq ?? 0))
+  const supersededIds: string[] = []
+  const count = slice.attemptIds.length
+  for (let i = 0; i < count; i++) {
+    const id = slice.attemptIds[i]!
+    const att = graph.attempts[id]
+    if (!att) continue
+    att.number = i + 1
+    if (i < count - 1) {
+      if (att.status === 'completed') {
+        att.status = 'superseded'
+        supersededIds.push(id)
+      }
+    } else if (att.status === 'superseded') {
+      att.status = 'completed'
+    }
+  }
+  return supersededIds
+}
+
+function promoteNoSlugRole(graph: PipelineGraph, oldRole: RoleRecord, planKey: string): RoleRecord {
+  const targetKey = `${planKey}|${oldRole.subagentType}`
+  const plan = graph.plans[planKey]!
+  let targetRole = graph.roles[targetKey]
+
+  if (!targetRole) {
+    targetRole = {
+      key: targetKey,
+      planKey,
+      subagentType: oldRole.subagentType,
+      agentIds: [...oldRole.agentIds],
+      ...(oldRole.latestName !== undefined ? { latestName: oldRole.latestName } : {}),
+      ...(oldRole.statusText !== undefined ? { statusText: oldRole.statusText } : {}),
+      ...(oldRole.status !== undefined ? { status: oldRole.status } : {}),
+      ...(oldRole.unmatchedBlocked ? { unmatchedBlocked: [...oldRole.unmatchedBlocked] } : {}),
+    }
+    graph.roles[targetKey] = targetRole
+    const oldIdx = graph.roleOrder.indexOf(oldRole.key)
+    if (oldIdx >= 0) graph.roleOrder[oldIdx] = targetKey
+    else graph.roleOrder.push(targetKey)
+  } else {
+    for (const id of oldRole.agentIds) {
+      if (!targetRole.agentIds.includes(id)) targetRole.agentIds.push(id)
+    }
+    if (oldRole.latestName !== undefined) targetRole.latestName = oldRole.latestName
+    if (oldRole.status !== undefined) targetRole.status = oldRole.status
+    if (oldRole.statusText !== undefined) {
+      targetRole.statusText = oldRole.statusText
+    } else if (oldRole.status === 'running') {
+      delete targetRole.statusText
+    }
+    graph.roleOrder = graph.roleOrder.filter(k => k !== oldRole.key)
+  }
+
+  delete graph.roles[oldRole.key]
+  if (!plan.roleKeys.includes(targetKey)) plan.roleKeys.push(targetKey)
+
+  for (const sliceKey of [...graph.sliceOrder]) {
+    const slice = graph.slices[sliceKey]
+    if (!slice || slice.roleKey !== oldRole.key) continue
+
+    const suffix = slice.id !== undefined ? slice.id : `?:${slice.attemptIds[0] ?? sliceKey}`
+    const newSliceKey = `${targetKey}|${suffix}`
+    const existingTargetSlice = graph.slices[newSliceKey]
+
+    if (!existingTargetSlice) {
+      slice.key = newSliceKey
+      slice.roleKey = targetKey
+      slice.planKey = planKey
+      graph.slices[newSliceKey] = slice
+      const sIdx = graph.sliceOrder.indexOf(sliceKey)
+      if (sIdx >= 0) graph.sliceOrder[sIdx] = newSliceKey
+    } else {
+      const hasActive = slice.attemptIds.some(aid => {
+        const status = graph.attempts[aid]?.status
+        return status !== undefined && ACTIVE_STATUSES.has(status)
+      })
+      for (const aid of slice.attemptIds) {
+        if (!existingTargetSlice.attemptIds.includes(aid)) existingTargetSlice.attemptIds.push(aid)
+      }
+      if (slice.blocked) {
+        existingTargetSlice.blocked = true
+      } else if (hasActive) {
+        existingTargetSlice.blocked = false
+      }
+      recomputeSliceAttempts(graph, existingTargetSlice)
+      graph.sliceOrder = graph.sliceOrder.filter(k => k !== sliceKey)
+    }
+    delete graph.slices[sliceKey]
+  }
+
+  return targetRole
+}
+
+function attachLeadToGraph(
+  graph: PipelineGraph,
+  agentId: string,
+  subagentType: 'coding-lead' | 'test-lead',
+  name: string | undefined,
+  status: 'running' | 'completed' | 'failed' | 'stopped',
+): RoleRecord {
+  const pending =
+    graph.pendingTasks.find(t => !t.assignedAgentId && t.subagentType === subagentType && t.name !== undefined && t.name === name)
+    ?? graph.pendingTasks.find(t => !t.assignedAgentId && t.subagentType === subagentType && (t.name === undefined || name === undefined))
+
+  if (pending) {
+    pending.assignedAgentId = agentId
+    ensurePlan(graph, pending.repo, pending.slug)
+    const plan = graph.plans[pending.planKey]!
+    const roleKey = `${pending.planKey}|${subagentType}`
+    let role = graph.roles[roleKey]
+    if (!role) {
+      role = {
+        key: roleKey,
+        planKey: pending.planKey,
+        subagentType,
+        agentIds: [agentId],
+        ...(name !== undefined ? { latestName: name } : {}),
+        status,
+      }
+      graph.roles[roleKey] = role
+      graph.roleOrder.push(roleKey)
+    } else {
+      if (!role.agentIds.includes(agentId)) role.agentIds.push(agentId)
+      if (name !== undefined) role.latestName = name
+      role.status = status
+      delete role.statusText
+    }
+    if (!plan.roleKeys.includes(roleKey)) plan.roleKeys.push(roleKey)
+    return role
+  }
+
+  graph.unresolvedSeq += 1
+  const roleKey = `main|${subagentType}#${graph.unresolvedSeq}`
+  const role: RoleRecord = {
+    key: roleKey,
+    planKey: 'main',
+    subagentType,
+    noSlug: true,
+    agentIds: [agentId],
+    ...(name !== undefined ? { latestName: name } : {}),
+    status,
+  }
+  graph.roles[roleKey] = role
+  graph.roleOrder.push(roleKey)
+  return role
+}
+
+function attachTrackedRoleToGraph(
+  graph: PipelineGraph,
+  agentId: string,
+  subagentType: string,
+  name: string | undefined,
+  status: 'running' | 'completed' | 'failed' | 'stopped',
+): RoleRecord {
+  const roleKey = `main|${subagentType}`
+  let role = graph.roles[roleKey]
+  if (!role) {
+    role = {
+      key: roleKey,
+      planKey: 'main',
+      subagentType,
+      agentIds: [agentId],
+      ...(name !== undefined ? { latestName: name } : {}),
+      status,
+    }
+    graph.roles[roleKey] = role
+    graph.roleOrder.push(roleKey)
+  } else {
+    if (!role.agentIds.includes(agentId)) role.agentIds.push(agentId)
+    if (name !== undefined) role.latestName = name
+    role.status = status
+    delete role.statusText
+  }
+  return role
+}
+
+function attachSpecialistAttempt(
+  graph: PipelineGraph,
+  parentRole: RoleRecord,
+  input: {
+    agentId: string
+    subagentType: string
+    name?: string
+    description: string
+    status: AttemptStatus
+  },
+): NodeSpawnMeta {
+  const parsed = parseSlicePrefix(input.description)
+  const dispatchSliceId = parsed?.sliceId
+  const assignment = parsed ? parsed.assignment : sanitizeText(input.description)
+  const sliceKey = dispatchSliceId !== undefined
+    ? `${parentRole.key}|${dispatchSliceId}`
+    : `${parentRole.key}|?:${input.agentId}`
+
+  let slice = graph.slices[sliceKey]
+  if (!slice) {
+    slice = {
+      key: sliceKey,
+      ...(dispatchSliceId !== undefined ? { id: dispatchSliceId } : {}),
+      roleKey: parentRole.key,
+      planKey: parentRole.planKey,
+      leadType: parentRole.subagentType as 'coding-lead' | 'test-lead',
+      blocked: false,
+      attemptIds: [],
+    }
+    graph.slices[sliceKey] = slice
+    graph.sliceOrder.push(sliceKey)
+  } else if (ACTIVE_STATUSES.has(input.status)) {
+    slice.blocked = false
+  }
+
+  if (!slice.attemptIds.includes(input.agentId)) {
+    slice.attemptIds.push(input.agentId)
+  }
+
+  const seq = graph.attempts[input.agentId]?.seq ?? ++graph.spawnSeq
+  graph.attempts[input.agentId] = {
+    agentId: input.agentId,
+    seq,
+    number: slice.attemptIds.length,
+    subagentType: input.subagentType,
+    ...(input.name !== undefined ? { name: input.name } : {}),
+    description: input.description,
+    assignment,
+    ...(dispatchSliceId !== undefined ? { dispatchSliceId, sliceId: dispatchSliceId } : {}),
+    status: input.status,
+    runs: 1,
+  }
+
+  recomputeSliceAttempts(graph, slice)
+
+  return {
+    isSpecialist: true,
+    ...(dispatchSliceId !== undefined ? { sliceId: dispatchSliceId } : {}),
+    assignment,
+    attemptNumber: graph.attempts[input.agentId]!.number,
+  }
+}
+
+export function recordTaskCreate(raw: PipelineGraph, subject: string): PipelineGraph {
+  const parsed = parseTaskSubject(subject)
+  if (!parsed) return ensureGraph(raw)
+
+  const graph = cloneGraph(raw)
+  ensurePlan(graph, parsed.repo, parsed.slug)
+
+  // Check if a matching no-slug role was already spawned before TaskCreate (prefer exact name match)
+  let matchedNoSlug: RoleRecord | undefined
+  for (let i = graph.roleOrder.length - 1; i >= 0; i--) {
+    const role = graph.roles[graph.roleOrder[i]!]
+    if (!role || !role.noSlug || role.subagentType !== parsed.subagentType) continue
+    if (parsed.name && role.latestName === parsed.name) {
+      matchedNoSlug = role
+      break
+    }
+  }
+  if (!matchedNoSlug) {
+    for (let i = graph.roleOrder.length - 1; i >= 0; i--) {
+      const role = graph.roles[graph.roleOrder[i]!]
+      if (!role || !role.noSlug || role.subagentType !== parsed.subagentType) continue
+      if (parsed.name && role.latestName && role.latestName !== parsed.name) continue
+      matchedNoSlug = role
+      break
+    }
+  }
+
+  if (matchedNoSlug) {
+    promoteNoSlugRole(graph, matchedNoSlug, parsed.planKey)
+    graph.pendingTasks.push({
+      ...parsed,
+      assignedAgentId: matchedNoSlug.agentIds[matchedNoSlug.agentIds.length - 1],
+    })
+  } else {
+    graph.pendingTasks.push({ ...parsed })
+  }
+
+  return graph
+}
+
+export function recordAgentSpawn(raw: PipelineGraph, input: SpawnPipelineInput): { graph: PipelineGraph; nodeMeta: NodeSpawnMeta } {
+  const graph = cloneGraph(raw)
+
+  if (input.resumeAgentId !== undefined) {
+    const existingAttempt = graph.attempts[input.resumeAgentId]
+    if (existingAttempt) {
+      existingAttempt.status = 'running'
+      existingAttempt.runs += 1
+      return {
+        graph,
+        nodeMeta: {
+          isSpecialist: true,
+          sliceId: existingAttempt.sliceId,
+          assignment: existingAttempt.assignment,
+          attemptNumber: existingAttempt.number,
+          sliceMismatch: existingAttempt.sliceMismatch,
+        },
+      }
+    }
+
+    const existingRole = findRoleByAgentId(graph, input.resumeAgentId)
+    if (existingRole) {
+      existingRole.status = 'running'
+      return {
+        graph,
+        nodeMeta: {
+          isSpecialist: false,
+          ...(existingRole.statusText ? { roleStatus: existingRole.statusText } : {}),
+        },
+      }
+    }
+  }
+
+  // Top-level spawn
+  if (input.parentAgentId === undefined) {
+    if (isLeadType(input.subagentType)) {
+      attachLeadToGraph(graph, input.agentId, input.subagentType, input.name, 'running')
+    } else if (isTrackedTopLevelRole(input.subagentType)) {
+      attachTrackedRoleToGraph(graph, input.agentId, input.subagentType, input.name, 'running')
+    }
+
+    return { graph, nodeMeta: { isSpecialist: false } }
+  }
+
+  // Child spawn
+  const parentRole = findRoleByAgentId(graph, input.parentAgentId)
+  if (!parentRole || !isSpecialistForLead(parentRole.subagentType, input.subagentType)) {
+    return { graph, nodeMeta: { isSpecialist: false } }
+  }
+
+  const nodeMeta = attachSpecialistAttempt(graph, parentRole, {
+    agentId: input.agentId,
+    subagentType: input.subagentType,
+    ...(input.name !== undefined ? { name: input.name } : {}),
+    description: input.description,
+    status: 'running',
+  })
+  return { graph, nodeMeta }
+}
+
+export function recordAgentReport(raw: PipelineGraph, input: ReportPipelineInput): ReportPipelineOutcome {
+  const graph = cloneGraph(raw)
+  const supersededIds: string[] = []
+  let roleStatus: string | undefined
+  let updatedAttempt: ReportPipelineOutcome['updatedAttempt']
+
+  const att = graph.attempts[input.agentId]
+  if (att) {
+    att.status = input.status
+    const oldSlice = findSliceByAgentId(graph, input.agentId)
+    const reportSliceId = parseSpecialistSliceLine(input.text)
+
+    if (oldSlice && reportSliceId !== undefined && reportSliceId !== att.sliceId) {
+      const mismatch = att.dispatchSliceId !== undefined && reportSliceId !== att.dispatchSliceId
+        ? att.dispatchSliceId
+        : undefined
+      if (mismatch !== undefined) att.sliceMismatch = mismatch
+      else delete att.sliceMismatch
+      att.sliceId = reportSliceId
+
+      oldSlice.attemptIds = oldSlice.attemptIds.filter(id => id !== input.agentId)
+      if (oldSlice.attemptIds.length === 0) {
+        delete graph.slices[oldSlice.key]
+        graph.sliceOrder = graph.sliceOrder.filter(k => k !== oldSlice.key)
+      } else {
+        supersededIds.push(...recomputeSliceAttempts(graph, oldSlice))
+      }
+
+      const targetSliceKey = `${oldSlice.roleKey}|${reportSliceId}`
+      let targetSlice = graph.slices[targetSliceKey]
+      if (!targetSlice) {
+        targetSlice = {
+          key: targetSliceKey,
+          id: reportSliceId,
+          roleKey: oldSlice.roleKey,
+          planKey: oldSlice.planKey,
+          leadType: oldSlice.leadType,
+          blocked: false,
+          attemptIds: [],
+        }
+        graph.slices[targetSliceKey] = targetSlice
+        graph.sliceOrder.push(targetSliceKey)
+      }
+      if (!targetSlice.attemptIds.includes(input.agentId)) {
+        targetSlice.attemptIds.push(input.agentId)
+      }
+      supersededIds.push(...recomputeSliceAttempts(graph, targetSlice))
+    } else if (oldSlice) {
+      supersededIds.push(...recomputeSliceAttempts(graph, oldSlice))
+    }
+
+    updatedAttempt = {
+      agentId: att.agentId,
+      ...(att.sliceId !== undefined ? { sliceId: att.sliceId } : {}),
+      attemptNumber: att.number,
+      ...(att.sliceMismatch !== undefined ? { sliceMismatch: att.sliceMismatch } : {}),
+      status: att.status,
+    }
+  }
+
+  const role = findRoleByAgentId(graph, input.agentId)
+  if (role) {
+    role.status = input.status
+    const firstLine = parseFirstLineStatus(role.subagentType, input.text)
+    if (firstLine !== undefined) {
+      role.statusText = firstLine
+      roleStatus = firstLine
+    }
+
+    if (isLeadType(role.subagentType)) {
+      const blockedTokens = parseUnfencedBlockedLines(input.text)
+      for (const token of blockedTokens) {
+        const matchingSlice = graph.sliceOrder
+          .map(k => graph.slices[k])
+          .find(s => s && s.roleKey === role.key && s.id === token)
+        if (matchingSlice) {
+          matchingSlice.blocked = true
+        } else {
+          const list = role.unmatchedBlocked ?? []
+          if (!list.includes(token)) list.push(token)
+          role.unmatchedBlocked = list
+        }
+      }
+    }
+  }
+
+  return {
+    graph,
+    ...(roleStatus !== undefined ? { roleStatus } : {}),
+    ...(updatedAttempt !== undefined ? { updatedAttempt } : {}),
+    supersededIds: [...new Set(supersededIds)],
+  }
+}
+
+function mapListedStatus(status: string): 'running' | 'waiting' | 'idle' | 'completed' | 'failed' | 'stopped' {
+  switch (status) {
+    case 'waiting':
+      return 'waiting'
+    case 'idle':
+      return 'idle'
+    case 'completed':
+      return 'completed'
+    case 'failed':
+      return 'failed'
+    case 'killed':
+      return 'stopped'
+    default:
+      return 'running'
+  }
+}
+
+function mapRoleListedStatus(status: string): 'running' | 'completed' | 'failed' | 'stopped' {
+  const mapped = mapListedStatus(status)
+  return mapped === 'completed' || mapped === 'failed' || mapped === 'stopped' ? mapped : 'running'
+}
+
+export function reconcileGraphWithList(raw: PipelineGraph, listed: AgentInfo[]): PipelineGraph {
+  const graph = cloneGraph(raw)
+  const local = listed
+    .filter(agent => agent.kind === 'local_agent')
+    .sort((a, b) => a.startTime - b.startTime)
+  const byId = new Map(local.map(agent => [agent.id, agent] as const))
+
+  // Pass 1: Ensure top-level tracked roles exist and update status
+  for (const agent of local) {
+    if (agent.parentId !== undefined) continue
+    if (!isTrackedTopLevelRole(agent.type)) continue
+
+    const existingRole = findRoleByAgentId(graph, agent.id)
+    if (!existingRole) {
+      const mappedStatus = mapRoleListedStatus(agent.status)
+      if (isLeadType(agent.type)) {
+        attachLeadToGraph(graph, agent.id, agent.type, agent.name, mappedStatus)
+      } else {
+        attachTrackedRoleToGraph(graph, agent.id, agent.type, agent.name, mappedStatus)
+      }
+    } else if (existingRole.agentIds[existingRole.agentIds.length - 1] === agent.id) {
+      if (existingRole.status === 'running' || existingRole.status === undefined) {
+        const mapped = mapRoleListedStatus(agent.status)
+        if (mapped !== 'running') existingRole.status = mapped
+      }
+    }
+  }
+
+  // Pass 2: Ensure specialist children of tracked leads exist in the graph
+  for (const agent of local) {
+    if (agent.parentId === undefined) continue
+    const parentRole = findRoleByAgentId(graph, agent.parentId)
+    if (!parentRole || !isSpecialistForLead(parentRole.subagentType, agent.type)) continue
+
+    if (!graph.attempts[agent.id]) {
+      attachSpecialistAttempt(graph, parentRole, {
+        agentId: agent.id,
+        subagentType: agent.type,
+        ...(agent.name !== undefined ? { name: agent.name } : {}),
+        description: agent.description,
+        status: mapListedStatus(agent.status),
+      })
+    }
+  }
+
+  // Pass 3: Reconcile existing active attempts with live listing
+  for (const sliceKey of graph.sliceOrder) {
+    const slice = graph.slices[sliceKey]
+    if (!slice) continue
+    for (const id of slice.attemptIds) {
+      const att = graph.attempts[id]
+      if (!att || att.status === 'superseded') continue
+      const info = byId.get(id)
+      if (info && ACTIVE_STATUSES.has(att.status)) {
+        att.status = mapListedStatus(info.status)
+      }
+    }
+    recomputeSliceAttempts(graph, slice)
+  }
+
+  return graph
+}
+
+export function sliceStatus(slice: SliceRecord, attempts: Record<string, AttemptRecord>, role?: RoleRecord): string {
+  if (slice.blocked) return 'BLOCKED'
+
+  const list = slice.attemptIds.map(id => attempts[id]).filter((a): a is AttemptRecord => a !== undefined)
+  const anyActive = list.some(a => ACTIVE_STATUSES.has(a.status))
+
+  if (role?.status === 'completed') return 'done'
+  if (list.length > 1) {
+    if (anyActive) return `retried x${list.length}`
+    if (list[list.length - 1]?.status === 'completed') return 'done'
+    return `retried x${list.length}`
+  }
+  if (anyActive) return 'running'
+  if (list.some(a => a.status === 'completed')) return 'done'
+  return list[list.length - 1]?.status ?? 'running'
+}
+
+export function hasPipelineData(raw: PipelineGraph | undefined): boolean {
+  const graph = ensureGraph(raw)
+  if (graph.planOrder.length > 0 || graph.sliceOrder.length > 0) return true
+
+  return graph.roleOrder.some(k => {
+    const role = graph.roles[k]
+    return role !== undefined && (role.subagentType === 'architect' || isLeadType(role.subagentType))
+  })
+}
+
+export function specialistMetaFromList(info: AgentInfo, allAgents: AgentInfo[], previousNodes: AgentNode[]): {
+  isSpecialist: boolean
+  sliceId?: string
+  assignment?: string
+} {
+  if (!info.parentId) return { isSpecialist: false }
+
+  const parentListed = allAgents.find(a => a.id === info.parentId)
+  const parentPrev = previousNodes.find(n => n.id === info.parentId)
+  const parentType = parentListed?.type ?? parentPrev?.type
+  if (!parentType || !isSpecialistForLead(parentType, info.type)) return { isSpecialist: false }
+
+  const parsed = parseSlicePrefix(info.description)
+  return {
+    isSpecialist: true,
+    ...(parsed ? { sliceId: parsed.sliceId, assignment: parsed.assignment } : { assignment: sanitizeText(info.description) }),
+  }
+}

@@ -7,6 +7,74 @@ export type Identity = {
 
 export type AgentMessage = { dir: 'down' | 'up'; text: string; at?: number }
 
+export type AttemptStatus = 'running' | 'waiting' | 'idle' | 'completed' | 'failed' | 'stopped' | 'superseded'
+
+export type AttemptRecord = {
+  agentId: string
+  seq: number
+  number: number
+  subagentType: string
+  name?: string
+  description: string
+  assignment: string
+  dispatchSliceId?: string
+  sliceId?: string
+  sliceMismatch?: string
+  status: AttemptStatus
+  runs: number
+}
+
+export type SliceRecord = {
+  key: string
+  id?: string
+  roleKey: string
+  planKey: string
+  leadType: 'coding-lead' | 'test-lead'
+  blocked: boolean
+  attemptIds: string[]
+}
+
+export type RoleRecord = {
+  key: string
+  planKey: string
+  subagentType: string
+  noSlug?: boolean
+  agentIds: string[]
+  latestName?: string
+  statusText?: string
+  status?: 'running' | 'completed' | 'failed' | 'stopped'
+  unmatchedBlocked?: string[]
+}
+
+export type PlanRecord = {
+  key: string
+  repo: string
+  slug: string
+  roleKeys: string[]
+}
+
+export type PendingTaskSlug = {
+  planKey: string
+  repo: string
+  slug: string
+  subagentType: string
+  name?: string
+  assignedAgentId?: string
+}
+
+export type PipelineGraph = {
+  plans: Record<string, PlanRecord>
+  planOrder: string[]
+  roles: Record<string, RoleRecord>
+  roleOrder: string[]
+  slices: Record<string, SliceRecord>
+  sliceOrder: string[]
+  attempts: Record<string, AttemptRecord>
+  pendingTasks: PendingTaskSlug[]
+  unresolvedSeq: number
+  spawnSeq: number
+}
+
 export type AgentNode = {
   id: string
   parentId?: string
@@ -17,10 +85,24 @@ export type AgentNode = {
   message?: AgentMessage
   received?: AgentMessage
   finishedAt?: number
+  sliceId?: string
+  assignment?: string
+  isSpecialist?: boolean
+  attemptNumber?: number
+  sliceMismatch?: string
+  roleStatus?: string
 }
 
 declare module 'claude-code' {
   interface PluginState {
-    'flow-viewer': { identity: Identity; bossWorking: boolean; bossAgents: string[]; agentNodes: AgentNode[]; droppedIds: string[]; rootMessage: AgentMessage | null }
+    'flow-viewer': {
+      identity: Identity
+      bossWorking: boolean
+      bossAgents: string[]
+      agentNodes: AgentNode[]
+      droppedIds: string[]
+      rootMessage: AgentMessage | null
+      pipeline: PipelineGraph
+    }
   }
 }

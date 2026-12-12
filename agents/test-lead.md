@@ -129,7 +129,7 @@ Otherwise the slices run in sequence. Slices that touch the same file always run
 
 ## How to delegate
 
-Call `Agent` with `subagent_type` set to the slice's owner, a short `description`, and a `prompt` containing everything that specialist needs. Each specialist starts with a fresh context and sees nothing from this conversation. Paste into every prompt, in full:
+Call `Agent` with `subagent_type` set to the slice's owner, a short `description`, and a `prompt` containing everything that specialist needs. Start `description` with `<slice id>: <short assignment>`, copying the slice record's ID exactly (for example, `T-01: cover blank input`). Each specialist starts with a fresh context and sees nothing from this conversation. Paste into every prompt, in full:
 - the slice record;
 - the verbatim contract text for each behavior in the slice;
 - the Test Stack Profile block for the slice's root;

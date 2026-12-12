@@ -1,10 +1,22 @@
 import { atom, read, update } from 'claude-code'
 import type { AgentInfo, Elements, ElementTable, Hook, Register, RenderSurface } from 'claude-code'
-import type { AgentMessage, AgentNode } from '../types'
+import type { AgentMessage, AgentNode, PipelineGraph, SliceRecord } from '../types'
 import { CARD_ROWS, isPulseFault, nodeTree, overlayClock, packetOverlays, packetRoutes, subtreeSize } from './packetRoutes'
 import type { PacketRoute, PacketTransit } from './packetRoutes'
 import { expireFinished, expiryDimmed, finishedLifetime, stampFinished } from './expiry'
 import { createUsage } from './usage'
+import {
+  emptyGraph,
+  ensureGraph,
+  hasPipelineData,
+  reconcileGraphWithList,
+  recordAgentReport,
+  recordAgentSpawn,
+  recordTaskCreate,
+  sliceStatus,
+  specialistMetaFromList,
+} from './pipeline'
+import type { NodeSpawnMeta, ReportPipelineOutcome } from './pipeline'
 
 type Dollar = Parameters<Hook<'session.start'>>[0]
 
@@ -27,7 +39,7 @@ type AgentCard = {
 type TreeView = {
   columns: number
   children: Map<string, AgentNode[]>
-  status: (node: AgentNode) => AgentNode['status']
+  status: (node: AgentNode) => string
   color: (type: string) => string
   overlays: Map<string, PacketTransit[]>
   flash: Map<string, string>
@@ -48,6 +60,7 @@ const bossAgents = atom({ plugin: 'flow-viewer', key: 'bossAgents' } as const, [
 const agentNodes = atom({ plugin: 'flow-viewer', key: 'agentNodes' } as const, [] as AgentNode[])
 const droppedIds = atom({ plugin: 'flow-viewer', key: 'droppedIds' } as const, [] as string[])
 const rootMessage = atom({ plugin: 'flow-viewer', key: 'rootMessage' } as const, null)
+const pipeline = atom({ plugin: 'flow-viewer', key: 'pipeline' } as const, emptyGraph())
 const ACTIVE_AGENT_STATUSES = new Set(['pending', 'running', 'waiting'])
 const AGENT_COLORS = new Set(['red', 'blue', 'green', 'yellow', 'purple', 'orange', 'pink', 'cyan'])
 const NO_AGENT_COLOR = 'subtle'
@@ -207,7 +220,28 @@ async function changeNodes($: Dollar, change: (nodes: AgentNode[]) => AgentNode[
   await update($, agentNodes, nodes => change(nodes).map(node => stampFinished(node, now)))
 }
 
-function nodeOf(info: AgentInfo, previous?: AgentNode): AgentNode {
+function nodeOf(info: AgentInfo, previous?: AgentNode, allListed: AgentInfo[] = [], previousNodes: AgentNode[] = [], graph?: PipelineGraph): AgentNode {
+  const attempt = graph?.attempts[info.id]
+  const role = graph ? Object.values(graph.roles).find(r => r.agentIds.includes(info.id)) : undefined
+  const specialist = attempt
+    ? {
+      isSpecialist: true,
+      ...(attempt.sliceId !== undefined ? { sliceId: attempt.sliceId } : {}),
+      assignment: attempt.assignment,
+      attemptNumber: attempt.number,
+      ...(attempt.sliceMismatch !== undefined ? { sliceMismatch: attempt.sliceMismatch } : {}),
+    }
+    : previous?.isSpecialist !== undefined
+      ? {
+        isSpecialist: previous.isSpecialist,
+        ...(previous.sliceId !== undefined ? { sliceId: previous.sliceId } : {}),
+        ...(previous.assignment !== undefined ? { assignment: previous.assignment } : {}),
+        ...(previous.attemptNumber !== undefined ? { attemptNumber: previous.attemptNumber } : {}),
+        ...(previous.sliceMismatch !== undefined ? { sliceMismatch: previous.sliceMismatch } : {}),
+      }
+      : specialistMetaFromList(info, allListed, previousNodes)
+  const roleStatus = role?.statusText ?? previous?.roleStatus
+
   return {
     id: info.id,
     ...(info.parentId === undefined ? {} : { parentId: info.parentId }),
@@ -218,25 +252,39 @@ function nodeOf(info: AgentInfo, previous?: AgentNode): AgentNode {
     ...(previous?.message === undefined ? {} : { message: previous.message }),
     ...(previous?.received === undefined ? {} : { received: previous.received }),
     ...(previous?.finishedAt === undefined ? {} : { finishedAt: previous.finishedAt }),
+    ...(roleStatus === undefined ? {} : { roleStatus }),
+    ...specialist,
   }
 }
 
-function rebuildNodes(previous: AgentNode[], listed: AgentInfo[], dropped: string[]): AgentNode[] {
+function rebuildNodes(previous: AgentNode[], listed: AgentInfo[], dropped: string[], graph?: PipelineGraph): AgentNode[] {
   const local = listed.filter(agent => agent.kind === 'local_agent')
   const byId = new Map(local.map(agent => [agent.id, agent] as const))
   const known = new Set(previous.map(node => node.id))
   const kept = previous.flatMap(node => {
     const info = byId.get(node.id)
-    if (info) return [nodeOf(info, node)]
+    if (info) return [nodeOf(info, node, local, previous, graph)]
 
     return FINISHED_NODE_STATUSES.has(node.status) ? [node] : []
   })
   const added = local
     .filter(agent => !known.has(agent.id) && (!dropped.includes(agent.id) || ACTIVE_AGENT_STATUSES.has(agent.status)))
     .sort((a, b) => a.startTime - b.startTime)
-    .map(agent => nodeOf(agent))
+    .map(agent => nodeOf(agent, undefined, local, previous, graph))
 
   return [...kept, ...added]
+}
+
+function syncNodeAttempt(node: AgentNode, graph: PipelineGraph): AgentNode {
+  const att = graph.attempts[node.id]
+  if (!att) return node
+  const { sliceMismatch: _prevMismatch, ...rest } = node
+  return {
+    ...rest,
+    ...(att.sliceId !== undefined ? { sliceId: att.sliceId } : {}),
+    attemptNumber: att.number,
+    ...(att.sliceMismatch !== undefined ? { sliceMismatch: att.sliceMismatch } : {}),
+  }
 }
 
 function fit(text: string, columns: number): string {
@@ -268,21 +316,42 @@ function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node:
   const title = displayName(node.name ?? '') || displayName(node.type) || 'agent'
   const label = displayName(node.label)
   const message = inlineMessage(node)
-  const row1 = `${type} · ${status}`
-  const row2 = label || '(no description)'
+  const effectiveStatus = node.roleStatus ?? status
+  const row1 = node.isSpecialist && node.attemptNumber !== undefined
+    ? `${type} · #${node.attemptNumber} · ${effectiveStatus}`
+    : `${type} · ${effectiveStatus}`
+  const row2 = node.isSpecialist
+    ? (() => {
+      const sliceTag = node.sliceId ?? 'slice ?'
+      const assignmentText = node.assignment !== undefined ? node.assignment : label
+      const mismatchTag = node.sliceMismatch ? `slice mismatch (${node.sliceMismatch})` : undefined
+      return [sliceTag, mismatchTag, assignmentText || (mismatchTag || node.sliceId ? undefined : '(no description)')]
+        .filter((part): part is string => Boolean(part))
+        .join(' · ')
+    })()
+    : (label || '(no description)')
   const statusColor = status === 'failed' ? 'error' : undefined
   const row3 = message === undefined
     ? ''
     : `${message.dir === 'down' ? '▶' : '◀'} ${message.text || (message.dir === 'down' ? '(no prompt)' : '(no text)')}`
 
   const drawable = width >= 11
-    && [title, displayName(node.type), label, (message?.text ?? '').replace(/…$/, '')].every(text => PRINTABLE.test(text))
+    && [
+      title,
+      displayName(node.type),
+      label,
+      node.sliceId ?? '',
+      node.assignment ?? '',
+      node.sliceMismatch ?? '',
+      node.roleStatus ?? '',
+      (message?.text ?? '').replace(/…$/, ''),
+    ].every(text => PRINTABLE.test(text))
   if (!drawable) {
     return (
       <Box key={key} flexDirection="column" borderStyle="round" borderColor={arrivalColor ?? borderColor} borderDimColor={dimmed}>
         <Text wrap="truncate-end" dimColor={dimmed}>
           <Text bold>{title}</Text>
-          <Text color={statusColor}>{title !== type ? ` · ${type} · ${status}` : ` · ${status}`}</Text>
+          <Text color={statusColor}>{title !== type ? ` · ${row1}` : ` · ${row1.replace(/^[^·]+ · /, '')}`}</Text>
         </Text>
         <Text wrap="truncate-end" dimColor={dimmed}>{row2}</Text>
         <Text wrap="truncate-end" dimColor={dimmed}>{row3 || ' '}</Text>
@@ -310,6 +379,71 @@ function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node:
         <Text>{fit(row3, cells)}</Text>
         <Text color={borderColor}>{` │\n╰${'─'.repeat(inside)}╯`}</Text>
       </Text>
+    </Box>
+  )
+}
+
+function renderPipeline({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, graph: PipelineGraph) {
+  if (!hasPipelineData(graph)) return null
+
+  const renderRole = (roleKey: string) => {
+    const role = graph.roles[roleKey]
+    if (!role) return null
+    const roleSlices = graph.sliceOrder
+      .map(k => graph.slices[k])
+      .filter((s): s is SliceRecord => s !== undefined && s.roleKey === roleKey)
+    const roleState = role.statusText ?? role.status ?? 'running'
+    const roleTitle = [
+      role.subagentType,
+      role.latestName ? `"${role.latestName}"` : undefined,
+      role.noSlug ? '(no slug)' : undefined,
+    ].filter(Boolean).join(' ')
+
+    return (
+      <Box key={`role-${roleKey}`} flexDirection="column">
+        <Text wrap="truncate-end">{`  ${roleTitle} · ${roleState}`}</Text>
+        {role.unmatchedBlocked?.length ? (
+          <Text wrap="truncate-end" color="error">{`    BLOCKED (unmatched): ${role.unmatchedBlocked.join(', ')}`}</Text>
+        ) : null}
+        {roleSlices.map(slice => {
+          const sLabel = slice.id ? `slice ${slice.id}` : 'slice ?'
+          const sState = sliceStatus(slice, graph.attempts, role)
+          return (
+            <Box key={`slice-${slice.key}`} flexDirection="column">
+              <Text wrap="truncate-end">{`    ${sLabel} · ${sState}`}</Text>
+              {slice.attemptIds.map(aid => {
+                const att = graph.attempts[aid]
+                if (!att) return null
+                const mismatch = att.sliceMismatch ? ` · slice mismatch (${att.sliceMismatch})` : ''
+                const dispName = att.name ? ` "${att.name}"` : ''
+                return (
+                  <Box key={`attempt-${aid}`} flexDirection="row">
+                    <Text wrap="truncate-end">{`      #${att.number} ${att.subagentType}${dispName} disp ${att.agentId} · ${att.status}${mismatch}`}</Text>
+                  </Box>
+                )
+              })}
+            </Box>
+          )
+        })}
+      </Box>
+    )
+  }
+
+  const mainRoles = graph.roleOrder.filter(k => graph.roles[k]?.planKey === 'main')
+
+  return (
+    <Box key="pipeline" flexDirection="column">
+      {mainRoles.map(renderRole)}
+      {graph.planOrder.map(planKey => {
+        const plan = graph.plans[planKey]
+        if (!plan) return null
+        return (
+          <Box key={`plan-${planKey}`} flexDirection="column">
+            <Text bold wrap="truncate-end">{`plan ${planKey}`}</Text>
+            {plan.roleKeys.map(renderRole)}
+          </Box>
+        )
+      })}
     </Box>
   )
 }
@@ -563,9 +697,14 @@ export const register: Register = (on, options) => {
         .filter(agent => agent.kind === 'local_agent' && ACTIVE_AGENT_STATUSES.has(agent.status) && agent.parentId === undefined)
         .map(agent => agent.id)
       await update($, bossAgents, () => activeChildren)
+      let currentGraph: PipelineGraph | undefined
+      await update($, pipeline, current => {
+        currentGraph = reconcileGraphWithList(current, listed)
+        return currentGraph
+      })
       const dropped = await read($, droppedIds)
       const now = await optional(() => $.clock.now())
-      await changeNodes($, nodes => rebuildNodes(nodes, listed, dropped), now)
+      await changeNodes($, nodes => rebuildNodes(nodes, listed, dropped, currentGraph), now)
       const revived = listed
         .filter(agent => agent.kind === 'local_agent' && dropped.includes(agent.id) && ACTIVE_AGENT_STATUSES.has(agent.status))
         .map(agent => agent.id)
@@ -621,6 +760,7 @@ export const register: Register = (on, options) => {
           .filter(agent => agent.kind === 'local_agent' && ACTIVE_AGENT_STATUSES.has(agent.status) && agent.parentId === undefined)
           .map(agent => agent.id)
         await update($, bossAgents, tracked => tracked.filter(id => activeChildren.includes(id)))
+        await update($, pipeline, current => reconcileGraphWithList(current, listed))
         const now = await optional(() => $.clock.now())
         await changeNodes($, nodes => reconcileNodes(nodes, listed), now)
         await queueDeliveries($, flow)
@@ -630,6 +770,32 @@ export const register: Register = (on, options) => {
 
     const result = await next(e)
     $.ui.invalidate('ui.render')
+    return result
+  })
+
+  on('tool.call', { tool: 'TaskCreate' }, async ($, e, next) => {
+    const result = await next(e)
+    if (e.agentId === undefined && !('deny' in result) && !result.isError) {
+      const task = typeof result.result === 'object' && result.result !== null && 'task' in result.result
+        ? (result.result as { task?: { subject?: unknown } }).task
+        : undefined
+      const subject = typeof task?.subject === 'string' && task.subject.trim()
+        ? task.subject
+        : str(e.subject)
+      if (subject) {
+        let updatedGraph: PipelineGraph | undefined
+        await update($, pipeline, current => {
+          updatedGraph = recordTaskCreate(current, subject)
+          return updatedGraph
+        })
+        if (updatedGraph) {
+          const synced = updatedGraph
+          await changeNodes($, nodes => nodes.map(node => syncNodeAttempt(node, synced)))
+        }
+        $.ui.invalidate('ui.render')
+      }
+    }
+
     return result
   })
 
@@ -644,10 +810,38 @@ export const register: Register = (on, options) => {
       const text = snippet(str(e.prompt))
       const at = await optional(() => $.clock.now())
       const message: AgentMessage = { dir: 'down', text, ...(at === undefined ? {} : { at }) }
+
+      let spawnMeta: NodeSpawnMeta = { isSpecialist: false }
+      await update($, pipeline, current => {
+        const nextPipeline = recordAgentSpawn(current, {
+          agentId,
+          ...(typeof e.parentAgentId === 'string' ? { parentAgentId: e.parentAgentId } : {}),
+          subagentType: str(e.subagentType),
+          ...(typeof e.name === 'string' ? { name: e.name } : {}),
+          description: str(e.description),
+          ...(typeof e.resume?.agentId === 'string' ? { resumeAgentId: e.resume.agentId } : {}),
+        })
+        spawnMeta = nextPipeline.nodeMeta
+        return nextPipeline.graph
+      })
+
       await changeNodes($, previous => (previous.some(node => node.id === agentId)
-        ? previous.map(node => (node.id === agentId
-          ? { ...node, status: 'running', ...(text ? { message } : {}), ...(at === undefined ? { received: message } : {}) }
-          : node))
+        ? previous.map(node => {
+          if (node.id !== agentId) return node
+          const { roleStatus: _prevRoleStatus, sliceMismatch: _prevMismatch, ...rest } = node
+          return {
+            ...rest,
+            status: 'running',
+            ...(text ? { message } : {}),
+            ...(at === undefined ? { received: message } : {}),
+            isSpecialist: spawnMeta.isSpecialist,
+            ...(spawnMeta.sliceId !== undefined ? { sliceId: spawnMeta.sliceId } : {}),
+            ...(spawnMeta.assignment !== undefined ? { assignment: spawnMeta.assignment } : {}),
+            ...(spawnMeta.attemptNumber !== undefined ? { attemptNumber: spawnMeta.attemptNumber } : {}),
+            ...(spawnMeta.sliceMismatch !== undefined ? { sliceMismatch: spawnMeta.sliceMismatch } : {}),
+            ...(spawnMeta.roleStatus !== undefined ? { roleStatus: spawnMeta.roleStatus } : {}),
+          }
+        })
         : [
           ...previous,
           {
@@ -659,6 +853,12 @@ export const register: Register = (on, options) => {
             status: 'running',
             message,
             ...(at === undefined ? { received: message } : {}),
+            isSpecialist: spawnMeta.isSpecialist,
+            ...(spawnMeta.sliceId !== undefined ? { sliceId: spawnMeta.sliceId } : {}),
+            ...(spawnMeta.assignment !== undefined ? { assignment: spawnMeta.assignment } : {}),
+            ...(spawnMeta.attemptNumber !== undefined ? { attemptNumber: spawnMeta.attemptNumber } : {}),
+            ...(spawnMeta.sliceMismatch !== undefined ? { sliceMismatch: spawnMeta.sliceMismatch } : {}),
+            ...(spawnMeta.roleStatus !== undefined ? { roleStatus: spawnMeta.roleStatus } : {}),
           },
         ]), at)
       await update($, droppedIds, ids => (ids.includes(agentId) ? ids.filter(id => id !== agentId) : ids))
@@ -678,7 +878,34 @@ export const register: Register = (on, options) => {
     const result = await next(e)
     const at = await optional(() => $.clock.now())
     const message: AgentMessage = { dir: 'up', text: snippet(str(e.text)), ...(at === undefined ? {} : { at }) }
-    await changeNodes($, nodes => nodes.map(node => (node.id === e.agentId ? { ...node, status: e.status, message } : node)), at)
+
+    let outcome: ReportPipelineOutcome | undefined
+    await update($, pipeline, current => {
+      outcome = recordAgentReport(current, {
+        agentId: e.agentId,
+        subagentType: str(e.subagentType),
+        status: e.status,
+        text: str(e.text),
+      })
+      return outcome.graph
+    })
+
+    await changeNodes($, nodes => nodes.map(node => {
+      if (node.id !== e.agentId) {
+        return outcome ? syncNodeAttempt(node, outcome.graph) : node
+      }
+      const updated = outcome?.updatedAttempt
+      const { sliceMismatch: _prevMismatch, ...rest } = node
+      return {
+        ...rest,
+        status: e.status,
+        message,
+        ...(outcome?.roleStatus !== undefined ? { roleStatus: outcome.roleStatus } : {}),
+        ...(updated?.sliceId !== undefined ? { sliceId: updated.sliceId } : {}),
+        ...(updated?.attemptNumber !== undefined ? { attemptNumber: updated.attemptNumber } : {}),
+        ...(updated?.sliceMismatch !== undefined ? { sliceMismatch: updated.sliceMismatch } : {}),
+      }
+    }), at)
     if (at === undefined) {
       const sender = (await read($, agentNodes)).find(node => node.id === e.agentId)
       if (sender) await deliverMessage($, sender, message)
@@ -748,6 +975,7 @@ export const register: Register = (on, options) => {
     const tracked = await read($, bossAgents)
     const rootType = id.classicAgentType || id.infoAgentType || 'boss'
     const nodes = await read($, agentNodes)
+    const graph = ensureGraph(await read($, pipeline))
     const latestRootMessage = await read($, rootMessage)
     const listed = await optional(() => $.agent.list())
     const live = new Map(Array.isArray(listed) ? listed.filter(agent => agent.kind === 'local_agent').map(agent => [agent.id, agent] as const) : [])
@@ -767,6 +995,8 @@ export const register: Register = (on, options) => {
       columns,
       children,
       status: node => {
+        const attempt = graph.attempts[node.id]
+        if (attempt?.status === 'superseded') return 'superseded'
         const info = UNFINISHED_NODE_STATUSES.has(node.status) ? live.get(node.id) : undefined
         return info ? nodeStatus(info.status) : node.status
       },
@@ -806,6 +1036,7 @@ export const register: Register = (on, options) => {
         <Box key="tree" flexDirection="column" overflowY="scroll">
           {topLevel.map((node, index) => renderBranch(elements, view, node, 1, index === topLevel.length - 1))}
         </Box>
+        {renderPipeline(elements, graph)}
       </Box>
     )
   })

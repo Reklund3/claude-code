@@ -59,17 +59,36 @@ case "$agent" in
     first_line=${first_line%"${first_line##*[![:space:]]}"}
     counts=$(awk '
       NR == 1 { next }
-      /^ ? ? ?(```|~~~)/ {
-        if (infence) {
-          if (insec && fopen && nonblank > 0) fenced = 1
-          infence = 0; fopen = 0
+      {
+        sub(/\r$/, "")
+        if (fence_ch == "") {
+          if (match($0, /^ ? ? ?(```(`)*|~~~(~)*)/)) {
+            seq = substr($0, RSTART, RLENGTH)
+            sub(/^ +/, "", seq)
+            ch = substr(seq, 1, 1)
+            rest = substr($0, RSTART + RLENGTH)
+            if (ch == "~" || index(rest, "`") == 0) {
+              fence_ch = ch
+              fence_len = length(seq)
+              if (insec) { fopen = 1; nonblank = 0 }
+              next
+            }
+          }
         } else {
-          infence = 1
-          if (insec) { fopen = 1; nonblank = 0 }
+          if (match($0, /^ ? ? ?(```(`)*|~~~(~)*)[ \t]*$/)) {
+            seq = substr($0, RSTART, RLENGTH)
+            sub(/^ +/, "", seq)
+            sub(/[ \t]+$/, "", seq)
+            if (substr(seq, 1, 1) == fence_ch && length(seq) >= fence_len) {
+              if (insec && fopen && nonblank > 0) fenced = 1
+              fence_ch = ""; fence_len = 0; fopen = 0
+              next
+            }
+          }
+          if (/[^ \t\r]/) nonblank++
+          next
         }
-        next
       }
-      infence { if (/[^ \t\r]/) nonblank++; next }
       /^[ \t]*([-*] )?BLOCKED:/ { nb++ }
       /^[ \t]*([-*] )?GAP:/ { ng++ }
       /^## Verification[ \t]*$/ { verif = 1; insec = 1; next }

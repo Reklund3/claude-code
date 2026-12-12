@@ -246,14 +246,15 @@ Commit `54aafff` passed 152 native tests on Claude Code 2.1.345 and the TypeScri
 ## 7. Out of scope
 - The fork-layer view as drawn in mockup (c), top half: fork counts, scores, sharp/split routing.
 - Advisor advice text and advisor token totals.
-- Progress percentages and an effort meter.
+- Progress percentages.
+- Effort display on the cards is in scope (flow-viewer-later-phases-2026-12-06.md, section 13). It is text only, with no meter glyphs.
 - Model-name claims from the graphic.
 - A static diagram, an HTML report, or a published page.
 - Changes to `scripts/sync-claude-config.sh`.
 - Sharing the mod.
 - `mutation-tester`.
 - Any blocking, denying, or rewriting of tool calls, spawns, or reports.
-- Status-line counts, advisor markers, the session log, slices and attempts, and $.store persistence (later phases).
+- Status-line counts, the session log, and $.store persistence (later phases).
 
 ## 8. Open risks
 - **R1, glance question.** The user chose (a). Phase three answers it at agent level (cards and lines), not at slice or attempt level.
@@ -288,14 +289,14 @@ Source: the plugin-authoring skill bundled with Claude Code (SKILL.md and refere
 - Phase one (shipped, 0f9ec21): /agentflow-kenobi toggles the pane; the pane shows the session name (only when a custom name is set) and the root agent; an always-on identity status line. Tests B-01 to B-19.
 - Phase two, round A (shipped, da7a161; WIP 47b796b): the Boss card reads "working" or "idle", counting background agents through $.agent.list(); one flat card per active agent; the pane_columns setting (default 96, min 24). Tests B-20 to B-37. Then 2337112 indented child cards one level under their parent (B-39).
 - Phase three implemented the tree of nested cards in `09b71c0` and hardened agent tracking in `2fc7e12`. The native Detailed Cards port landed in `fc9f5ef`, with the overlay fault test follow-up in `54aafff`.
+- Phase four, slice and attempt tracking (shipped, f6d8427).
+- Advisor markers: built in 82598ca. The live check is not run yet.
+- Effort on the cards: designed, not built (flow-viewer-later-phases-2026-12-06.md, section 13).
+- Pipeline history: designed, not built (flow-viewer-later-phases-2026-12-06.md, section 14).
 
 ### Next phase
 
-Phase four is **slice and attempt tracking**. The recommended first slice is to make both leads begin specialist dispatch descriptions with `<slice id>: ` and display that ID on the existing agent card. A dispatch such as `S3: parse header` should show `S3` and retain the assignment text. A specialist dispatch without a usable ID shows `slice ?`. The first slice can run with Task tools disabled.
-
-Then distinguish a retry with a fresh agent ID from a resume of the same agent. Keep attempt metadata for the session after its visible card expires so a later retry can still attach to its slice. Add plan-slug grouping and report-based blocked annotations once those identities are reliable.
-
-Advisor markers, the session log, status-line counts, and cross-session persistence remain in the [later-phase plan](flow-viewer-later-phases-2026-12-06.md).
+Open items are listed in section 14 of the [later-phase plan](flow-viewer-later-phases-2026-12-06.md); effort on the cards is section 13 of the same document.
 
 ### Live checks
 1. With boss set only by the "agent" setting and no --agent flag, do agent_type on classic.SessionStart and $.session.info().agentType both read "boss"? Does not block the build.

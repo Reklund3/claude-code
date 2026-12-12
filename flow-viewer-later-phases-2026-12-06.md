@@ -241,12 +241,54 @@ These came out of the advisor markers design (revision 2, the architect's report
 
 ## 13. Effort level on the pane
 
-The screenshot at `/Users/kenobi/Desktop/Screenshot 2026-10-21 at 10.33.02 PM.png` shows an effort level on the main session box ("effort ▮▮▮▮ high"). Plan section 7 excludes "an effort meter". Building this item would revise that exclusion. Nothing here is designed.
+The screenshot at `/Users/kenobi/Desktop/Screenshot 2026-10-21 at 10.33.02 PM.png` shows an effort level on the main session box.
 
-What the repo and the API give us, as of the 2026-12-11 check:
+- Status: designed, not built. The design is revision 2 of the architect's plan (architect-effort-cards, 2026-12-12). No tests have been written, and no test-lead has run. Base commit: 82598ca.
+- What it shows: every card, the Boss card and each agent card, has an effort label on its bottom border, right-aligned. No row is added. Text only, with no meter glyphs.
+- Label rule: after a card's first turn, it shows the turn value only, for example `effort high`. Before its first turn, it shows the configured level dimmed as `effort set C`. There is no `(set X)` suffix.
+- Boss card: the level its main loop requested (`TurnStepInput.effort`), before any cap.
+- Subagent cards: `lastRequest.effort`, which is after any cap.
+- Scenarios: B-163 to B-183, in the revision 2 contract. The earlier effort design (B-121 to B-143) is retired, and those IDs are not reused.
+- Verified from the Claude Code docs: frontmatter `effort` applies to a subagent. It overrides the session level, but not `CLAUDE_CODE_EFFORT_LEVEL`. A per-invocation Agent `effort` parameter overrides the field. The main-session precedence list has no frontmatter step. Haiku 5.5 defaults to `medium`. An unsupported level falls back to the highest supported level at or below it.
+- Unverified: whether `effort: xhigh` in agents/boss.md applies under `claude --agent boss`. Live check L1 settles it. Run `claude --agent boss` with no `--effort` and no `CLAUDE_CODE_EFFORT_LEVEL`. Compare `/effort status` and `! echo $CLAUDE_EFFORT` with the Boss card's label. Until that check runs, the pre-turn `effort set xhigh` label rests on this unverified claim. The user chose to keep the label.
+- Code references: the frontmatter reader is at `mods/flow-viewer/hooks/register.tsx:127-160` (colour at 127-143, per-type cache at 145-160, directory search at 106-125). The earlier citation `register.tsx:108-119` is stale.
+- Test note for the next phase: in B-178, the row `lastRequest medium` at width 11 has a tail of 11 dashes and `╯`. That cannot match, because a plain width-11 border has 9 dashes. Assert the full border instead, as the note under the outline says. The other no-label rows are correct.
+- Sequence: live check L1 (user), then the test-lead on the contract (not started), then the coding-lead, then pipeline history after effort.
 
-- **Configured effort.** Each agent definition sets `effort:` in its frontmatter (`agents/*.md:5`): boss `xhigh`; architect, coder, docs, parameter-tester, and test-writer `high`; coding-lead, gherkin-writer, mutation-tester, and test-lead `medium`. The mod already reads a `color:` line from the same frontmatter (`register.tsx:108-119`), so reading `effort:` is mechanically similar.
-- **Measured effort.** The generated declarations (build 2.1.346) expose the effort an agent actually runs at: `AgentInfo.effort` (`index.d.ts` 283-290), `AgentInfo.lastRequest.effort` (309-313 and 550-556), and `TurnStepInput.effort` for each request, main or subagent (22062-22071). `agent.spawn` has no effort field.
-- **Open: whether frontmatter is honored.** A call, an environment variable, the session, or the model can override the frontmatter value, and a model can cap it. Whether `effort: xhigh` in `boss.md` takes effect under `--agent boss` is unverified. A docs lookup on this is pending.
+## 14. Open items
 
-Open questions for the design: show configured effort, measured effort, or both; and whether the main session's effort comes from `turn.step` alone. The advisor markers design already reads `turn.step`, so measured main effort would cost little to add there.
+**Advisor markers** (built in 82598ca; not verified live). Each item below is open, with no decision yet:
+- The live check of the advisor markers (tests 1 to 4 from the user's test plan), which the user runs.
+- The dedupe key. The code uses loop plus id (`advisor.ts`, `addMarkers`). Contract B-112 says id alone, and B-112 is the reason for the change. Decide whether to keep loop plus id and update the contract, or revert.
+- Blocked-before-done order. `advisor.ts:150` checks blocked before before-done. Contract B-110 expects the reverse. Decide which to keep.
+- The single `lastLeadReport` slot. B-95 row 16 pins that a READY report overwrites a BLOCKED one. Decide whether that is intended.
+- The global 200-marker cap. It applies across all loops, not per loop.
+- `addMarkers` (`advisor.ts:166`) never sets `endedAt` on a later copy of a marker.
+- Stale `running` attempts can silence the before-done marker for the session (`pipeline.ts:777-788`). This has the same root as the hide-completed rows that stay stuck. Needs a live check.
+- A duplicate lead report overwrites BLOCKED with `blocked: false` (`register.tsx:985-994`). Needs a live check.
+- Fork spawns count as main dispatches. `register.tsx:896` has no fork exclusion. Unknown whether `agent.spawn` carries a fork flag.
+- `isPersonPrompt` rejects `drop: undefined`.
+- The revision 4 advisor contract is not in the repo. Its text survives only in the kit tests (B-73 to B-120, B-144, B-145).
+- The `/rewind` row in B-120 conflicts with item 3 in section 12. It is a kit test only, not verified live.
+- The boss.md line citations in the contract and this document are off by one since the colour line was removed.
+- The header comments in the advisor test files say "Written before the implementation exists", which is now stale.
+- `advisor-review-2026-12-12.md` is untracked in the repo root. The user has not decided whether to keep it.
+
+**Pipeline history** (B-146 to B-162; designed, not built; the design is not in this repo). These are the architect's proposed defaults. The user has not confirmed them:
+- Keep `disp <agentId>`: yes.
+- A slice mismatch keeps a completed row: no.
+- A vanished lead's role line is marked stopped: no.
+- Completed role lines hide: no.
+- A completed row with an advisor marker stays visible: yes.
+- The user chose "keep the rows but hide completed".
+
+**Effort** (designed; see section 13):
+- The live check L1.
+- The pre-turn Boss `effort set` label, which the user chose to keep. It may need changing after L1.
+- The B-178 width-11 row correction.
+- The six questions from the earlier effort draft are retired. Revision 2 replaces them.
+
+**Other ideas, not designed**:
+- Pane snippets: whether to keep showing the first 120 characters of prompt and report text on cards. The security low finding is at `register.tsx:812` and `:880`. The user has not decided.
+- A countdown to the 5-hour session reset beside the usage figure. Feasibility is unchecked.
+- Proposed agent-definition rules, not approved: a lead must not end its turn while specialists are pending, and a `PENDING:` line. They would go in `agents/coding-lead.md` and `agents/test-lead.md`.

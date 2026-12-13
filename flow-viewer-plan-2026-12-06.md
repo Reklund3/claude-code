@@ -293,7 +293,7 @@ Source: the plugin-authoring skill bundled with Claude Code (SKILL.md and refere
 - Phase four, slice and attempt tracking (shipped, f6d8427).
 - Advisor markers: built in 82598ca. The live check is not run yet.
 - Effort on the cards: built (flow-viewer-later-phases-2026-12-06.md, section 13).
-- Pipeline history: designed, not built (flow-viewer-later-phases-2026-12-06.md, section 14).
+- Pipeline history: built (flow-viewer-later-phases-2026-12-06.md, section 16).
 
 ### Next phase
 

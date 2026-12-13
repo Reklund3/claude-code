@@ -2,7 +2,7 @@
 // B-176 (only known levels and whole-number budgets count as effort, read from
 // the Boss's agent file), B-178 (the label shortens by whole words as the card
 // narrows) and B-179 (a label that cannot fit whole is left out, never cut).
-// Written before the implementation exists.
+// The tests run against the implemented effort feature and are expected to pass.
 //
 // The harness and helpers come from hooks/harness.ts. This file imports nothing
 // of the effort feature: it drives the real pane through `register` (the kit

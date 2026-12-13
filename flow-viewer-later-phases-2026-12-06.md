@@ -234,7 +234,7 @@ The screenshot at `/Users/kenobi/Desktop/Screenshot 2026-10-21 at 10.33.02 PM.pn
 - Scenarios: B-163 to B-183, in the revision 2 contract. The earlier effort design (B-121 to B-143) is retired, and those IDs are not reused.
 - Verified from the Claude Code docs: frontmatter `effort` applies to a subagent. It overrides the session level, but not `CLAUDE_CODE_EFFORT_LEVEL`. A per-invocation Agent `effort` parameter overrides the field. The main-session precedence list has no frontmatter step. Haiku 5.5 defaults to `medium`. An unsupported level falls back to the highest supported level at or below it.
 - Unverified: whether `effort: xhigh` in agents/boss.md applies under `claude --agent boss`. Live check L1 settles it. Run `claude --agent boss` with no `--effort` and no `CLAUDE_CODE_EFFORT_LEVEL`. Compare `/effort status` and `! echo $CLAUDE_EFFORT` with the Boss card's label. Until that check runs, the pre-turn `effort set xhigh` label rests on this unverified claim. The user chose to keep the label.
-- Code references: the frontmatter reader is at `mods/flow-viewer/hooks/register.tsx:134-181` (`roleField` at 134-137, `roleRecord` at 141-156, role cache at 158-181, directory search at 113-132). The earlier citation `register.tsx:108-119` is stale.
+- Code references: the frontmatter reader is in `mods/flow-viewer/hooks/register.tsx` (`roleField`, `roleRecord`, the role cache in `RoleCache` and `roleEntry`, and the directory search in `roleDirectories`). The earlier line citation is replaced by these names.
 - Sequence: the test-lead and the coding-lead are done. Only the live check L1 (user) remains, then pipeline history after effort.
 
 ### 13.1 Contract (revision 2)
@@ -395,7 +395,7 @@ Feature: Effort on the Flow Viewer cards
       | "lastRequest" "medium"                    | 19    | " effort medium ─╯"      |
       | "lastRequest" "medium"                    | 18    | " medium ─╯"             |
       | "lastRequest" "medium"                    | 12    | " medium ─╯"             |
-      | "lastRequest" "medium"                    | 11    | "───────────╯"           |
+      | "lastRequest" "medium"                    | 11    | "╰─────────╯"            |
       | "lastRequest" "low"                       | 16    | " effort low ─╯"         |
       | "lastRequest" "low"                       | 15    | " low ─╯"                |
       | "effort" "high", no "lastRequest"         | 21    | " effort set high ─╯"    |
@@ -423,16 +423,18 @@ Feature: Effort on the Flow Viewer cards
     Then its first text row contains no "effort"
 
   Scenario: B-182 The Boss card fallback shows effort between status and message
-    Given the session runs as agent "boss" and a main step ran with effort "high"
+    Given the session runs as an agent whose type is non-ASCII (for example "Résumé"), and a main step ran with effort "high"
     And the Boss card is drawn as a bordered Box
     When the pane is drawn
     Then the Boss card's row reads the name, the status, " · effort high", then the message
 
   Scenario: B-183 An expiring card's label dims with the card
-    Given card "a-1" has completed with turn value "high" and is in its last tenth of life with motion on
+    Given card "a-1" has completed with turn value "high" and is in the last 10% of its life, bounded to 2 to 5 seconds (2 seconds at the default 10-second TTL), with motion on
     When the pane is drawn
     Then the label "effort high" is inside the card's dimmed text
 ```
+
+A plain-border row asserts the whole border, because its tail would be longer than the border.
 
 ## 14. Open items
 
@@ -444,7 +446,7 @@ Closed:
 - The single `lastLeadReport` slot: decided by the user. A BLOCKED lead report stays held until the same lead reports again or a new main dispatch starts.
 - The global 200-marker cap: kept global.
 - `addMarkers` `endedAt`: a later copy now fills `endedAt` on the stored marker (B-195).
-- Fork spawns: a fork enters `bossAgents` but is not a main dispatch (`register.tsx:988-992`, `e.fork !== true && str(e.subagentType) !== 'fork'`; `index.d.ts:689` `fork: boolean`; B-193).
+- Fork spawns: a fork enters `bossAgents` but is not a main dispatch (the fork guard in the `agent.spawn` handler in `register.tsx`, `e.fork !== true && str(e.subagentType) !== 'fork'`; `index.d.ts:689` `fork: boolean`; B-193).
 - `isPersonPrompt` with `drop: undefined`: it now counts as a person prompt (B-108).
 - The revision 4 advisor contract not being in the repo: the revision 5 contract is in section 15.
 - The `/rewind` row conflict: resolved by the section 12 item 3 rewrite.
@@ -454,11 +456,11 @@ Closed:
 
 Open:
 - The live check of the advisor markers (tests 1 to 4 from the user's test plan), which the user runs.
-- A duplicate `agent.report` overwriting a held BLOCKED report (S2). The `recordLeadReport` call is at `register.tsx:1085-1091`, in the `agent.report` handler. Needs a live check.
-- The known live problem: stale `running` attempts can silence the before-done marker for the session (`pipeline.ts` Pass 2b at 776-784 and Pass 3 at 787-797; the earlier citation `pipeline.ts:777-788` is stale). It has the same root as the hide-completed rows that stay stuck. Needs a live check; see section 15, "Known live problem".
+- A duplicate `agent.report` overwriting a held BLOCKED report (S2). The `recordLeadReport` call is in the `agent.report` handler in `register.tsx`. Needs a live check.
+- The known live problem: stale `running` attempts can silence the before-done marker for the session (Pass 2b and Pass 3 of `reconcileGraphWithList` in `pipeline.ts`; the earlier line citation is replaced by these names). It has the same root as the hide-completed rows that stay stuck. Needs a live check; see section 15, "Known live problem".
 - Open decisions O-B, O-C and O-D are set to the architect's defaults, with no code change: a running fork counts as open work; an expired card keeps the raw loop id; two blocked leads is an accepted limit.
 
-**Pipeline history** (built, B-146 to B-162 and B-184 to B-192; 503 tests pass). Pipeline rows hide finished rows and settle agents that left the listing (see section 16). The code is in `mods/flow-viewer/hooks/pipeline.ts` and `register.tsx`. The decided defaults:
+**Pipeline history** (built, B-146 to B-162 and B-184 to B-192; 514 tests pass). Pipeline rows hide finished rows and settle agents that left the listing (see section 16). The code is in `mods/flow-viewer/hooks/pipeline.ts` and `register.tsx`. The decided defaults:
 - Keep `disp <agentId>`: yes.
 - A slice mismatch keeps a completed row: no.
 - A vanished lead's role line is marked stopped: yes. The user decided. The rule covers every tracked role, not only leads.
@@ -466,7 +468,7 @@ Open:
 - A completed row with an advisor marker stays visible: yes.
 - A record stopped by absence does not revert if a later listing names its agent as active. A later report or resume overrides it.
 - A plan header with no role yet stays visible.
-- Known limit: a stuck lead still listed as idle or waiting stays running (`mapRoleListedStatus` keeps it running). This change only settles leads absent from the listing (`pipeline.ts` Pass 2b at 776-784 and Pass 3 at 787-797). See section 15, "Known live problem".
+- Known limit: a stuck lead still listed as idle or waiting stays running (`mapRoleListedStatus` keeps it running). This change only settles leads absent from the listing (Pass 2b and Pass 3 of `reconcileGraphWithList` in `pipeline.ts`). See section 15, "Known live problem".
 
 **Effort** (built, reviewed and tested; see section 13):
 - The live check L1.
@@ -478,13 +480,13 @@ Open:
 - Side requests: `TurnStepInput.agentId` is absent only on the main loop. The declarations say the engine's own forks (compaction, memory) carry agent ids that no list names, so those forks do not reach the Boss value. Title generation and other side requests are not documented as `turn.step` events. No live check yet.
 
 **Other ideas, not designed**:
-- Pane snippets: whether to keep showing the first 120 characters of prompt and report text on cards. The security low finding is at the two `snippet()` calls, `register.tsx:985` (spawn prompt) and `:1057` (report text); `SNIPPET` is at `:78` and `snippet()` at `:253`. The user has not decided.
+- Pane snippets: whether to keep showing the first 120 characters of prompt and report text on cards. The security low finding is at the two `snippet()` calls in `register.tsx`: the `agent.spawn` handler (spawn prompt) and the `agent.report` handler (report text). The `SNIPPET` constant and the `snippet()` helper are also in `register.tsx`. The user has not decided.
 - A countdown to the 5-hour session reset beside the usage figure. Feasibility is unchecked.
 - Proposed agent-definition rules, not approved: a lead must not end its turn while specialists are pending, and a `PENDING:` line. They would go in `agents/coding-lead.md` and `agents/test-lead.md`.
 
 ## 15. Advisor markers contract (revision 5)
 
-This is the architect's revision 5 contract (against HEAD e255b57; built; 503 tests pass). Open decisions O-B, O-C and O-D are set to the architect's defaults with no code change: a running fork counts as open work; an expired card keeps the raw loop id; two blocked leads is an accepted limit. O-A is decided by the user: a BLOCKED lead report stays held until the same lead reports again or a new main dispatch starts.
+This is the architect's revision 5 contract (against HEAD e255b57; built; 514 tests pass). Open decisions O-B, O-C and O-D are set to the architect's defaults with no code change: a running fork counts as open work; an expired card keeps the raw loop id; two blocked leads is an accepted limit. O-A is decided by the user: a BLOCKED lead report stays held until the same lead reports again or a new main dispatch starts.
 
 ### Contract, revision 5
 
@@ -499,13 +501,13 @@ This is the architect's revision 5 contract (against HEAD e255b57; built; 503 te
 - **This feature:** B-73 to B-75, B-95 to B-120, B-144, B-145, B-193 to B-195.
 
 **Definitions:**
-- **"Main is boss":** `classicAgentType || infoAgentType` equals `boss` (register.tsx:874).
+- **"Main is boss":** `classicAgentType || infoAgentType` equals `boss` (the `turn.step` advisor hook in `register.tsx`).
 - **"Main spawned" / "a main dispatch":** an `agent.spawn` whose result has an `agentId`, with no `parentAgentId`, no `isTeammate`, no `workflow`, `fork !== true`, and `subagentType !== "fork"`. Resumes count.
 - **"Main has not spawned since":** `lastLeadReport.mainSpawnSeq === mainSpawnSeq`.
 - **"A lead report":** an `agent.report` where either of these holds:
   - the graph role for `agentId` is `coding-lead` or `test-lead`;
-  - there is no such role, the report is top-level, and its `subagentType` is a lead type (register.tsx:1079-1083).
-- **"The held BLOCKED report":** a lead report with an unfenced `BLOCKED:` line (pipeline.ts:165-209). A later lead report does **not** replace it when all of these hold:
+  - there is no such role, the report is top-level, and its `subagentType` is a lead type (the `agent.report` handler in `register.tsx`).
+- **"The held BLOCKED report":** a lead report with an unfenced `BLOCKED:` line (`parseUnfencedBlockedLines` in `pipeline.ts`). A later lead report does **not** replace it when all of these hold:
   - the held report is still current: main has not spawned since;
   - the new report comes from a different `agentId`;
   - the new report has no unfenced `BLOCKED:` line.
@@ -894,9 +896,9 @@ Feature: Flow viewer shows advisor markers
 |---|---|---|
 | `agents/boss.md` | No `color:` line (1-8). | None. |
 | `mods/flow-viewer/types/index.d.ts` | `advisor: AdvisorState` (110); `AdvisorReason`, `AdvisorMarker`, `AdvisorState` (116-135). | None. |
-| `mods/flow-viewer/hooks/advisor.ts` | Built. | `recordLeadReport` (83-96), `isPersonPrompt` (102), `addMarkers` (160-171). |
-| `mods/flow-viewer/hooks/register.tsx` | Built. | Fork guard around `recordMainSpawn` (988-990). |
-| `mods/flow-viewer/hooks/pipeline.ts` | Exports `ACTIVE_STATUSES` (62), `parseUnfencedBlockedLines` (165), `findRoleByAgentId` (258). | None. Section 5 is reported, not designed. |
+| `mods/flow-viewer/hooks/advisor.ts` | Built. | `recordLeadReport`, `isPersonPrompt`, `addMarkers`. |
+| `mods/flow-viewer/hooks/register.tsx` | Built. | Fork guard around `recordMainSpawn` in the `agent.spawn` handler. |
+| `mods/flow-viewer/hooks/pipeline.ts` | Exports `ACTIVE_STATUSES`, `parseUnfencedBlockedLines`, `findRoleByAgentId`. | None. Section 5 is reported, not designed. |
 | `mods/flow-viewer/hooks/advisor-*.test.tsx` | 3 files. | Stale headers; B-95 row 16 label; the new and changed rows (2.8). |
 
 #### 2.2 Types (unchanged; types/index.d.ts:116-135)
@@ -913,78 +915,78 @@ export type AdvisorState = {
 }
 ```
 
-#### 2.3 `hooks/advisor.ts`, function by function (current lines)
+#### 2.3 `hooks/advisor.ts`, function by function
 
-- `MARKER_CAP = 200` (4). `emptyAdvisor` (14-16).
-- `ensureAdvisor` (40-73), with `readMarker` (22-38). Behaviour is B-144. A valid state comes back deep-equal.
-- `recordMainSpawn` (75-81): `mainSpawnSeq + 1`; adds the type to `mainDispatched` once.
-- **`recordLeadReport` (83-96). CHANGE (O-A).** Replace the body with:
+- `MARKER_CAP = 200`. `emptyAdvisor`.
+- `ensureAdvisor`, with `readMarker`. Behaviour is B-144. A valid state comes back deep-equal.
+- `recordMainSpawn`: `mainSpawnSeq + 1`; adds the type to `mainDispatched` once.
+- **`recordLeadReport`. CHANGE (O-A).** Replace the body with:
   ```ts
   const blocked = parseUnfencedBlockedLines(report.text).length > 0
   const held = s.lastLeadReport
   if (held && held.blocked && held.mainSpawnSeq === s.mainSpawnSeq && held.agentId !== report.agentId && !blocked) return s
   return { ...s, lastLeadReport: { agentId: report.agentId, subagentType: report.subagentType, blocked, mainSpawnSeq: s.mainSpawnSeq } }
   ```
-  - The `held.mainSpawnSeq === s.mainSpawnSeq` clause is required. Without it, a stale BLOCKED report would block every later report from another lead.
+  - The `held.mainSpawnSeq === s.mainSpawnSeq` clause keeps the state tidy. `classifyAdvisor` already refuses a stale held report, so the clause is not visible on the pane.
   - "A new dispatch starts" means a main dispatch, which bumps `mainSpawnSeq` (forks excluded).
   - "The same lead" means the same `agentId`. A resumed lead keeps its id, but a resume is itself a dispatch.
-- **`isPersonPrompt` (98-104). CHANGE.** Line 102 becomes `if (isRecord(result) && result.drop !== undefined) return false`. Basis: index.d.ts:14343 (`drop?: undefined`) and 14353 (`drop: string`).
-- `startRequest` (106-112): `requestSeq + 1`; clears `mainDispatched` only when all work is finished.
-- `swapBound` (114-116): matches index.d.ts:17592-17604.
-- `resetConversation` (118-126):
+- **`isPersonPrompt`. CHANGE.** The `drop` check becomes `if (isRecord(result) && result.drop !== undefined) return false`. Basis: index.d.ts:14343 (`drop?: undefined`) and 14353 (`drop: string`).
+- `startRequest`: `requestSeq + 1`; clears `mainDispatched` only when all work is finished.
+- `swapBound`: matches index.d.ts:17592-17604.
+- `resetConversation`:
   - `requestSeq + 1`;
   - `mainDispatched = []`;
   - deletes `lastLeadReport`;
   - removes markers whose loop is `main`;
   - keeps `mainSpawnSeq` and every other loop's markers.
-- `advisorUses` (128-131): entries whose `name` is exactly `advisor`.
-- `allFinished` (133-138): the three clauses at 134, 135 and 136.
-- `classifyAdvisor` (140-158):
-  1. A loop other than `main`, or a main loop that is not boss, gives unclassified (148).
-  2. **Blocked-slice first** (150), per boss.md:124.
-  3. Then before-done (151-156), per boss.md:125: all work is finished and `mainDispatched` includes one of architect, test-lead, coding-lead or coder.
-  4. Otherwise unclassified (157).
-- **`addMarkers` (160-171). CHANGE (B-195).**
-  - The key stays `loop + '\u0000' + id` (161; settled, B-100 and B-112).
-  - On a seen key, `continue` (166) is replaced by: if the held marker has no `endedAt` and the incoming one has one, set `endedAt` on the held marker in place. Keep its reason, `turnId`, `stepIndex`, `requestSeq` and position.
+- `advisorUses`: entries whose `name` is exactly `advisor`.
+- `allFinished`: its three clauses (open main agents, active attempts, running roles).
+- `classifyAdvisor`:
+  1. A loop other than `main`, or a main loop that is not boss, gives unclassified.
+  2. **Blocked-slice first**, per boss.md:124.
+  3. Then before-done, per boss.md:125: all work is finished and `mainDispatched` includes one of architect, test-lead, coding-lead or coder.
+  4. Otherwise unclassified.
+- **`addMarkers`. CHANGE (B-195).**
+  - The key stays `loop + '\u0000' + id` (settled, B-100 and B-112).
+  - On a seen key, `continue` is replaced by: if the held marker has no `endedAt` and the incoming one has one, set `endedAt` on the held marker in place. Keep its reason, `turnId`, `stepIndex`, `requestSeq` and position.
   - This holds whether the held copy was stored earlier or earlier in the same batch.
-  - Then append the unseen markers and keep the newest 200 (170).
-- `markerText` (173-178):
+  - Then append the unseen markers and keep the newest 200.
+- `markerText`:
   - one marker: `advisor · <reason>`;
   - more: `advisor x<k> · <latest reason>`;
   - either form gets ` · no result` when the latest marker has no `endedAt`.
-- `advisorColor` (180-187): the first free `<c>_FOR_SUBAGENTS_ONLY` in the order at line 10, else `warning`.
+- `advisorColor`: the first free `<c>_FOR_SUBAGENTS_ONLY` in the order of `COLOR_ORDER`, else `warning`.
 
-#### 2.4 Hook integration (`register.tsx`, current lines)
+#### 2.4 Hook integration (`register.tsx`)
 
-1. **Atom** at 93. **Shared reset helper** `resetAdvisorConversation` at 101-104.
-2. **`session.start`** (793-845): `update($, advisor, s => ensureAdvisor(s))` at 834-836, before `return next(e)` at 844. It never resets: it fires on every reload (index.d.ts:6758-6760), and `$.state` survives a reload (4916-4918).
-3. **`classic.SessionStart`** (847-862): calls the reset helper for sources `clear`, `resume` and `fork` (858; sources at index.d.ts:18352). `compact` and `startup` reset nothing.
-4. **`turn.step`**, the advisor hook (864-891):
-   - an async generator, `yield* next(e)` (865);
-   - `loop = e.agentId ?? 'main'` (873; index.d.ts:22077-22085);
-   - one reason per step (875); markers built at 876-885; `addMarkers` at 886; invalidate at 887.
-   - The effort `turn.step` hook (893-903) is separate.
-5. **`prompt.submit`** (905-915).
-6. **`session.load`** (917-925). It is needed because `classic.SessionStart` has no source for a rewind (index.d.ts:18352, 17563-17571, 6830-6837).
-7. **`agent.spawn`** (983-1055). **CHANGE.** Inside the condition at 986, keep the `bossAgents` add (987). Call `recordMainSpawn` (989) only when `e.fork !== true && str(e.subagentType) !== 'fork'`.
+1. **Atom** `advisor`. **Shared reset helper** `resetAdvisorConversation`.
+2. **`session.start`**: `update($, advisor, s => ensureAdvisor(s))`, before `return next(e)`. It never resets: it fires on every reload (index.d.ts:6758-6760), and `$.state` survives a reload (4916-4918).
+3. **`classic.SessionStart`**: calls the reset helper for sources `clear`, `resume` and `fork` (sources at index.d.ts:18352). `compact` and `startup` reset nothing.
+4. **`turn.step`**, the advisor hook:
+   - an async generator, `yield* next(e)`;
+   - `loop = e.agentId ?? 'main'` (index.d.ts:22077-22085);
+   - one reason per step; markers built; `addMarkers`; invalidate.
+   - The effort `turn.step` hook is separate.
+5. **`prompt.submit`**.
+6. **`session.load`**. It is needed because `classic.SessionStart` has no source for a rewind (index.d.ts:18352, 17563-17571, 6830-6837).
+7. **`agent.spawn`**. **CHANGE.** Inside the top-level condition, keep the `bossAgents` add. Call `recordMainSpawn` only when `e.fork !== true && str(e.subagentType) !== 'fork'`.
    - Both checks are declared: `fork` at index.d.ts:689, and the type `fork` at 615-616 and 648.
    - The type check also covers a kit that does not set `fork`.
    - A fork still enters `bossAgents`; see O-B.
-8. **`agent.report`** (1057-1117):
-   - removes the agent from `bossAgents` first (1058-1060);
-   - detects a lead report (1079-1083) and calls `recordLeadReport` (1084-1088);
-   - returns `result` (1116).
+8. **`agent.report`**:
+   - removes the agent from `bossAgents` first;
+   - detects a lead report and calls `recordLeadReport`;
+   - returns `result`.
 
-#### 2.5 Drawing (current lines)
+#### 2.5 Drawing (the `ui.render` Pane handler and `renderPipeline`, in `register.tsx`)
 
-- **Main markers:** `<Box key="advisor-main">` after the Boss card (1255-1266), at 1267-1271.
-- **Pipeline markers:** markers whose loop is a role or an attempt (1195), passed to `renderPipeline` (1275).
-  - The section draws when graph data exists or a role carries a marker (485; B-194).
-  - Role line: 498, 508-510. A completed role with a marker stays shown (pipeline.ts:837).
-  - Attempt row: 525, 529-531.
-- **Other loops:** one line per loop (1196-1206, 1276-1282): `advisor · agent <name> · <reason>`. The name comes from the node in `agentNodes`, or the raw loop id once the node has gone (1204-1205; B-104).
-- **Color:** `advisorColor` over `[rootType, ...node types]`, mapped through `colors`, with `subtle` as the fallback (1192).
+- **Main markers:** `<Box key="advisor-main">` after the Boss card.
+- **Pipeline markers:** markers whose loop is a role or an attempt, passed to `renderPipeline`.
+  - The section draws when graph data exists or a role carries a marker (the early return in `renderPipeline`; B-194).
+  - Role line: `renderRole` in `renderPipeline`. A completed role with a marker stays shown (`roleShown` in `pipeline.ts`).
+  - Attempt row: the attempt rows inside `renderRole`.
+- **Other loops:** one line per loop: `advisor · agent <name> · <reason>`. The name comes from the node in `agentNodes`, or the raw loop id once the node has gone (B-104).
+- **Color:** `advisorColor` over `[rootType, ...node types]`, mapped through `colors`, with `subtle` as the fallback.
 
 #### 2.6 Invariants
 
@@ -999,7 +1001,7 @@ export type AdvisorState = {
 |---|---|---|---|---|---|---|---|
 | Person prompt, all work finished | `prompt.submit` | cleared | kept | kept | kept | kept | B-108 |
 | Person prompt, work open | same | carried | kept | kept | kept | kept | B-109, B-110 |
-| Main dispatch (resume included) | `agent.spawn` (register.tsx:986) | +type | a held BLOCKED report goes stale | +1 | kept | kept | B-95 |
+| Main dispatch (resume included) | `agent.spawn` handler in register.tsx | +type | a held BLOCKED report goes stale | +1 | kept | kept | B-95 |
 | Fork | `agent.spawn` with `fork` (index.d.ts:689) | kept | kept | kept | kept | kept | B-193 |
 | Lead report | `agent.report` | kept | per the O-A rule | kept | kept | kept | B-95 rows 16, 18-20 |
 | Bound `session.load` | index.d.ts:6830-6837, 17563-17604 | cleared | cleared | kept | cleared | kept | B-119, B-120; Part 5 |
@@ -1012,8 +1014,8 @@ export type AdvisorState = {
 #### 2.8 Tests and commands
 
 **Code changes, one coding slice:**
-- advisor.ts:83-96, :102 and :160-171.
-- register.tsx:988-990.
+- `recordLeadReport`, `isPersonPrompt` and `addMarkers` in advisor.ts.
+- The fork guard in the `agent.spawn` handler in register.tsx.
 
 **Test changes:**
 - **Stale headers:** advisor-markers.test.tsx:5; advisor-params.test.tsx:10; advisor-units.test.tsx:3-7. The units file's lines 13-15 already describe the built state.
@@ -1052,19 +1054,19 @@ Add:
 
 A lead that the engine still lists as `idle` or `waiting`, and that has not reported, stays `running` in the pipeline. `allFinished` then returns false, and the before-done marker stays silent. The cause has three paths, one for each `allFinished` clause:
 
-- **Roles (advisor.ts:136).**
-  - `mapRoleListedStatus` (pipeline.ts:726-729) maps everything except completed, failed and stopped to `running`.
-  - Pass 1 changes a role's status only when the mapped value is not `running` (pipeline.ts:751-755).
-  - Pass 2b (pipeline.ts:776-784, commit e255b57) stops only roles whose latest agent is absent from the listing.
-- **Attempts (advisor.ts:135).**
-  - `ACTIVE_STATUSES` includes `idle` and `waiting` (pipeline.ts:62).
-  - `mapListedStatus` keeps them (pipeline.ts:709-724), and Pass 3 writes them back (pipeline.ts:787-797).
-- **Top-level dispatches (advisor.ts:134).**
-  - `ACTIVE_AGENT_STATUSES` includes `waiting` (register.tsx:95).
-  - `turn.complete` keeps listed active ids in `bossAgents` (register.tsx:940-943), and `session.start` rebuilds the list the same way (805-810).
-  - Only a top-level `agent.report` removes an id (register.tsx:1058-1060).
+- **Roles (the running-roles clause of `allFinished` in `advisor.ts`).**
+  - `mapRoleListedStatus` in `pipeline.ts` maps everything except completed, failed and stopped to `running`.
+  - Pass 1 changes a role's status only when the mapped value is not `running` (Pass 1 of `reconcileGraphWithList` in `pipeline.ts`).
+  - Pass 2b of `reconcileGraphWithList` (commit e255b57) stops only roles whose latest agent is absent from the listing.
+- **Attempts (the active-attempts clause of `allFinished` in `advisor.ts`).**
+  - `ACTIVE_STATUSES` includes `idle` and `waiting` (in `pipeline.ts`).
+  - `mapListedStatus` in `pipeline.ts` keeps them, and Pass 3 of `reconcileGraphWithList` writes them back.
+- **Top-level dispatches (the open-main-agents clause of `allFinished` in `advisor.ts`).**
+  - `ACTIVE_AGENT_STATUSES` includes `waiting` (in `register.tsx`).
+  - The `turn.complete` handler in `register.tsx` keeps listed active ids in `bossAgents`, and the `session.start` handler rebuilds the list the same way.
+  - Only a top-level `agent.report` removes an id (the `agent.report` handler in `register.tsx`).
 
-Any report clears the stuck state: it sets the role and attempt status (pipeline.ts:623, 677). The later-phases §14 known limit (line 284) is the same root. Its citation `pipeline.ts:777-788` (line 266) is stale: Pass 2b is 776-784 and Pass 3 is 787-797. This needs a live check (Part 3 step 13). No pipeline change is designed here.
+Any report clears the stuck state: it sets the role and attempt status (both in `recordAgentReport` in `pipeline.ts`). The later-phases §14 known limit is the same root. Its earlier line citation is replaced by the names Pass 2b and Pass 3 of `reconcileGraphWithList` in `pipeline.ts`. This needs a live check (Part 3 step 13). No pipeline change is designed here.
 
 ## 16. Pipeline history rows (B-146 to B-162, B-184 to B-192)
 

@@ -4,9 +4,9 @@
 // the card's bottom border: the configured level, dimmed, as "effort set C"
 // before the card's first turn, and the turn value, "effort R", after.
 //
-// Written before the implementation exists. The effort feature adds nothing to
-// the engine's side, so these tests drive the real mod through the engine's own
-// events and read the drawn pane:
+// These tests drive the real mod, which implements the effort label. The effort
+// feature adds nothing to the engine's side, so they use the engine's own events
+// and read the drawn pane:
 //   - the listing (`$.agent.list()`) carries an agent's configured `effort` and
 //     its `lastRequest.effort`;
 //   - the Boss card's configured effort is the `effort:` line of boss.md, read

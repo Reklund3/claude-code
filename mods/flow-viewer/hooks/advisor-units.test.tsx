@@ -4,18 +4,17 @@
 // `swapBound(result: unknown): boolean`, true only for an object whose `id` is a
 // non-empty string and whose `skip` is `undefined`, and
 // `ensureAdvisor(raw: unknown): AdvisorState`. Both are pure, so this file needs no
-// harness. Rows for the contract's revision 5 additions are written ahead of the
-// implementation, so they may fail until it lands.
+// harness. The tests run against hooks/advisor.ts, which implements them.
 //
 // Every Examples row is its own test, named `B-119 row <n>: <result> -> swapBound
 // answers <bound>` or `B-144 row <n>: <input> -> <output>`, so a failing row names
 // itself in the runner's output.
 //
-// hooks/advisor.ts exists and exports swapBound and ensureAdvisor, and each row
-// prints its own name. A dynamic import() is not an alternative to the static
+// hooks/advisor.ts exports swapBound and ensureAdvisor (and the other pure helpers
+// the rows below import), and each row prints its own name. A dynamic import() is not an alternative to the static
 // import: the runner refuses it.
 import { expect, test } from 'claude-code/testing'
-import { ensureAdvisor, swapBound } from './advisor'
+import { addMarkers, ensureAdvisor, isPersonPrompt, recordLeadReport, swapBound } from './advisor'
 
 // Scenario Outline: B-119 Only a bound session.load result counts as a swap
 const ROWS: { result: any; shown: string; bound: boolean }[] = [
@@ -116,4 +115,62 @@ ENSURE_ROWS.forEach((row, i) => {
   test(`B-144 row ${i + 1}: ${row.shown} -> ${row.result}`, () => {
     expect(ensureAdvisor(row.input)).toEqual(row.output)
   })
+})
+
+// B-95 (held-BLOCKED rule): a BLOCKED report from one lead stays held at the current
+// mainSpawnSeq unless that same lead reports again, another lead reports BLOCKED, or
+// main spawns.
+const heldState = (extra: any = {}): any => validState([], { lastLeadReport: REPORT, ...extra })
+
+test('B-95 recordLeadReport: the same lead reports again, clean -> the held report is replaced', () => {
+  const next = recordLeadReport(heldState(), { agentId: 'a1', subagentType: 'coding-lead', text: 'Summary\nAll slices done' })
+  expect(next.lastLeadReport).toEqual({ agentId: 'a1', subagentType: 'coding-lead', blocked: false, mainSpawnSeq: 4 })
+})
+
+test('B-95 recordLeadReport: another lead reports clean -> the held BLOCKED report is kept', () => {
+  const s = heldState()
+  expect(recordLeadReport(s, { agentId: 'b2', subagentType: 'test-lead', text: 'TEST-STATUS: READY' })).toEqual(s)
+})
+
+test('B-95 recordLeadReport: another lead reports BLOCKED -> the held report is replaced', () => {
+  const next = recordLeadReport(heldState(), { agentId: 'b2', subagentType: 'test-lead', text: 'TEST-STATUS: BLOCKED\nBLOCKED: S3' })
+  expect(next.lastLeadReport).toEqual({ agentId: 'b2', subagentType: 'test-lead', blocked: true, mainSpawnSeq: 4 })
+})
+
+test('B-95 recordLeadReport: main spawned since the held report -> another lead\'s clean report replaces it', () => {
+  const s = heldState({ mainSpawnSeq: 5 })
+  const next = recordLeadReport(s, { agentId: 'b2', subagentType: 'test-lead', text: 'TEST-STATUS: READY' })
+  expect(next.lastLeadReport).toEqual({ agentId: 'b2', subagentType: 'test-lead', blocked: false, mainSpawnSeq: 5 })
+})
+
+// B-108 (isPersonPrompt): a `drop` of undefined on the result does not refuse the prompt.
+test('B-108 isPersonPrompt: a composer prompt with result drop undefined -> true', () => {
+  expect(isPersonPrompt({ origin: { kind: 'composer' } }, { text: 'x', drop: undefined })).toBe(true)
+})
+
+test('B-108 isPersonPrompt: a composer prompt with result drop "refused" -> false', () => {
+  expect(isPersonPrompt({ origin: { kind: 'composer' } }, { text: 'x', drop: 'refused' })).toBe(false)
+})
+
+// B-195 and B-145 (addMarkers): a later copy of an entry fills in endedAt, in the same
+// batch or from an earlier-stored marker, and the 200-marker cap keeps the filled-in one.
+const noEnded = (id: string): any => ({ id, loop: 'loop-1', turnId: 't1', stepIndex: 0, requestSeq: 1, reason: 'unclassified', startedAt: 10 })
+const withEnded = (id: string): any => ({ ...noEnded(id), endedAt: 20 })
+
+test('B-195 addMarkers: the same id twice in one batch, the later copy with endedAt -> one marker with endedAt', () => {
+  const next = addMarkers(validState([]), [noEnded('a'), withEnded('a')])
+  expect(next.markers).toEqual([withEnded('a')])
+})
+
+test('B-195 addMarkers: a stored marker without endedAt and a batch copy with endedAt -> one marker with endedAt', () => {
+  const next = addMarkers(validState([noEnded('a')]), [withEnded('a')])
+  expect(next.markers).toEqual([withEnded('a')])
+})
+
+test('B-145 addMarkers: filling in the 200th stored marker keeps 200 markers and sets its endedAt', () => {
+  const stored = Array.from({ length: 199 }, (_, i) => marker(i + 1))
+  const next = addMarkers(validState([...stored, noEnded('last')]), [withEnded('last')])
+  expect(next.markers.length).toBe(200)
+  expect(next.markers[199]).toEqual(withEnded('last'))
+  expect(next.markers[0]).toEqual(marker(1))
 })

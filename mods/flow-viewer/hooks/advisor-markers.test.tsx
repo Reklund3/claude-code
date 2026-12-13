@@ -2,11 +2,11 @@
 // (`turn.step`'s `serverToolUses`) shows as a marker on the pane, classified
 // from the pipeline state the mod already tracks.
 //
-// The advisor markers are partly implemented: the classification, the marker
-// list and the pane lines exist in hooks/advisor.ts and hooks/register.tsx. The
-// contract revision 5 additions (a fork is not a main dispatch, a later copy of
-// an entry fills in its endedAt, the expired-card line, the cap across loops) are
-// written ahead of the implementation, so those tests may fail until it lands.
+// These tests run against the implementation in hooks/advisor.ts and
+// hooks/register.tsx (the classification, the marker list and the pane lines),
+// including the contract revision 5 additions: a fork is not a main dispatch, a
+// later copy of an entry fills in its endedAt, the expired-card line, and the
+// marker cap counts calls across loops.
 // `claude plugin test <folder>` loads the plugin under test from its manifest
 // (hooks/register.tsx through hooks/hooks.json), so this file imports nothing of
 // the mod: every test drives the mod through the engine's own events
@@ -351,7 +351,7 @@ test('B-100 row 2: the same id in two loops makes one marker in each (main and a
   }, WIDE)
 })
 
-test('B-145The marker list keeps the newest 200 calls', async ($, on) => {
+test('B-145 The marker list keeps the newest 200 calls', async ($, on) => {
   const h = await world($, on)
 
   for (let i = 1; i <= 201; i += 1) await step($, h, [adv(`adv-${i}`)])
@@ -391,6 +391,32 @@ test('B-193 A fork is not a main dispatch', async ($, on) => {
 
   // Main forks: no parentAgentId, subagentType "fork", fork true.
   await spawn($, h, 'fork-1', { subagentType: 'fork', fork: true, description: 'fork' })
+  await step($, h, [adv('adv-1')])
+
+  await eachSurface($, tree => {
+    expect(mainMarkers(tree)).toEqual([`advisor · ${BLOCKED_LABEL}`])
+  }, WIDE)
+})
+
+test('B-193 A spawn with subagentType fork and no fork flag is not a main dispatch', async ($, on) => {
+  const h = await world($, on)
+  await leadReports($, h, BLOCKED_REPORT)
+
+  // Only the subagentType clause of the guard: no fork flag.
+  await spawn($, h, 'fork-2', { subagentType: 'fork', description: 'fork' })
+  await step($, h, [adv('adv-1')])
+
+  await eachSurface($, tree => {
+    expect(mainMarkers(tree)).toEqual([`advisor · ${BLOCKED_LABEL}`])
+  }, WIDE)
+})
+
+test('B-193 A spawn with fork true and a general-purpose subagentType is not a main dispatch', async ($, on) => {
+  const h = await world($, on)
+  await leadReports($, h, BLOCKED_REPORT)
+
+  // Only the fork clause of the guard: the type is an ordinary one.
+  await spawn($, h, 'fork-3', { fork: true, subagentType: 'general-purpose', description: 'fork' })
   await step($, h, [adv('adv-1')])
 
   await eachSurface($, tree => {

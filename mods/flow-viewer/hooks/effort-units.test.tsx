@@ -1,7 +1,6 @@
 // Unit tests for the pure effort helpers of the flow-viewer (plan section 3.4).
-// Written before the implementation exists: hooks/effort.ts does not exist yet, so
-// this file fails to load on the static './effort' import until it does (that is the
-// expected red). It will export:
+// hooks/effort.ts exists and exports the helpers below; this file imports it
+// statically from './effort':
 //   parseEffort(raw: unknown): EffortValue | undefined
 //   effortWord(v: EffortValue): string
 //   effortLabels(view: { set?: EffortValue; ran?: EffortValue }): { text: string; dim: boolean }[]

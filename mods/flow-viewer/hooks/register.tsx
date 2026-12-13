@@ -19,6 +19,8 @@ import {
 } from './advisor'
 import { bottomBorder, effortLabels, fallbackSegment, parseEffort } from './effort'
 import type { EffortLabel } from './effort'
+import { borderPick, modelName, modelSegment } from './model'
+import type { ModelName } from './model'
 import { CARD_ROWS, isPulseFault, nodeTree, overlayClock, packetOverlays, packetRoutes, subtreeSize } from './packetRoutes'
 import type { PacketRoute, PacketTransit } from './packetRoutes'
 import { expireFinished, expiryDimmed, finishedLifetime, stampFinished } from './expiry'
@@ -62,6 +64,7 @@ type AgentCard = {
   message?: AgentMessage
   arrivalColor?: string
   effort?: EffortView
+  model?: string
 }
 
 type TreeView = {
@@ -73,6 +76,7 @@ type TreeView = {
   flash: Map<string, string>
   dimmed: (node: AgentNode) => boolean
   effort: (node: AgentNode) => EffortView
+  model: (node: AgentNode) => string | undefined
 }
 
 type BranchElements = Pick<ElementTable, 'Box' | 'Text'> & Partial<Pick<Elements['terminal'], 'Client'>>
@@ -196,8 +200,21 @@ function codepoints(text: string): number {
   return Array.from(text).length
 }
 
-function borderParts(inside: number, view: EffortView): { left: string; label?: EffortLabel; right: string } {
+type BorderParts = { left: string; model?: string; middle?: string; label?: EffortLabel; right: string }
+
+function borderParts(inside: number, view: EffortView, model?: ModelName): BorderParts {
   const labels = effortLabels(view)
+  const pick = borderPick(inside, labels, model)
+  if (pick.model !== undefined) {
+    if (pick.label) {
+      const dashes = inside - pick.model.length - pick.label.text.length - 6
+
+      return { left: '╰─ ', model: pick.model, middle: ` ${'─'.repeat(dashes)} `, label: pick.label, right: ' ─╯' }
+    }
+
+    return { left: '╰─ ', model: pick.model, middle: ` ${'─'.repeat(inside - pick.model.length - 3)}╯`, right: '' }
+  }
+
   const border = bottomBorder(inside, labels)
   const label = labels.find(l => border.endsWith(` ${l.text} ─╯`))
   if (!label) return { left: border, right: '' }
@@ -207,15 +224,28 @@ function borderParts(inside: number, view: EffortView): { left: string; label?: 
   return { left: border.slice(0, start), label, right: border.slice(start + label.text.length) }
 }
 
+function fallbackParts(view: EffortView, model: ModelName | undefined, room: number): { model: string; effort: string } {
+  const modelSeg = modelSegment(model, room)
+  if (effortLabels(view).length === 0) return { model: modelSeg, effort: '' }
+
+  const effortSeg = fallbackSegment(view, room - codepoints(modelSeg))
+  if (modelSeg && effortSeg) return { model: modelSeg, effort: effortSeg }
+
+  return { model: '', effort: fallbackSegment(view, room) }
+}
+
 function renderAgentCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, columns: number, card: AgentCard) {
   const { key, name, status, borderColor, message, arrivalColor, effort = {} } = card
+  const model = modelName(card.model)
   const inside = columns - 2
   if (inside < Math.max(7, status.length) || !/^[\x20-\x7e]+$/.test(name)) {
+    const fallback = fallbackParts(effort, model, columns - 2 - codepoints(name) - codepoints(status) - 1)
     return (
       <Box key={key} flexDirection="row" borderStyle="round" borderColor={arrivalColor ?? borderColor}>
         <Text bold>{name}</Text>
         <Text> {status}</Text>
-        <Text>{fallbackSegment(effort, columns - 2 - codepoints(name) - codepoints(status) - 1)}</Text>
+        {fallback.model ? <Text>{fallback.model}</Text> : null}
+        <Text>{fallback.effort}</Text>
         {message ? <Text wrap="truncate-end">{message.text}</Text> : null}
       </Box>
     )
@@ -226,7 +256,7 @@ function renderAgentCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, colu
   const statusSpace = inside - status.length
   const titleLeft = Math.floor(titleSpace / 2)
   const statusLeft = Math.floor(statusSpace / 2)
-  const bottom = borderParts(inside, effort)
+  const bottom = borderParts(inside, effort, model)
 
   return (
     <Box key={key} mono>
@@ -244,6 +274,8 @@ function renderAgentCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, colu
           </Text>
         ) : null}
         <Text color={borderColor}>{bottom.left}</Text>
+        {bottom.model ? <Text>{bottom.model}</Text> : null}
+        {bottom.model ? <Text color={borderColor}>{bottom.middle}</Text> : null}
         {bottom.label ? <Text {...(bottom.label.dim ? { dimColor: true } : {})}>{bottom.label.text}</Text> : null}
         {bottom.label ? <Text color={borderColor}>{bottom.right}</Text> : null}
       </Text>
@@ -289,19 +321,22 @@ async function changeNodes($: Dollar, change: (nodes: AgentNode[]) => AgentNode[
   await update($, agentNodes, nodes => change(nodes).map(node => stampFinished(node, now)))
 }
 
-function effortSnapshot(info: AgentInfo, previous?: AgentNode): Pick<AgentNode, 'effortSet' | 'effortRan'> {
+function effortSnapshot(info: AgentInfo, previous?: AgentNode): Pick<AgentNode, 'effortSet' | 'effortRan' | 'model'> {
   const effortSet = parseEffort(info.effort)
   const effortRan = parseEffort(info.lastRequest?.effort) ?? previous?.effortRan
+  const model =
+    typeof info.model === 'string' && modelName(info.model) !== undefined ? info.model : previous?.model
 
   return {
     ...(effortSet === undefined ? {} : { effortSet }),
     ...(effortRan === undefined ? {} : { effortRan }),
+    ...(model === undefined ? {} : { model }),
   }
 }
 
 function withEffort(node: AgentNode, info: AgentInfo | undefined): AgentNode {
   if (info === undefined) return node
-  const { effortSet: _set, effortRan: _ran, ...rest } = node
+  const { effortSet: _set, effortRan: _ran, model: _model, ...rest } = node
 
   return { ...rest, ...effortSnapshot(info, node) }
 }
@@ -397,8 +432,9 @@ function inlineMessage(node: AgentNode): AgentMessage | undefined {
   return node.received ?? (outgoing?.at === undefined ? outgoing : undefined)
 }
 
-function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node: AgentNode, width: number, status: string, borderColor: string, dimmed: boolean, arrivalColor?: string, effort: EffortView = {}) {
+function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node: AgentNode, width: number, status: string, borderColor: string, dimmed: boolean, arrivalColor?: string, effort: EffortView = {}, rawModel?: string) {
   const key = `card-${node.id}`
+  const model = modelName(rawModel)
   const type = displayName(node.type) || 'agent'
   const title = displayName(node.name ?? '') || displayName(node.type) || 'agent'
   const label = displayName(node.label)
@@ -435,13 +471,14 @@ function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node:
     ].every(text => PRINTABLE.test(text))
   if (!drawable) {
     const first = title !== type ? ` · ${row1}` : ` · ${row1.replace(/^[^·]+ · /, '')}`
-    const segment = fallbackSegment(effort, width - 2 - codepoints(title) - codepoints(first))
+    const fallback = fallbackParts(effort, model, width - 2 - codepoints(title) - codepoints(first))
     return (
       <Box key={key} flexDirection="column" borderStyle="round" borderColor={arrivalColor ?? borderColor} borderDimColor={dimmed}>
         <Text wrap="truncate-end" dimColor={dimmed}>
           <Text bold>{title}</Text>
           <Text color={statusColor}>{first}</Text>
-          {segment && effortLabels(effort)[0]?.dim ? <Text dimColor>{segment}</Text> : segment}
+          {fallback.model || null}
+          {fallback.effort && effortLabels(effort)[0]?.dim ? <Text dimColor>{fallback.effort}</Text> : fallback.effort}
         </Text>
         <Text wrap="truncate-end" dimColor={dimmed}>{row2}</Text>
         <Text wrap="truncate-end" dimColor={dimmed}>{row3 || ' '}</Text>
@@ -454,7 +491,7 @@ function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node:
   const shownTitle = title.slice(0, inside - 2).trimEnd()
   const titleSpace = inside - shownTitle.length - 2
   const titleLeft = Math.floor(titleSpace / 2)
-  const bottom = borderParts(inside, effort)
+  const bottom = borderParts(inside, effort, model)
 
   return (
     <Box key={key} mono>
@@ -469,6 +506,8 @@ function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node:
         <Text color={arrivalColor ?? borderColor}>{'│ '}</Text>
         <Text>{fit(row3, cells)}</Text>
         <Text color={borderColor}>{` │\n${bottom.left}`}</Text>
+        {bottom.model ? <Text>{bottom.model}</Text> : null}
+        {bottom.model ? <Text color={borderColor}>{bottom.middle}</Text> : null}
         {bottom.label ? <Text {...(bottom.label.dim ? { dimColor: true } : {})}>{bottom.label.text}</Text> : null}
         {bottom.label ? <Text color={borderColor}>{bottom.right}</Text> : null}
       </Text>
@@ -571,7 +610,7 @@ function renderBranch(elements: BranchElements, view: TreeView, node: AgentNode,
         <Text>{resting}</Text>
       </Box>
       <Box flexDirection="column">
-        {renderNodeCard(elements, node, view.columns - GUTTER * depth, view.status(node), view.color(node.type), view.dimmed(node), view.flash.get(node.id), view.effort(node))}
+        {renderNodeCard(elements, node, view.columns - GUTTER * depth, view.status(node), view.color(node.type), view.dimmed(node), view.flash.get(node.id), view.effort(node), view.model(node))}
         {kids.map((kid, index) => renderBranch(elements, view, kid, depth + 1, index === kids.length - 1))}
       </Box>
       {Client && transits ? (
@@ -856,6 +895,14 @@ export const register: Register = (on, options) => {
     await showStatus($)
     try {
       if (e.source === 'clear' || e.source === 'resume' || e.source === 'fork') await resetAdvisorConversation($)
+    } catch {}
+
+    return next(e)
+  })
+
+  on('classic.PostModelSwitch', async ($, e, next) => {
+    try {
+      await $.ui.invalidate('ui.render')
     } catch {}
 
     return next(e)
@@ -1189,6 +1236,7 @@ export const register: Register = (on, options) => {
     const { topLevel, children } = nodeTree(nodes)
     const colors = await roleColors($, roleCache, [rootType, ...nodes.map(node => node.type)])
     const main: { ran?: EffortValue } = await read($, mainEffort)
+    const mainModel = await optional(() => $.session.model())
     const bossSet = id.classicAgentType || id.infoAgentType ? await roleEffort($, roleCache, rootType) : undefined
     const adv = ensureAdvisor(await read($, advisor))
     const markerColor = advisorColor(new Set([rootType, ...nodes.map(node => node.type)].map(t => colors.get(t) ?? NO_AGENT_COLOR)))
@@ -1233,6 +1281,11 @@ export const register: Register = (on, options) => {
           ...(ran === undefined ? {} : { ran }),
         }
       },
+      model: node => {
+        const info = live.get(node.id)
+
+        return (typeof info?.model === 'string' && modelName(info.model) !== undefined ? info.model : undefined) ?? node.model
+      },
     }
 
     return (
@@ -1261,6 +1314,7 @@ export const register: Register = (on, options) => {
           borderColor: colors.get(rootType) ?? NO_AGENT_COLOR,
           ...(latestRootMessage === null ? {} : { message: latestRootMessage }),
           ...(flash.has('root-agent') ? { arrivalColor: flash.get('root-agent') } : {}),
+          ...(typeof mainModel === 'string' ? { model: mainModel } : {}),
           effort: {
             ...(bossSet === undefined ? {} : { set: bossSet }),
             ...(main.ran === undefined ? {} : { ran: main.ran }),

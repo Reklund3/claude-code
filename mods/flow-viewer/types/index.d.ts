@@ -95,6 +95,8 @@ export type AgentNode = {
   roleStatus?: string
   effortSet?: EffortValue
   effortRan?: EffortValue
+  // Raw model id, shortened when drawn.
+  model?: string
 }
 
 declare module 'claude-code' {

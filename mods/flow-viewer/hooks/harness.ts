@@ -37,7 +37,7 @@ export const PANE_PROPS = paneProps(40)
 
 // The stubs beneath the mod that every test file registers the same way:
 // session.start, classic.SessionStart, command.register, ui.open, ui.close,
-// ui.panes, session.id and session.info. `h` records what the mod called and
+// ui.panes, session.id, session.info and session.model. `h` records what the mod called and
 // holds what the test lets the engine answer. Each file adds its own fields and
 // the stubs that differ (ui.status, turn and agent events, ...) on the `h` it
 // gets back. The extra records (`order`, `statusesAtRegister`, `closes`, ...)
@@ -60,6 +60,8 @@ export function baseHarness($: any, on: any) {
     infoDeny: false,
     // What the engine answers classic.SessionStart with.
     classicAnswer: {} as any,
+    // What the session answers `session.model` with; unset = the call is refused.
+    mainModel: undefined as string | undefined,
   }
 
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
@@ -108,6 +110,11 @@ export function baseHarness($: any, on: any) {
         ...(h.agentType === undefined ? {} : { agentType: h.agentType }),
       },
     }
+  })
+  on('session.model', () => {
+    if (h.mainModel === undefined) return { deny: 'session model is unavailable' }
+
+    return { value: h.mainModel }
   })
 
   // The person runs the command.

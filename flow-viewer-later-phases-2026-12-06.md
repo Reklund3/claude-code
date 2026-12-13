@@ -479,6 +479,15 @@ Open:
 - Session swap: the declarations (`index.d.ts`) say `$.state` values are held by the host for the session and survive a hot reload. A value written with `lasts: "transcript"` is cleared by `/clear`, but the declarations do not say whether a value written without `lasts` (as `mainEffort` is) survives `/clear` or a `session.load` swap while the plugin keeps running. The old closure that could go stale after such a swap was removed (the `turn.step` handler now compares against the stored value). Whether the Boss label resets on `/clear` is unverified live.
 - Side requests: `TurnStepInput.agentId` is absent only on the main loop. The declarations say the engine's own forks (compaction, memory) carry agent ids that no list names, so those forks do not reach the Boss value. Title generation and other side requests are not documented as `turn.step` events. No live check yet.
 
+**Model** (built, reviewed and tested; see section 17):
+- The live check L-M1: what `$.session.model()` returns under `claude --agent boss`, an id such as `claude-opus-5-5` or a display name such as "Opus". If it is a display name, the name rule in `modelName` needs spaced forms and a `(...)` suffix rule. The review's suggested fix is in the review report; this doc does not repeat the code.
+- A fallback ruling: when the model fits whole but the effort label does not, the fallback card currently draws nothing (`fallbackParts` shows the model only when model and effort both fit). The contract does not say which is right. Decide later.
+- Wide characters: the fallback room counts code points, so a wide CJK character can overflow. The effort segment already behaves this way.
+- Name-rule quirks that follow the design as written: `my-claude-finetune` becomes `finetune`; `claude-2` becomes `2`; `anthropic.claude-v2:1` becomes `claude`; `Claude-Opus-4-6` is shown whole, because the match is case-sensitive; `claude-sonnet-4-5-20250929-latest` becomes `sonnet-4-5-20250929`, because the date is stripped before `-latest`.
+- An extra serial await for `$.session.model()` on every draw in the pane `ui.render`. It could join a `Promise.all` later.
+- `borderPick` returns a label that nothing uses, so the effort tier rule now lives in two places (`bottomBorder` in effort.ts and `borderPick` in model.ts).
+- Live checks L-M2 to L-M5, from the design: L-M2 `/model` redraws the card; L-M3 `AgentInfo.model` is set right after spawn; L-M4 Bedrock and gateway spellings; L-M5 a fallback card mid-run.
+
 **Other ideas, not designed**:
 - Pane snippets: whether to keep showing the first 120 characters of prompt and report text on cards. The security low finding is at the two `snippet()` calls in `register.tsx`: the `agent.spawn` handler (spawn prompt) and the `agent.report` handler (report text). The `SNIPPET` constant and the `snippet()` helper are also in `register.tsx`. The user has not decided.
 - A countdown to the 5-hour session reset beside the usage figure. Feasibility is unchecked.
@@ -1347,4 +1356,185 @@ Feature: The pipeline section hides finished rows and settles agents that left t
     And coding-lead "cl-2" is running and coder "c-2" was dispatched under it as "S1: second"
     Then the pane has no node "role-main|coding-lead#1"
     And "role-main|coding-lead#2" contains "(no slug)" and "#1 coder disp c-2 · running"
+```
+
+## 17. Model on the cards (B-196 to B-215)
+
+Status: built, reviewed and tested. The suite count is 601. The review of this design found no blockers.
+
+Decisions (the user approved the revision with its defaults):
+- O-M1: agent cards show the resolved model (`AgentInfo.model` from the listing). The user chose this.
+- O-M2: keep a family-only tier, such as `haiku`, which merges versions (default).
+- O-M3: drop `[1m]`, so a model and its 1M variant get the same name (default).
+- O-M4: the model drops before the effort shortens, so B-178 is unchanged (default).
+- O-M5: no "model" word before the label, and no dimming before the first request (default).
+- O-M6: the Boss card shows the session model even in a session that runs as no agent (default).
+- O-M7: a `classic.PostModelSwitch` hook invalidates the pane (default).
+
+Review-added tests beyond the contract:
+- B-202: an empty listed model does not overwrite the snapshot (review-added, beyond the contract).
+- B-205: a refused `session.model` does not fall back to boss.md (review-added, beyond the contract).
+- B-208: the redraw invalidates `ui.render` (review-added, beyond the contract).
+- B-210: a negative row with the short effort label (review-added, beyond the contract).
+- The Bedrock ARN name row (contract-inferred; review-added, beyond the contract).
+
+```gherkin
+Feature: Model on the Flow Viewer cards
+  Every card shows the model it runs on, left-aligned on its bottom border,
+  shortened by the name rule, and dropped before the effort label shortens.
+
+  Background:
+    Given the flow-viewer mod is started
+    And the Pipeline flow pane is open
+
+  Scenario: B-196 A card with no known model draws its border as today
+    Given agent "a-1" is listed with no "model"
+    And "session.model" is refused
+    When the pane is drawn
+    Then every bottom border equals what the effort contract B-163 to B-183 gives
+
+  Scenario Outline: B-197 The name rule
+    Given agent "a-1" is listed with "model" "<raw>" and no effort
+    When the pane is drawn with card "a-1" at 40 columns
+    Then the card's model label is "<label>"
+
+    Examples:
+      | raw                                          | label      |
+      | claude-haiku-5-5                             | haiku 5.5  |
+      | claude-sonnet-4-5-20250929                   | sonnet 4.5 |
+      | us.anthropic.claude-sonnet-4-5-20250929-v1:0 | sonnet 4.5 |
+      | claude-sonnet-4-5@20250929                   | sonnet 4.5 |
+      | claude-opus-4-6[1m]                          | opus 4.6   |
+      | claude-3-5-sonnet-20241022                   | sonnet 3.5 |
+      | claude-3-opus-20240229                       | opus 3     |
+      | haiku                                        | haiku      |
+      | test-model                                   | test-model |
+      | (empty)                                      | (none)     |
+      | Résumé-model                                 | (none)     |
+      | (65 printable characters)                    | (none)     |
+
+  Scenario: B-198 A subagent card shows its listed model on the left
+    Given agent "a-1" is listed with "model" "claude-sonnet-5-5" and "lastRequest" effort "high"
+    When the pane is drawn with card "a-1" at 37 columns
+    Then its bottom border is 37 columns wide
+    And it starts with "╰─ sonnet 5.5 ─"
+    And it ends with " effort high ─╯"
+
+  Scenario: B-199 The model shows before the first request and is not dimmed
+    Given agent "a-1" is listed with "model" "claude-sonnet-5-5" and no "lastRequest"
+    When the pane is drawn
+    Then its bottom border starts with "╰─ sonnet 5.5 ─"
+    And the model label is not dimmed
+
+  Scenario: B-200 The listing's model is shown, not the answered or spawned one
+    Given the spawn answered model "test-model"
+    And agent "a-1" is listed with "model" "claude-sonnet-5-5" and "lastRequest" model "test-model"
+    When the pane is drawn
+    Then the pane contains "sonnet 5.5" and does not contain "test-model"
+
+  Scenario: B-201 The live listing wins over the snapshot
+    Given card "a-1" holds a snapshot of model "claude-opus-5-5"
+    And agent "a-1" is now listed with "model" "claude-sonnet-5-5"
+    When the pane is drawn
+    Then its bottom border contains "sonnet 5.5" and not "opus"
+
+  Scenario: B-202 A finished agent keeps its model after it leaves the listing
+    Given agent "a-1" was listed with "model" "claude-sonnet-5-5"
+    When "a-1" reports "completed" and leaves the listing
+    And the pane is drawn before card "a-1" expires
+    Then its bottom border starts with "╰─ sonnet 5.5 ─"
+
+  Scenario: B-203 A rebuild restores each card's model
+    Given the listing holds "a-1" with "model" "claude-haiku-5-5"
+    And the mod's card state is empty
+    When the session starts and the pane is drawn
+    Then card "a-1"'s bottom border starts with "╰─ haiku 5.5 ─"
+
+  Scenario: B-204 The Boss card shows the main loop's model from the session
+    Given "session.model" answers "claude-haiku-5-5"
+    When the pane is drawn
+    Then the Boss card's bottom border starts with "╰─ haiku 5.5 ─"
+
+  Scenario: B-205 The Boss card never reads the model from an agent file
+    Given the session runs as agent "boss"
+    And "boss.md" has "model: claude-opus-5-5"
+    And "session.model" answers "claude-haiku-5-5"
+    When the pane is drawn
+    Then the Boss card shows "haiku 5.5" and no "opus"
+
+  Scenario: B-206 A session that runs as no agent still shows the session model
+    Given the session runs as no agent
+    And "session.model" answers "claude-sonnet-5-5"
+    When the pane is drawn
+    Then the Boss card's bottom border starts with "╰─ sonnet 5.5 ─"
+
+  Scenario: B-207 Model steps do not change the Boss card's model
+    Given "session.model" answers "claude-haiku-5-5"
+    When a main-loop step runs with model "claude-opus-5-5"
+    And a step in loop "a-1" runs with model "claude-opus-5-5"
+    And the pane is drawn
+    Then the Boss card shows "haiku 5.5"
+
+  Scenario: B-208 A model switch redraws the pane
+    Given "session.model" answers "claude-haiku-5-5"
+    When "session.model" starts answering "claude-sonnet-5-5"
+    And a "classic.PostModelSwitch" event fires
+    Then the pane is invalidated
+    And the next draw's Boss card shows "sonnet 5.5"
+
+  Scenario Outline: B-209 The model drops before the effort shortens
+    Given agent "a-1" is listed as <listing>
+    When the pane is drawn with card "a-1" at <width> columns
+    Then its bottom border is exactly <width> columns wide
+    And it starts with "<head>"
+    And it ends with "<tail>"
+
+    Examples:
+      | listing                          | width | head             | tail                |
+      | sonnet-5-5, effort high          | 30    | ╰─ sonnet 5.5 ─  |  effort high ─╯     |
+      | sonnet-5-5, effort high          | 29    | ╰─ sonnet ─      |  effort high ─╯     |
+      | sonnet-5-5, effort high          | 26    | ╰─ sonnet ─      |  effort high ─╯     |
+      | sonnet-5-5, effort high          | 25    | ╰──              |  effort high ─╯     |
+      | sonnet-5-5, effort high          | 16    | ╰──              |  high ─╯            |
+      | sonnet-5-5, set high, no request | 34    | ╰─ sonnet 5.5 ─  |  effort set high ─╯ |
+      | sonnet-5-5, set high, no request | 13    | ╰──              | ───╯                |
+      | sonnet-5-5, no effort            | 16    | ╰─ sonnet 5.5 ─╯ | ─╯                  |
+      | sonnet-5-5, no effort            | 15    | ╰─ sonnet ────╯  | ─╯                  |
+      | sonnet-5-5, no effort            | 11    | ╰──              | ───╯                |
+      | haiku-5-5, no effort             | 11    | ╰─ haiku ─╯      | ─╯                  |
+      | test-model, no effort            | 15    | ╰──              | ───╯                |
+
+  Scenario: B-210 The effort tiers are unchanged when a model is listed
+    Given each row of B-178 with "model" "claude-sonnet-5-5" added to the listing
+    When the pane is drawn at that row's width
+    Then the border ends with that row's tail
+
+  Scenario: B-211 The model adds no row
+    Given agent "a-1" is listed with "model" "claude-sonnet-5-5"
+    When the pane is drawn
+    Then card "a-1" has 5 lines and its gutter has 5 lines
+
+  Scenario: B-212 A fallback agent card puts the model before the effort, only when it fits whole
+    Given agent "a-1" is named "Résumé" with "model" "claude-sonnet-5-5" and "lastRequest" effort "high"
+    When the pane is drawn wide enough for both segments
+    Then its first row ends with " · sonnet 5.5 · effort high"
+    When the pane is drawn wide enough only for the effort segment
+    Then its first row ends with " · effort high" and contains no "sonnet"
+
+  Scenario: B-213 The Boss fallback reads name, status, model, effort, then message
+    Given the Boss card is drawn as a bordered Box
+    And "session.model" answers "claude-haiku-5-5"
+    And a main step ran with effort "high"
+    When the pane is drawn
+    Then the row reads the name, the status, " · haiku 5.5", " · effort high", then the message
+
+  Scenario: B-214 An expiring card's model dims with the card
+    Given card "a-1" with model "claude-sonnet-5-5" is in its last tenth of life with motion on
+    When the pane is drawn
+    Then "sonnet 5.5" is inside the card's dimmed text
+
+  Scenario: B-215 A dimmed "set" effort does not dim the model
+    Given agent "a-1" is listed with "model" "claude-sonnet-5-5" and "effort" "high" and no "lastRequest"
+    When the pane is drawn at 37 columns
+    Then "effort set high" is dimmed and "sonnet 5.5" is not
 ```

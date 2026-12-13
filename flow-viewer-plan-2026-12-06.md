@@ -226,7 +226,7 @@ The earlier sections 4 to 6 (the graph model with plan, role, slice and attempt 
 - Gutter: 3 columns per level: `│  `; then `├` or `└` (last child), the marker (▶ down, ◀ up, ─ none) and a space; then `│  ` or spaces down the rest of the subtree.
 - Width: a card at depth d is `bodyColumns − 3·d` wide.
 - Packet motion uses 50 ms per gutter cell up to 1.5 seconds. Prompts travel down and reports travel back up. The receiving card updates at arrival and its edge flashes when the surface animates the packet. The static gutter remains available when motion is off, reduced, unsupported, or faulted.
-- Effort label: every drawn card carries an effort label on its bottom border, right-aligned with one trailing dash, for example `╰──── effort high ─╯`. No row is added (`CARD_ROWS` stays 5). It shortens by whole words (`effort high`, then `high`, then nothing) as the card narrows. Before the first turn it reads `effort set C`, dimmed. A fallback Box puts ` · effort R` at the end of the first row (agent) or between the status and the message (Boss), only when it fits whole.
+- Effort label: every drawn card carries an effort label on its bottom border, right-aligned with one trailing dash, for example `╰──── effort high ─╯`. No row is added (`CARD_ROWS` stays 5). It shortens by whole words (`effort high`, then `high`, then nothing) as the card narrows. Before the first turn it reads `effort set C`, dimmed. A fallback Box puts ` · effort R` at the end of the first row (agent) or between the status and the message (Boss), only when it fits whole. The model sits left-aligned on the same border and is dropped before the effort shortens.
 - Finished cards expire after their configured lifetime. Expiry removes finished leaves from the bottom up, retaining parents with live children and deferring removal during a packet's flight. With motion enabled, completed and failed cards pulse with native dimming in the last 10% of the lifetime, bounded to two to five seconds and no longer than the TTL. This replaces the original 12-card cap and overflow line.
 - The usage header keeps the higher known 5-hour or weekly reading and prefers 5-hour on a tie. Its ship recoils with directional hits as usage rises. The shield dims and contracts, warms above 75%, and flares on collapse at 80%. Later hits separate the hull. The percentage remains available as text when the terminal cannot draw the image.
 
@@ -249,7 +249,7 @@ Commit `54aafff` passed 152 native tests on Claude Code 2.1.345 and the TypeScri
 - Advisor advice text and advisor token totals.
 - Progress percentages.
 - Effort display on the cards is in scope (flow-viewer-later-phases-2026-12-06.md, section 13). It is text only, with no meter glyphs.
-- Model-name claims from the graphic.
+- Model names copied from the mockup graphic. The model each card runs on is in scope (flow-viewer-later-phases-2026-12-06.md, section 17): only the engine's own value (`AgentInfo.model`, `$.session.model()`), shortened by the rule there, never an agent file's `model:` line.
 - A static diagram, an HTML report, or a published page.
 - Changes to `scripts/sync-claude-config.sh`.
 - Sharing the mod.

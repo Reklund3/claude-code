@@ -773,17 +773,25 @@ export function reconcileGraphWithList(raw: PipelineGraph, listed: AgentInfo[]):
     }
   }
 
+  // Pass 2b: a role whose latest agent left the listing without a report is stopped
+  for (const key of graph.roleOrder) {
+    const role = graph.roles[key]
+    if (!role || (role.status !== undefined && role.status !== 'running')) continue
+    const latest = role.agentIds[role.agentIds.length - 1]
+    if (latest === undefined || byId.has(latest)) continue
+    role.status = 'stopped'
+    delete role.statusText
+  }
+
   // Pass 3: Reconcile existing active attempts with live listing
   for (const sliceKey of graph.sliceOrder) {
     const slice = graph.slices[sliceKey]
     if (!slice) continue
     for (const id of slice.attemptIds) {
       const att = graph.attempts[id]
-      if (!att || att.status === 'superseded') continue
+      if (!att || !ACTIVE_STATUSES.has(att.status)) continue
       const info = byId.get(id)
-      if (info && ACTIVE_STATUSES.has(att.status)) {
-        att.status = mapListedStatus(info.status)
-      }
+      att.status = info ? mapListedStatus(info.status) : 'stopped'
     }
     recomputeSliceAttempts(graph, slice)
   }
@@ -806,6 +814,41 @@ export function sliceStatus(slice: SliceRecord, attempts: Record<string, Attempt
   if (anyActive) return 'running'
   if (list.some(a => a.status === 'completed')) return 'done'
   return list[list.length - 1]?.status ?? 'running'
+}
+
+const HIDDEN_ATTEMPT_STATUSES = new Set<string>(['completed', 'superseded'])
+const PASSING_FIRST_LINE = /^(?:STATUS:\s*DESIGN|TEST-STATUS:\s*READY)(?:\s|$)/
+
+export function attemptShown(att: AttemptRecord, slice: SliceRecord, marked: ReadonlySet<string>): boolean {
+  return slice.blocked || marked.has(att.agentId) || !HIDDEN_ATTEMPT_STATUSES.has(att.status)
+}
+
+export function sliceShown(slice: SliceRecord, attempts: Record<string, AttemptRecord>, role: RoleRecord | undefined, marked: ReadonlySet<string>): boolean {
+  if (slice.blocked) return true
+  const list = slice.attemptIds.map(id => attempts[id]).filter((a): a is AttemptRecord => a !== undefined)
+  if (list.some(a => marked.has(a.agentId) || ACTIVE_STATUSES.has(a.status))) return true
+  return sliceStatus(slice, attempts, role) !== 'done'
+}
+
+// the caller computes sliceAnswers from the role's slices
+export function roleShown(role: RoleRecord, sliceAnswers: boolean[], marked: ReadonlySet<string>): boolean {
+  if (role.status !== 'completed') return true
+  if (role.unmatchedBlocked?.length) return true
+  if (role.agentIds.some(id => marked.has(id))) return true
+  if (role.statusText !== undefined && !PASSING_FIRST_LINE.test(role.statusText)) return true
+  return sliceAnswers.some(Boolean)
+}
+
+export function rolesSliceAnswers(role: RoleRecord, graph: PipelineGraph, marked: ReadonlySet<string>): boolean[] {
+  return graph.sliceOrder
+    .map(k => graph.slices[k])
+    .filter((s): s is SliceRecord => s !== undefined && s.roleKey === role.key)
+    .map(s => sliceShown(s, graph.attempts, role, marked))
+}
+
+export function planShown(plan: PlanRecord, graph: PipelineGraph, marked: ReadonlySet<string>): boolean {
+  if (plan.roleKeys.length === 0) return true
+  return plan.roleKeys.some(k => { const r = graph.roles[k]; return r !== undefined && roleShown(r, rolesSliceAnswers(r, graph, marked), marked) })
 }
 
 export function hasPipelineData(raw: PipelineGraph | undefined): boolean {

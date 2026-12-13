@@ -273,13 +273,15 @@ The screenshot at `/Users/kenobi/Desktop/Screenshot 2026-10-21 at 10.33.02 PM.pn
 - The header comments in the advisor test files say "Written before the implementation exists", which is now stale.
 - `advisor-review-2026-12-12.md` is untracked in the repo root. The user has not decided whether to keep it.
 
-**Pipeline history** (B-146 to B-162; designed, not built; the design is not in this repo). These are the architect's proposed defaults. The user has not confirmed them:
+**Pipeline history** (built, B-146 to B-192; 492 tests pass). Pipeline rows hide finished rows and settle agents that left the listing. The code is in `mods/flow-viewer/hooks/pipeline.ts` and `register.tsx`. The decided defaults:
 - Keep `disp <agentId>`: yes.
 - A slice mismatch keeps a completed row: no.
-- A vanished lead's role line is marked stopped: no.
-- Completed role lines hide: no.
+- A vanished lead's role line is marked stopped: yes. The user decided. The rule covers every tracked role, not only leads.
+- Completed role lines hide: yes. The user decided. A completed role whose first line is `STATUS: BLOCKED-AMBIGUOUS`, `TEST-STATUS: GAPS` or `TEST-STATUS: BLOCKED`, or that has an unmatched `BLOCKED` line, or a marker, stays visible.
 - A completed row with an advisor marker stays visible: yes.
-- The user chose "keep the rows but hide completed".
+- A record stopped by absence does not revert if a later listing names its agent as active. A later report or resume overrides it.
+- A plan header with no role yet stays visible.
+- Known limit: a stuck lead still listed as idle or waiting stays running (`mapRoleListedStatus` keeps it running). This change only settles leads absent from the listing.
 
 **Effort** (built, reviewed and tested; see section 13):
 - The live check L1.

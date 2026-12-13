@@ -24,15 +24,20 @@ import type { PacketRoute, PacketTransit } from './packetRoutes'
 import { expireFinished, expiryDimmed, finishedLifetime, stampFinished } from './expiry'
 import { createUsage } from './usage'
 import {
+  attemptShown,
   emptyGraph,
   ensureGraph,
   findRoleByAgentId,
   hasPipelineData,
   isLeadType,
+  planShown,
   reconcileGraphWithList,
   recordAgentReport,
   recordAgentSpawn,
   recordTaskCreate,
+  roleShown,
+  rolesSliceAnswers,
+  sliceShown,
   sliceStatus,
   specialistMetaFromList,
 } from './pipeline'
@@ -479,12 +484,16 @@ function renderPipeline(
 ) {
   if (!hasPipelineData(graph) && !markers.some(m => findRoleByAgentId(graph, m.loop) !== undefined)) return null
 
+  const marked = new Set(markers.map(m => m.loop))
+
   const renderRole = (roleKey: string) => {
     const role = graph.roles[roleKey]
     if (!role) return null
+    if (!roleShown(role, rolesSliceAnswers(role, graph, marked), marked)) return null
     const roleSlices = graph.sliceOrder
       .map(k => graph.slices[k])
       .filter((s): s is SliceRecord => s !== undefined && s.roleKey === roleKey)
+      .filter(slice => sliceShown(slice, graph.attempts, role, marked))
     const roleState = role.statusText ?? role.status ?? 'running'
     const roleMarkers = markers.filter(m => role.agentIds.includes(m.loop))
     const roleTitle = [
@@ -510,7 +519,7 @@ function renderPipeline(
               <Text wrap="truncate-end">{`    ${sLabel} · ${sState}`}</Text>
               {slice.attemptIds.map(aid => {
                 const att = graph.attempts[aid]
-                if (!att) return null
+                if (!att || !attemptShown(att, slice, marked)) return null
                 const mismatch = att.sliceMismatch ? ` · slice mismatch (${att.sliceMismatch})` : ''
                 const dispName = att.name ? ` "${att.name}"` : ''
                 const attemptMarkers = markers.filter(m => m.loop === att.agentId)
@@ -537,7 +546,7 @@ function renderPipeline(
       {mainRoles.map(renderRole)}
       {graph.planOrder.map(planKey => {
         const plan = graph.plans[planKey]
-        if (!plan) return null
+        if (!plan || !planShown(plan, graph, marked)) return null
         return (
           <Box key={`plan-${planKey}`} flexDirection="column">
             <Text bold wrap="truncate-end">{`plan ${planKey}`}</Text>

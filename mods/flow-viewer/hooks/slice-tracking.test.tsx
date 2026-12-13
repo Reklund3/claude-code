@@ -207,7 +207,7 @@ test('B-64 New Eyes re-dispatch creates a second attempt and supersedes the firs
     expect(sliceBox).toBeDefined()
     const sliceText = textOf(sliceBox)
     expect(sliceText).toContain('slice S3 · retried x2')
-    expect(sliceText).toContain('#1 coder disp a1 · superseded')
+    expect(findKey(sliceBox, 'attempt-a1')).toBeUndefined()
     expect(sliceText).toContain('#2 coder disp a2 · running')
 
     expect(cardLines(tree, 'a2')[1]).toBe(cardLine('coder · #2 · running', 34))
@@ -335,12 +335,11 @@ test('B-67 and B-68 Unfenced BLOCKED stops a slice while fenced BLOCKED is ignor
 
   await eachSurface($, tree => {
     expect(textOf(findKey(tree, 'slice-/r|flow-viewer|coding-lead|S3'))).toContain('slice S3 · BLOCKED')
-    expect(textOf(findKey(tree, 'slice-/r|flow-viewer|coding-lead|S4'))).toContain('slice S4 · done')
+    expect(findKey(tree, 'slice-/r|flow-viewer|coding-lead|S4')).toBeUndefined()
     expect(textOf(findKey(tree, 'role-/r|flow-viewer|coding-lead'))).toContain('BLOCKED (unmatched): S99')
 
-    const t2Text = textOf(findKey(tree, 'slice-/r|flow-viewer|test-lead|T2'))
-    expect(t2Text).toContain('slice T2 · done')
-    expect(t2Text).not.toContain('BLOCKED')
+    expect(findKey(tree, 'slice-/r|flow-viewer|test-lead|T2')).toBeUndefined()
+    expect(findKey(tree, 'role-/r|flow-viewer|test-lead')).toBeUndefined()
   })
 })
 
@@ -414,12 +413,19 @@ test('B-71 A SLICE line that disagrees with description re-files the attempt and
 
   await eachSurface($, tree => {
     expect(findKey(tree, 'slice-main|test-lead#1|T1')).toBeUndefined()
-    const t2 = findKey(tree, 'slice-main|test-lead#1|T2')
-    expect(t2).toBeDefined()
-    expect(textOf(t2)).toContain('slice mismatch (T1)')
+    expect(findKey(tree, 'slice-main|test-lead#1|T2')).toBeUndefined()
     expect(textOf(findKey(tree, 'card-tw-1'))).toContain('T2')
     expect(textOf(findKey(tree, 'card-tw-1'))).toContain('slice mismatch (T1)')
   }, paneProps(60))
+
+  // A retry for T2 makes the slice visible again with its running attempt
+  await spawn($, h, 'tw-2', { subagentType: 'test-writer', parentAgentId: 'tl-1', description: 'T2: parse' })
+
+  await eachSurface($, tree => {
+    const t2 = findKey(tree, 'slice-main|test-lead#1|T2')
+    expect(t2).toBeDefined()
+    expect(textOf(t2)).toContain('#2 test-writer disp tw-2 · running')
+  })
 })
 
 test('Unlabelled slice ? specialist is filed under SLICE from report without mismatch', async ($, on) => {
@@ -431,10 +437,7 @@ test('Unlabelled slice ? specialist is filed under SLICE from report without mis
   await report($, 'tw-1', 'completed', 'SLICE: T2 (tw)', { subagentType: 'test-writer' })
 
   await eachSurface($, tree => {
-    const t2 = findKey(tree, 'slice-main|test-lead#1|T2')
-    expect(t2).toBeDefined()
-    expect(textOf(t2)).toContain('slice T2 · done')
-    expect(textOf(t2)).not.toContain('slice mismatch')
+    expect(findKey(tree, 'slice-main|test-lead#1|T2')).toBeUndefined()
     expect(cardLines(tree, 'tw-1')[2]).toBe(cardLine('T2 · parse helper', 34))
   })
 })
@@ -528,9 +531,7 @@ test('P1 Late SLICE correction preserves spawn order and supersedes older attemp
   await report($, 'a1', 'completed', 'SLICE: T2 (tw)', { subagentType: 'test-writer' })
 
   await eachSurface($, tree => {
-    const t2Text = textOf(findKey(tree, 'slice-main|test-lead#1|T2'))
-    expect(t2Text).toContain('#1 test-writer disp a1 · superseded · slice mismatch (T1)')
-    expect(t2Text).toContain('#2 test-writer disp a2 · completed')
+    expect(findKey(tree, 'slice-main|test-lead#1|T2')).toBeUndefined()
     expect(cardLines(tree, 'a1')[1]).toBe(cardLine('test-writer · #1 · superseded', 34))
     expect(cardLines(tree, 'a2')[1]).toBe(cardLine('test-writer · #2 · completed', 34))
   })
@@ -630,7 +631,7 @@ test('Follow-up 2 Corrected report after resume clears stale slice mismatch flag
 
   await eachSurface($, tree => {
     expect(textOf(findKey(tree, 'card-c-1'))).toContain('slice mismatch (S3)')
-    expect(textOf(findKey(tree, 'slice-main|coding-lead#1|S2'))).toContain('slice mismatch (S3)')
+    expect(findKey(tree, 'slice-main|coding-lead#1|S2')).toBeUndefined()
   }, paneProps(60))
 
   // Resume and report the matching slice S3
@@ -645,9 +646,7 @@ test('Follow-up 2 Corrected report after resume clears stale slice mismatch flag
 
   await eachSurface($, tree => {
     expect(findKey(tree, 'slice-main|coding-lead#1|S2')).toBeUndefined()
-    const s3Text = textOf(findKey(tree, 'slice-main|coding-lead#1|S3'))
-    expect(s3Text).toContain('slice S3 · done')
-    expect(s3Text).not.toContain('slice mismatch')
+    expect(findKey(tree, 'slice-main|coding-lead#1|S3')).toBeUndefined()
     const cardText = textOf(findKey(tree, 'card-c-1'))
     expect(cardText).toContain('S3 · parse')
     expect(cardText).not.toContain('slice mismatch')

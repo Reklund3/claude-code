@@ -1,13 +1,17 @@
-// Input-space tests for the flow-viewer advisor markers: B-95 (the main-loop
-// reason follows the checkpoint rules), B-101 (no advisor entry, no marker),
-// B-103 (a main loop that is not boss gets no inferred reason), B-107 (the
-// marker color differs from every role color the pane draws), B-105 (the mod
-// reads and repairs its advisor key at session start), B-111 (a submission that
-// is not a person prompt starts no request), B-112 (a conversation swap
-// announced by classic.SessionStart resets the main loop's advisor state), B-118
-// (the viewer never alters a prompt, a refused swap or a session start) and
-// B-120 (the registered session.load hook resets the advisor state on every
-// bound swap). Written before the implementation exists.
+// Input-space tests for the flow-viewer advisor markers, as Scenario Outline
+// rows: B-95 (the main-loop reason follows the checkpoint rules: the
+// blocked-slice rule first, then the before-done rule, else unclassified,
+// including the held BLOCKED report that a later lead report from another agent
+// does not replace while main has not spawned since), B-101 (no advisor entry,
+// no marker), B-103 (a main loop that is not boss gets no inferred reason),
+// B-107 (the marker color differs from every role color the pane draws), B-105
+// (the mod reads and repairs its advisor key at session start), B-111 (a
+// submission that is not a person prompt starts no request), B-112 (a
+// conversation swap announced by classic.SessionStart resets the main loop's
+// advisor state), B-118 (the viewer never alters a prompt, a refused swap or a
+// session start) and B-120 (the registered session.load hook resets the advisor
+// state on every bound swap). Rows that name a behavior not yet implemented are
+// expected to fail until it is.
 //
 // The harness and helpers come from hooks/harness.ts. This file does not import
 // hooks/advisor.ts; it exercises that module through `register` from ./register,
@@ -270,12 +274,41 @@ const B95_ROWS: { row: string; setup: Scene; label: string }[] = [
       await leadReports($, h, 'coding-lead', 'cl-1', 'BLOCKED: S3', { slice: 'S3' })
       await report($, 'tl-1', 'test-lead', 'completed', 'TEST-STATUS: READY')
     },
-    label: BEFORE_DONE,
+    label: BLOCKED_SLICE,
   },
   {
     row: 'main dispatched coding-lead and it reported failed with empty text',
     setup: ($, h) => leadReports($, h, 'coding-lead', 'cl-1', '', { status: 'failed' }),
     label: BEFORE_DONE,
+  },
+  {
+    row: 'coding-lead "cl-1" reported "BLOCKED: S3", then "cl-1" reported again "Summary\\nAll slices done", and main has not spawned since',
+    setup: async ($, h) => {
+      await codingLeadBlocked()($, h)
+      await report($, 'cl-1', 'coding-lead', 'completed', 'Summary\nAll slices done')
+    },
+    label: BEFORE_DONE,
+  },
+  {
+    row: 'main spawned test-lead "tl-1" and coding-lead "cl-1", coding-lead reported "BLOCKED: S3", then main spawned architect, which reported, then test-lead reported "TEST-STATUS: READY"',
+    setup: async ($, h) => {
+      await spawn($, h, 'tl-1', { subagentType: 'test-lead', description: 'tests', name: 'tl-1' })
+      await leadReports($, h, 'coding-lead', 'cl-1', 'BLOCKED: S3', { slice: 'S3' })
+      await architectReported()($, h)
+      await report($, 'tl-1', 'test-lead', 'completed', 'TEST-STATUS: READY')
+    },
+    label: BEFORE_DONE,
+  },
+  {
+    row: 'main spawned test-lead "tl-1" and coding-lead "cl-1", test-lead reported "TEST-STATUS: BLOCKED\\nBLOCKED: T2", then coding-lead reported "BLOCKED: S3", then test-lead reported again "TEST-STATUS: READY"',
+    setup: async ($, h) => {
+      await spawn($, h, 'tl-1', { subagentType: 'test-lead', description: 'tests', name: 'tl-1' })
+      await spawn($, h, 'cl-1', { subagentType: 'coding-lead', description: 'implement', name: 'cl-1' })
+      await report($, 'tl-1', 'test-lead', 'completed', 'TEST-STATUS: BLOCKED\nBLOCKED: T2')
+      await report($, 'cl-1', 'coding-lead', 'completed', 'BLOCKED: S3')
+      await report($, 'tl-1', 'test-lead', 'completed', 'TEST-STATUS: READY')
+    },
+    label: BLOCKED_SLICE,
   },
 ]
 
@@ -640,7 +673,7 @@ const B120_ROWS: { row: string; event: any; result: any; unchanged?: true }[] = 
   { row: '/resume, event { id: "s-old" }, next resolves { id: "s-old" }', event: { id: 's-old' }, result: { id: 's-old' } },
   { row: '/branch, event { messages: [one kept row] }, next resolves { id: "s3" }', event: { messages: [KEPT_ROW] }, result: { id: 's3' } },
   {
-    row: '/rewind, event { id: "s1", messages: [one kept row] }, next resolves { id: "s1" }',
+    row: 'declared rewind (id and messages), event { id: "s1", messages: [one kept row] }, next resolves { id: "s1" }',
     event: { id: 's1', messages: [KEPT_ROW] },
     result: { id: 's1' },
   },

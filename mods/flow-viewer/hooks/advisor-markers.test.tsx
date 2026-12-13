@@ -2,12 +2,16 @@
 // (`turn.step`'s `serverToolUses`) shows as a marker on the pane, classified
 // from the pipeline state the mod already tracks.
 //
-// Written before the feature exists. `claude plugin test <folder>` loads the
-// plugin under test from its manifest (hooks/register.tsx through
-// hooks/hooks.json), so this file imports nothing of the mod: every test drives
-// the mod through the engine's own events (agent.spawn, agent.report,
-// turn.step, prompt.submit, session.load, classic.SessionStart) and reads the
-// drawn pane.
+// The advisor markers are partly implemented: the classification, the marker
+// list and the pane lines exist in hooks/advisor.ts and hooks/register.tsx. The
+// contract revision 5 additions (a fork is not a main dispatch, a later copy of
+// an entry fills in its endedAt, the expired-card line, the cap across loops) are
+// written ahead of the implementation, so those tests may fail until it lands.
+// `claude plugin test <folder>` loads the plugin under test from its manifest
+// (hooks/register.tsx through hooks/hooks.json), so this file imports nothing of
+// the mod: every test drives the mod through the engine's own events
+// (agent.spawn, agent.report, turn.step, prompt.submit, session.load,
+// classic.SessionStart) and reads the drawn pane.
 //
 // The hooks beneath the mod stand for the engine. The new ones in this suite:
 //   - turn.step is an async generator: it yields the chunks the test gives it
@@ -273,7 +277,9 @@ test('B-97 An advisor call in a specialist\'s loop marks its attempt', async ($,
 })
 
 test('B-104 An advisor call in a loop with no pipeline node gets its own line', async ($, on) => {
-  const h = await world($, on)
+  const h = harness($, on)
+  const clock = mock.clock(on, { now: T })
+  await start($)
   await spawn($, h, 'gp-1', { subagentType: 'general-purpose', description: 'research' })
 
   await step($, h, [adv('adv-gp')], 'gp-1')
@@ -282,6 +288,19 @@ test('B-104 An advisor call in a loop with no pipeline node gets its own line', 
   await eachSurface($, tree => {
     const text = textOf(tree)
     expect(text).toContain('advisor · agent general-purpose · unclassified')
+    expect(text).toContain('advisor · agent ghost · unclassified')
+  }, WIDE)
+
+  // "gp-1" reports and its card expires after the finished lifetime (10 s): the
+  // loop's line keeps the raw loop id, as the card's name is gone.
+  await report($, 'gp-1', 'completed', 'research done', { subagentType: 'general-purpose' })
+  await clock.advance(10_000)
+
+  await eachSurface($, tree => {
+    const text = textOf(tree)
+    expect(findKey(tree, 'card-gp-1')).toBeUndefined()
+    expect(text).toContain('advisor · agent gp-1 · unclassified')
+    expect(text).not.toContain('advisor · agent general-purpose')
     expect(text).toContain('advisor · agent ghost · unclassified')
   }, WIDE)
 })
@@ -319,7 +338,20 @@ test('B-100 The same server tool use id is counted once', async ($, on) => {
   }, WIDE)
 })
 
-test('B-145 The marker list keeps the newest 200 calls', async ($, on) => {
+test('B-100 row 2: the same id in two loops makes one marker in each (main and architect)', async ($, on) => {
+  const h = await world($, on)
+  await spawn($, h, 'arch-1', { subagentType: 'architect', description: 'design flow' })
+
+  await step($, h, [adv('adv-1')])
+  await step($, h, [adv('adv-1')], 'arch-1')
+
+  await eachSurface($, tree => {
+    expect(mainMarkers(tree)).toEqual(['advisor · unclassified'])
+    expect(marked(roleNode(tree, 'architect'))).toContain('advisor · unclassified')
+  }, WIDE)
+})
+
+test('B-145The marker list keeps the newest 200 calls', async ($, on) => {
   const h = await world($, on)
 
   for (let i = 1; i <= 201; i += 1) await step($, h, [adv(`adv-${i}`)])
@@ -337,6 +369,71 @@ test('B-145 The marker list keeps the newest 200 calls', async ($, on) => {
 
   await eachSurface($, tree => {
     expect(mainMarkers(tree)).toEqual([`advisor x200 · ${BLOCKED_LABEL}`])
+  }, WIDE)
+})
+
+test('B-145 The marker cap counts calls across all loops: a ghost loop\'s call takes a slot', async ($, on) => {
+  const h = await world($, on)
+
+  for (let i = 1; i <= 200; i += 1) await step($, h, [adv(`adv-${i}`)])
+  await step($, h, [adv('adv-g')], 'ghost')
+
+  // 201 calls in two loops, the list keeps the newest 200: main's oldest is gone.
+  await eachSurface($, tree => {
+    expect(mainMarkers(tree)).toEqual(['advisor x199 · unclassified'])
+    expect(textOf(tree)).toContain('advisor · agent ghost · unclassified')
+  }, WIDE)
+})
+
+test('B-193 A fork is not a main dispatch', async ($, on) => {
+  const h = await world($, on)
+  await leadReports($, h, BLOCKED_REPORT)
+
+  // Main forks: no parentAgentId, subagentType "fork", fork true.
+  await spawn($, h, 'fork-1', { subagentType: 'fork', fork: true, description: 'fork' })
+  await step($, h, [adv('adv-1')])
+
+  await eachSurface($, tree => {
+    expect(mainMarkers(tree)).toEqual([`advisor · ${BLOCKED_LABEL}`])
+  }, WIDE)
+})
+
+test('B-194 An advisor call in a docs loop shows on the docs role and draws the pipeline section', async ($, on) => {
+  const h = await world($, on)
+  await spawn($, h, 'd-1', { subagentType: 'docs', description: 'look up reference' })
+  await report($, 'd-1', 'completed', 'reference text', { subagentType: 'docs' })
+
+  // No architect, lead, plan or slice: nothing draws the pipeline section yet.
+  await eachSurface($, tree => {
+    expect(findKey(tree, 'pipeline')).toBeUndefined()
+  }, WIDE)
+
+  await step($, h, [adv('adv-1')], 'd-1')
+
+  await eachSurface($, tree => {
+    expect(findKey(tree, 'pipeline')).toBeDefined()
+    expect(marked(roleNode(tree, 'docs'))).toContain('advisor · unclassified')
+    expect(mainMarkers(tree)).toEqual([])
+  }, WIDE)
+})
+
+test('B-195 A later copy of an advisor entry fills in its endedAt', async ($, on) => {
+  const h = await world($, on)
+
+  // First copy: no endedAt, classified unclassified (nothing reported yet).
+  await step($, h, [advNoResult('adv-1')])
+  await eachSurface($, tree => {
+    expect(mainMarkers(tree)).toEqual(['advisor · unclassified · no result'])
+  }, WIDE)
+
+  await leadReports($, h, BLOCKED_REPORT)
+
+  // The later copy only fills endedAt: no reclassification, no second marker.
+  await step($, h, [adv('adv-1')])
+
+  await eachSurface($, tree => {
+    expect(mainMarkers(tree)).toEqual(['advisor · unclassified'])
+    expect(mainText(tree)).not.toContain('no result')
   }, WIDE)
 })
 
@@ -407,6 +504,68 @@ test('B-108 A person prompt after finished work starts a request with nothing di
     expect(mainMarkers(tree)).toEqual(['advisor · unclassified'])
   }, WIDE)
 })
+
+// B-108 rows 2-4: the origin and the result beneath the mod are the two axes.
+// `drop: undefined` is a result with the key present and no defined drop: the
+// prompt is accepted. The row's own prompt.submit answer is the test's.
+const B108_ROWS: Array<{ label: string; origin: 'bridge' | 'sdk' | 'composer'; result: (e: any) => any }> = [
+  { label: 'bridge | { text }', origin: 'bridge', result: e => ({ text: e.text }) },
+  { label: 'sdk | { text }', origin: 'sdk', result: e => ({ text: e.text }) },
+  { label: 'composer | { text, drop: undefined }', origin: 'composer', result: e => ({ text: e.text, drop: undefined }) },
+]
+
+// The harness above registers its own prompt.submit and the kit refuses a second
+// registration, so a row builds its world from the same stubs less that one.
+function rowHarness($: any, on: any, answer: (e: any) => any) {
+  const h = baseHarness($, on)
+  h.agentType = 'boss'
+  h.agents = [] as any[]
+  h.spawnAnswer = { model: 'test-model', agentId: 'bg-1' } as any
+  h.stepCalls = [] as any[]
+  h.stepChunks = [] as any[]
+  h.stepResult = undefined as any
+  h.stepCount = 0
+  h.prompts = [] as any[]
+
+  on('ui.status', (_: any, e: any) => {
+    h.statuses.push(e.text)
+    return { value: undefined }
+  })
+  on('agent.list', () => ({ value: h.agents.slice() }))
+  on('agent.spawn', () => h.spawnAnswer)
+  on('agent.report', (_: any, e: any) => ({ text: e.text }))
+  on('turn.start', (_: any, e: any) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: 'engine reply' }))
+  on('prompt.submit', (_: any, e: any) => {
+    h.prompts.push({ ...e })
+    return answer(e)
+  })
+  on('turn.step', async function* (_: any, e: any) {
+    h.stepCalls.push({ ...e })
+    for (const chunk of h.stepChunks) yield chunk
+
+    return h.stepResult
+  })
+
+  return h
+}
+
+for (const row of B108_ROWS) {
+  test(`B-108 row ${row.label}: a person prompt after finished work starts a request with nothing dispatched`, async ($, on) => {
+    const h = rowHarness($, on, row.result)
+    await start($)
+    await spawn($, h, 'arch-1', { subagentType: 'architect', description: 'design flow' })
+    await report($, 'arch-1', 'completed', 'STATUS: DESIGN\nthe contract', { subagentType: 'architect' })
+
+    await $.prompt.submit({ text: 'next please', wait: false, origin: { kind: row.origin } })
+    await step($, h, [adv('adv-1')])
+
+    expect(h.prompts.length).toBe(1)
+    await eachSurface($, tree => {
+      expect(mainMarkers(tree)).toEqual(['advisor · unclassified'])
+    }, WIDE)
+  })
+}
 
 test('B-109 A lead still running from an earlier request is unfinished, and its dispatch carries over', async ($, on) => {
   const h = await world($, on)

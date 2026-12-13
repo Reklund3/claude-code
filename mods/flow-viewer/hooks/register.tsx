@@ -985,9 +985,11 @@ export const register: Register = (on, options) => {
     const { agentId } = result
     if (agentId !== undefined && e.parentAgentId === undefined && e.isTeammate === undefined && e.workflow === undefined) {
       await update($, bossAgents, tracked => (tracked.includes(agentId) ? tracked : [...tracked, agentId]))
-      try {
-        await update($, advisor, s => recordMainSpawn(ensureAdvisor(s), str(e.subagentType)))
-      } catch {}
+      if (e.fork !== true && str(e.subagentType) !== 'fork') {
+        try {
+          await update($, advisor, s => recordMainSpawn(ensureAdvisor(s), str(e.subagentType)))
+        } catch {}
+      }
     }
 
     if (typeof agentId === 'string' && e.isTeammate === undefined && e.workflow === undefined) {

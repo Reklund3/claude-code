@@ -84,12 +84,15 @@ export function recordLeadReport(
   s: AdvisorState,
   report: { agentId: string; subagentType: 'coding-lead' | 'test-lead'; text: string },
 ): AdvisorState {
+  const blocked = parseUnfencedBlockedLines(report.text).length > 0
+  const held = s.lastLeadReport
+  if (held && held.blocked && held.mainSpawnSeq === s.mainSpawnSeq && held.agentId !== report.agentId && !blocked) return s
   return {
     ...s,
     lastLeadReport: {
       agentId: report.agentId,
       subagentType: report.subagentType,
-      blocked: parseUnfencedBlockedLines(report.text).length > 0,
+      blocked,
       mainSpawnSeq: s.mainSpawnSeq,
     },
   }
@@ -99,7 +102,7 @@ export function isPersonPrompt(e: any, result: any): boolean {
   const kind = e?.origin?.kind
   if (kind !== 'composer' && kind !== 'bridge' && kind !== 'sdk') return false
   if (e.command !== undefined || e.isMeta !== undefined || e.turnId !== undefined) return false
-  if (result !== null && typeof result === 'object' && 'drop' in result) return false
+  if (isRecord(result) && result.drop !== undefined) return false
   return true
 }
 
@@ -159,15 +162,21 @@ export function classifyAdvisor(input: {
 
 export function addMarkers(s: AdvisorState, markers: AdvisorMarker[]): AdvisorState {
   const keyOf = (m: AdvisorMarker): string => `${m.loop}\u0000${m.id}`
-  const seen = new Set(s.markers.map(keyOf))
-  const added: AdvisorMarker[] = []
+  const all = [...s.markers]
+  const index = new Map<string, number>()
+  all.forEach((m, i) => index.set(keyOf(m), i))
   for (const m of markers) {
     const key = keyOf(m)
-    if (seen.has(key)) continue
-    seen.add(key)
-    added.push(m)
+    const at = index.get(key)
+    if (at !== undefined) {
+      const stored = all[at]
+      if (stored && stored.endedAt === undefined && m.endedAt !== undefined) all[at] = { ...stored, endedAt: m.endedAt }
+      continue
+    }
+    index.set(key, all.length)
+    all.push(m)
   }
-  return { ...s, markers: [...s.markers, ...added].slice(-MARKER_CAP) }
+  return { ...s, markers: all.slice(-MARKER_CAP) }
 }
 
 export function markerText(markers: AdvisorMarker[]): string {

@@ -1,10 +1,11 @@
 // Input-space tests for two pure functions of the flow-viewer advisor: B-119 (only
 // a bound session.load result counts as a swap) and B-144 (ensureAdvisor keeps a
-// valid state and repairs a broken one). Written before the implementation exists:
-// hooks/advisor.ts will export `swapBound(result: unknown): boolean`, true only for
-// an object whose `id` is a non-empty string and whose `skip` is `undefined`, and
+// valid state and repairs a broken one). hooks/advisor.ts exports
+// `swapBound(result: unknown): boolean`, true only for an object whose `id` is a
+// non-empty string and whose `skip` is `undefined`, and
 // `ensureAdvisor(raw: unknown): AdvisorState`. Both are pure, so this file needs no
-// harness.
+// harness. Rows for the contract's revision 5 additions are written ahead of the
+// implementation, so they may fail until it lands.
 //
 // Every Examples row is its own test, named `B-119 row <n>: <result> -> swapBound
 // answers <bound>` or `B-144 row <n>: <input> -> <output>`, so a failing row names

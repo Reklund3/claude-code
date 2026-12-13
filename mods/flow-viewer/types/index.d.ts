@@ -75,6 +75,8 @@ export type PipelineGraph = {
   spawnSeq: number
 }
 
+export type EffortValue = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | number
+
 export type AgentNode = {
   id: string
   parentId?: string
@@ -91,6 +93,8 @@ export type AgentNode = {
   attemptNumber?: number
   sliceMismatch?: string
   roleStatus?: string
+  effortSet?: EffortValue
+  effortRan?: EffortValue
 }
 
 declare module 'claude-code' {
@@ -104,6 +108,7 @@ declare module 'claude-code' {
       rootMessage: AgentMessage | null
       pipeline: PipelineGraph
       advisor: AdvisorState
+      mainEffort: { ran?: EffortValue }
     }
   }
 }

@@ -226,6 +226,7 @@ The earlier sections 4 to 6 (the graph model with plan, role, slice and attempt 
 - Gutter: 3 columns per level: `│  `; then `├` or `└` (last child), the marker (▶ down, ◀ up, ─ none) and a space; then `│  ` or spaces down the rest of the subtree.
 - Width: a card at depth d is `bodyColumns − 3·d` wide.
 - Packet motion uses 50 ms per gutter cell up to 1.5 seconds. Prompts travel down and reports travel back up. The receiving card updates at arrival and its edge flashes when the surface animates the packet. The static gutter remains available when motion is off, reduced, unsupported, or faulted.
+- Effort label: every drawn card carries an effort label on its bottom border, right-aligned with one trailing dash, for example `╰──── effort high ─╯`. No row is added (`CARD_ROWS` stays 5). It shortens by whole words (`effort high`, then `high`, then nothing) as the card narrows. Before the first turn it reads `effort set C`, dimmed. A fallback Box puts ` · effort R` at the end of the first row (agent) or between the status and the message (Boss), only when it fits whole.
 - Finished cards expire after their configured lifetime. Expiry removes finished leaves from the bottom up, retaining parents with live children and deferring removal during a packet's flight. With motion enabled, completed and failed cards pulse with native dimming in the last 10% of the lifetime, bounded to two to five seconds and no longer than the TTL. This replaces the original 12-card cap and overflow line.
 - The usage header keeps the higher known 5-hour or weekly reading and prefers 5-hour on a tie. Its ship recoils with directional hits as usage rises. The shield dims and contracts, warms above 75%, and flares on collapse at 80%. Later hits separate the hull. The percentage remains available as text when the terminal cannot draw the image.
 
@@ -291,7 +292,7 @@ Source: the plugin-authoring skill bundled with Claude Code (SKILL.md and refere
 - Phase three implemented the tree of nested cards in `09b71c0` and hardened agent tracking in `2fc7e12`. The native Detailed Cards port landed in `fc9f5ef`, with the overlay fault test follow-up in `54aafff`.
 - Phase four, slice and attempt tracking (shipped, f6d8427).
 - Advisor markers: built in 82598ca. The live check is not run yet.
-- Effort on the cards: designed, not built (flow-viewer-later-phases-2026-12-06.md, section 13).
+- Effort on the cards: built (flow-viewer-later-phases-2026-12-06.md, section 13).
 - Pipeline history: designed, not built (flow-viewer-later-phases-2026-12-06.md, section 14).
 
 ### Next phase

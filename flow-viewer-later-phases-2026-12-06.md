@@ -243,7 +243,7 @@ These came out of the advisor markers design (revision 2, the architect's report
 
 The screenshot at `/Users/kenobi/Desktop/Screenshot 2026-10-21 at 10.33.02 PM.png` shows an effort level on the main session box.
 
-- Status: designed, not built. The design is revision 2 of the architect's plan (architect-effort-cards, 2026-12-12). No tests have been written, and no test-lead has run. Base commit: 82598ca.
+- Status: built, reviewed and tested; 409 tests pass, 0 fail, and `tsc` exits 0. An independent architect review found no blockers. The findings that were valid were fixed: the closure in the `turn.step` handler was removed, the set-segment is dimmed in the agent fallback, the label never passes `dimColor` false, and `borderParts` derives from `bottomBorder`. The design is revision 2 of the architect's plan (architect-effort-cards, 2026-12-12). Base commit: 82598ca. Live check L1 is still open.
 - What it shows: every card, the Boss card and each agent card, has an effort label on its bottom border, right-aligned. No row is added. Text only, with no meter glyphs.
 - Label rule: after a card's first turn, it shows the turn value only, for example `effort high`. Before its first turn, it shows the configured level dimmed as `effort set C`. There is no `(set X)` suffix.
 - Boss card: the level its main loop requested (`TurnStepInput.effort`), before any cap.
@@ -251,9 +251,8 @@ The screenshot at `/Users/kenobi/Desktop/Screenshot 2026-10-21 at 10.33.02 PM.pn
 - Scenarios: B-163 to B-183, in the revision 2 contract. The earlier effort design (B-121 to B-143) is retired, and those IDs are not reused.
 - Verified from the Claude Code docs: frontmatter `effort` applies to a subagent. It overrides the session level, but not `CLAUDE_CODE_EFFORT_LEVEL`. A per-invocation Agent `effort` parameter overrides the field. The main-session precedence list has no frontmatter step. Haiku 5.5 defaults to `medium`. An unsupported level falls back to the highest supported level at or below it.
 - Unverified: whether `effort: xhigh` in agents/boss.md applies under `claude --agent boss`. Live check L1 settles it. Run `claude --agent boss` with no `--effort` and no `CLAUDE_CODE_EFFORT_LEVEL`. Compare `/effort status` and `! echo $CLAUDE_EFFORT` with the Boss card's label. Until that check runs, the pre-turn `effort set xhigh` label rests on this unverified claim. The user chose to keep the label.
-- Code references: the frontmatter reader is at `mods/flow-viewer/hooks/register.tsx:127-160` (colour at 127-143, per-type cache at 145-160, directory search at 106-125). The earlier citation `register.tsx:108-119` is stale.
-- Test note for the next phase: in B-178, the row `lastRequest medium` at width 11 has a tail of 11 dashes and `╯`. That cannot match, because a plain width-11 border has 9 dashes. Assert the full border instead, as the note under the outline says. The other no-label rows are correct.
-- Sequence: live check L1 (user), then the test-lead on the contract (not started), then the coding-lead, then pipeline history after effort.
+- Code references: the frontmatter reader is at `mods/flow-viewer/hooks/register.tsx:134-181` (`roleField` at 134-137, `roleRecord` at 141-156, role cache at 158-181, directory search at 113-132). The earlier citation `register.tsx:108-119` is stale.
+- Sequence: the test-lead and the coding-lead are done. Only the live check L1 (user) remains, then pipeline history after effort.
 
 ## 14. Open items
 
@@ -265,8 +264,8 @@ The screenshot at `/Users/kenobi/Desktop/Screenshot 2026-10-21 at 10.33.02 PM.pn
 - The global 200-marker cap. It applies across all loops, not per loop.
 - `addMarkers` (`advisor.ts:166`) never sets `endedAt` on a later copy of a marker.
 - Stale `running` attempts can silence the before-done marker for the session (`pipeline.ts:777-788`). This has the same root as the hide-completed rows that stay stuck. Needs a live check.
-- A duplicate lead report overwrites BLOCKED with `blocked: false` (`register.tsx:985-994`). Needs a live check.
-- Fork spawns count as main dispatches. `register.tsx:896` has no fork exclusion. Unknown whether `agent.spawn` carries a fork flag.
+- A duplicate lead report overwrites BLOCKED with `blocked: false` (`register.tsx:1074-1080`, the `recordLeadReport` call in the `agent.report` handler). Needs a live check.
+- Fork spawns count as main dispatches. `register.tsx:977`, the main-dispatch check in the `agent.spawn` handler, has no fork exclusion. Unknown whether `agent.spawn` carries a fork flag.
 - `isPersonPrompt` rejects `drop: undefined`.
 - The revision 4 advisor contract is not in the repo. Its text survives only in the kit tests (B-73 to B-120, B-144, B-145).
 - The `/rewind` row in B-120 conflicts with item 3 in section 12. It is a kit test only, not verified live.
@@ -282,13 +281,16 @@ The screenshot at `/Users/kenobi/Desktop/Screenshot 2026-10-21 at 10.33.02 PM.pn
 - A completed row with an advisor marker stays visible: yes.
 - The user chose "keep the rows but hide completed".
 
-**Effort** (designed; see section 13):
+**Effort** (built, reviewed and tested; see section 13):
 - The live check L1.
 - The pre-turn Boss `effort set` label, which the user chose to keep. It may need changing after L1.
-- The B-178 width-11 row correction.
 - The six questions from the earlier effort draft are retired. Revision 2 replaces them.
+- Wide characters: the agent and Boss fallback cards size the effort segment by code-point count, not terminal cells. If the row-1 truncate-end Text cuts by cells, a segment next to wide (double-cell) characters could be cut. A plan-level limit; not fixed.
+- Frontmatter form `effort:high` (no space after the colon) is accepted by `roleField`, the same as the name and color fields. Left as is.
+- Session swap: the declarations (`index.d.ts`) say `$.state` values are held by the host for the session and survive a hot reload. A value written with `lasts: "transcript"` is cleared by `/clear`, but the declarations do not say whether a value written without `lasts` (as `mainEffort` is) survives `/clear` or a `session.load` swap while the plugin keeps running. The old closure that could go stale after such a swap was removed (the `turn.step` handler now compares against the stored value). Whether the Boss label resets on `/clear` is unverified live.
+- Side requests: `TurnStepInput.agentId` is absent only on the main loop. The declarations say the engine's own forks (compaction, memory) carry agent ids that no list names, so those forks do not reach the Boss value. Title generation and other side requests are not documented as `turn.step` events. No live check yet.
 
 **Other ideas, not designed**:
-- Pane snippets: whether to keep showing the first 120 characters of prompt and report text on cards. The security low finding is at `register.tsx:812` and `:880`. The user has not decided.
+- Pane snippets: whether to keep showing the first 120 characters of prompt and report text on cards. The security low finding is at the two `snippet()` calls, `register.tsx:985` (spawn prompt) and `:1057` (report text); `SNIPPET` is at `:78` and `snippet()` at `:253`. The user has not decided.
 - A countdown to the 5-hour session reset beside the usage figure. Feasibility is unchecked.
 - Proposed agent-definition rules, not approved: a lead must not end its turn while specialists are pending, and a `PENDING:` line. They would go in `agents/coding-lead.md` and `agents/test-lead.md`.

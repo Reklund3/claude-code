@@ -1,6 +1,6 @@
 import { atom, read, update } from 'claude-code'
 import type { AgentInfo, Elements, ElementTable, Hook, Register, RenderSurface } from 'claude-code'
-import type { AdvisorMarker, AgentMessage, AgentNode, PipelineGraph, SliceRecord } from '../types'
+import type { AdvisorMarker, AgentMessage, AgentNode, EffortValue, PipelineGraph, SliceRecord } from '../types'
 import {
   addMarkers,
   advisorColor,
@@ -17,6 +17,8 @@ import {
   startRequest,
   swapBound,
 } from './advisor'
+import { bottomBorder, effortLabels, fallbackSegment, parseEffort } from './effort'
+import type { EffortLabel } from './effort'
 import { CARD_ROWS, isPulseFault, nodeTree, overlayClock, packetOverlays, packetRoutes, subtreeSize } from './packetRoutes'
 import type { PacketRoute, PacketTransit } from './packetRoutes'
 import { expireFinished, expiryDimmed, finishedLifetime, stampFinished } from './expiry'
@@ -45,6 +47,8 @@ type Identity = {
   sessionId?: string
 }
 
+type EffortView = { set?: EffortValue; ran?: EffortValue }
+
 type AgentCard = {
   key: string
   name: string
@@ -52,6 +56,7 @@ type AgentCard = {
   borderColor: string
   message?: AgentMessage
   arrivalColor?: string
+  effort?: EffortView
 }
 
 type TreeView = {
@@ -62,6 +67,7 @@ type TreeView = {
   overlays: Map<string, PacketTransit[]>
   flash: Map<string, string>
   dimmed: (node: AgentNode) => boolean
+  effort: (node: AgentNode) => EffortView
 }
 
 type BranchElements = Pick<ElementTable, 'Box' | 'Text'> & Partial<Pick<Elements['terminal'], 'Client'>>
@@ -80,6 +86,7 @@ const droppedIds = atom({ plugin: 'flow-viewer', key: 'droppedIds' } as const, [
 const rootMessage = atom({ plugin: 'flow-viewer', key: 'rootMessage' } as const, null)
 const pipeline = atom({ plugin: 'flow-viewer', key: 'pipeline' } as const, emptyGraph())
 const advisor = atom({ plugin: 'flow-viewer', key: 'advisor' } as const, emptyAdvisor())
+const mainEffort = atom({ plugin: 'flow-viewer', key: 'mainEffort' } as const, {})
 const ACTIVE_AGENT_STATUSES = new Set(['pending', 'running', 'waiting'])
 const AGENT_COLORS = new Set(['red', 'blue', 'green', 'yellow', 'purple', 'orange', 'pink', 'cyan'])
 const NO_AGENT_COLOR = 'subtle'
@@ -124,39 +131,53 @@ async function roleDirectories($: Dollar): Promise<Set<string>> {
   return directories
 }
 
-function roleField(frontmatter: string, field: 'name' | 'color'): string | undefined {
+function roleField(frontmatter: string, field: 'name' | 'color' | 'effort'): string | undefined {
   const match = new RegExp(`^${field}:[ \\t]*(?:"([\\w-]+)"|'([\\w-]+)'|([\\w-]+))[ \\t]*(?:#.*)?$`, 'm').exec(frontmatter)
   return match?.[1] ?? match?.[2] ?? match?.[3]
 }
 
-async function roleColor($: Dollar, type: string, directories: Set<string>): Promise<string> {
+type RoleRecord = { color: string; effort?: EffortValue }
+
+async function roleRecord($: Dollar, type: string, directories: Set<string>): Promise<RoleRecord> {
   for (const directory of directories) {
     const source = await optional(() => $.fs.read(pathIn(directory, `${type}.md`), { length: 8192 }))
     const frontmatter = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(source ?? '')?.[1]
     if (!frontmatter || roleField(frontmatter, 'name') !== type) continue
 
     const color = roleField(frontmatter, 'color')
-    return color && AGENT_COLORS.has(color) ? `${color}_FOR_SUBAGENTS_ONLY` : NO_AGENT_COLOR
+    const effort = parseEffort(roleField(frontmatter, 'effort'))
+    return {
+      color: color && AGENT_COLORS.has(color) ? `${color}_FOR_SUBAGENTS_ONLY` : NO_AGENT_COLOR,
+      ...(effort === undefined ? {} : { effort }),
+    }
   }
 
-  return NO_AGENT_COLOR
+  return { color: NO_AGENT_COLOR }
 }
 
 type RoleCache = {
-  colors: Map<string, Promise<string>>
+  roles: Map<string, Promise<RoleRecord>>
   directories: Promise<Set<string>> | undefined
+}
+
+function roleEntry($: Dollar, cache: RoleCache, type: string): Promise<RoleRecord> {
+  const directories = cache.directories ??= roleDirectories($)
+  const role = cache.roles.get(type) ?? directories.then(found => roleRecord($, type, found))
+  cache.roles.set(type, role)
+  return role
+}
+
+async function roleEffort($: Dollar, cache: RoleCache, type: string): Promise<EffortValue | undefined> {
+  if (!/^[\w-]{1,128}$/.test(type)) return undefined
+
+  return (await roleEntry($, cache, type)).effort
 }
 
 async function roleColors($: Dollar, cache: RoleCache, types: string[]): Promise<Map<string, string>> {
   const safeTypes = [...new Set(types.filter(type => /^[\w-]{1,128}$/.test(type)))]
   if (!safeTypes.length) return new Map()
 
-  const directories = cache.directories ??= roleDirectories($)
-  return new Map(await Promise.all(safeTypes.map(async type => {
-    const color = cache.colors.get(type) ?? directories.then(found => roleColor($, type, found))
-    cache.colors.set(type, color)
-    return [type, await color] as const
-  })))
+  return new Map(await Promise.all(safeTypes.map(async type => [type, (await roleEntry($, cache, type)).color] as const)))
 }
 
 function displayName(name: string): string {
@@ -166,14 +187,30 @@ function displayName(name: string): string {
     .trim()
 }
 
+function codepoints(text: string): number {
+  return Array.from(text).length
+}
+
+function borderParts(inside: number, view: EffortView): { left: string; label?: EffortLabel; right: string } {
+  const labels = effortLabels(view)
+  const border = bottomBorder(inside, labels)
+  const label = labels.find(l => border.endsWith(` ${l.text} ─╯`))
+  if (!label) return { left: border, right: '' }
+
+  const start = border.length - label.text.length - 3
+
+  return { left: border.slice(0, start), label, right: border.slice(start + label.text.length) }
+}
+
 function renderAgentCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, columns: number, card: AgentCard) {
-  const { key, name, status, borderColor, message, arrivalColor } = card
+  const { key, name, status, borderColor, message, arrivalColor, effort = {} } = card
   const inside = columns - 2
   if (inside < Math.max(7, status.length) || !/^[\x20-\x7e]+$/.test(name)) {
     return (
       <Box key={key} flexDirection="row" borderStyle="round" borderColor={arrivalColor ?? borderColor}>
         <Text bold>{name}</Text>
         <Text> {status}</Text>
+        <Text>{fallbackSegment(effort, columns - 2 - codepoints(name) - codepoints(status) - 1)}</Text>
         {message ? <Text wrap="truncate-end">{message.text}</Text> : null}
       </Box>
     )
@@ -184,6 +221,7 @@ function renderAgentCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, colu
   const statusSpace = inside - status.length
   const titleLeft = Math.floor(titleSpace / 2)
   const statusLeft = Math.floor(statusSpace / 2)
+  const bottom = borderParts(inside, effort)
 
   return (
     <Box key={key} mono>
@@ -200,7 +238,9 @@ function renderAgentCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, colu
             <Text color={borderColor}>{' │\n'}</Text>
           </Text>
         ) : null}
-        <Text color={borderColor}>{`╰${'─'.repeat(inside)}╯`}</Text>
+        <Text color={borderColor}>{bottom.left}</Text>
+        {bottom.label ? <Text {...(bottom.label.dim ? { dimColor: true } : {})}>{bottom.label.text}</Text> : null}
+        {bottom.label ? <Text color={borderColor}>{bottom.right}</Text> : null}
       </Text>
     </Box>
   )
@@ -244,6 +284,23 @@ async function changeNodes($: Dollar, change: (nodes: AgentNode[]) => AgentNode[
   await update($, agentNodes, nodes => change(nodes).map(node => stampFinished(node, now)))
 }
 
+function effortSnapshot(info: AgentInfo, previous?: AgentNode): Pick<AgentNode, 'effortSet' | 'effortRan'> {
+  const effortSet = parseEffort(info.effort)
+  const effortRan = parseEffort(info.lastRequest?.effort) ?? previous?.effortRan
+
+  return {
+    ...(effortSet === undefined ? {} : { effortSet }),
+    ...(effortRan === undefined ? {} : { effortRan }),
+  }
+}
+
+function withEffort(node: AgentNode, info: AgentInfo | undefined): AgentNode {
+  if (info === undefined) return node
+  const { effortSet: _set, effortRan: _ran, ...rest } = node
+
+  return { ...rest, ...effortSnapshot(info, node) }
+}
+
 function nodeOf(info: AgentInfo, previous?: AgentNode, allListed: AgentInfo[] = [], previousNodes: AgentNode[] = [], graph?: PipelineGraph): AgentNode {
   const attempt = graph?.attempts[info.id]
   const role = graph ? Object.values(graph.roles).find(r => r.agentIds.includes(info.id)) : undefined
@@ -277,6 +334,7 @@ function nodeOf(info: AgentInfo, previous?: AgentNode, allListed: AgentInfo[] = 
     ...(previous?.received === undefined ? {} : { received: previous.received }),
     ...(previous?.finishedAt === undefined ? {} : { finishedAt: previous.finishedAt }),
     ...(roleStatus === undefined ? {} : { roleStatus }),
+    ...effortSnapshot(info, previous),
     ...specialist,
   }
 }
@@ -334,7 +392,7 @@ function inlineMessage(node: AgentNode): AgentMessage | undefined {
   return node.received ?? (outgoing?.at === undefined ? outgoing : undefined)
 }
 
-function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node: AgentNode, width: number, status: string, borderColor: string, dimmed: boolean, arrivalColor?: string) {
+function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node: AgentNode, width: number, status: string, borderColor: string, dimmed: boolean, arrivalColor?: string, effort: EffortView = {}) {
   const key = `card-${node.id}`
   const type = displayName(node.type) || 'agent'
   const title = displayName(node.name ?? '') || displayName(node.type) || 'agent'
@@ -371,11 +429,14 @@ function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node:
       (message?.text ?? '').replace(/…$/, ''),
     ].every(text => PRINTABLE.test(text))
   if (!drawable) {
+    const first = title !== type ? ` · ${row1}` : ` · ${row1.replace(/^[^·]+ · /, '')}`
+    const segment = fallbackSegment(effort, width - 2 - codepoints(title) - codepoints(first))
     return (
       <Box key={key} flexDirection="column" borderStyle="round" borderColor={arrivalColor ?? borderColor} borderDimColor={dimmed}>
         <Text wrap="truncate-end" dimColor={dimmed}>
           <Text bold>{title}</Text>
-          <Text color={statusColor}>{title !== type ? ` · ${row1}` : ` · ${row1.replace(/^[^·]+ · /, '')}`}</Text>
+          <Text color={statusColor}>{first}</Text>
+          {segment && effortLabels(effort)[0]?.dim ? <Text dimColor>{segment}</Text> : segment}
         </Text>
         <Text wrap="truncate-end" dimColor={dimmed}>{row2}</Text>
         <Text wrap="truncate-end" dimColor={dimmed}>{row3 || ' '}</Text>
@@ -388,6 +449,7 @@ function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node:
   const shownTitle = title.slice(0, inside - 2).trimEnd()
   const titleSpace = inside - shownTitle.length - 2
   const titleLeft = Math.floor(titleSpace / 2)
+  const bottom = borderParts(inside, effort)
 
   return (
     <Box key={key} mono>
@@ -401,7 +463,9 @@ function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node:
         <Text color={borderColor}>{' │\n'}</Text>
         <Text color={arrivalColor ?? borderColor}>{'│ '}</Text>
         <Text>{fit(row3, cells)}</Text>
-        <Text color={borderColor}>{` │\n╰${'─'.repeat(inside)}╯`}</Text>
+        <Text color={borderColor}>{` │\n${bottom.left}`}</Text>
+        {bottom.label ? <Text {...(bottom.label.dim ? { dimColor: true } : {})}>{bottom.label.text}</Text> : null}
+        {bottom.label ? <Text color={borderColor}>{bottom.right}</Text> : null}
       </Text>
     </Box>
   )
@@ -498,7 +562,7 @@ function renderBranch(elements: BranchElements, view: TreeView, node: AgentNode,
         <Text>{resting}</Text>
       </Box>
       <Box flexDirection="column">
-        {renderNodeCard(elements, node, view.columns - GUTTER * depth, view.status(node), view.color(node.type), view.dimmed(node), view.flash.get(node.id))}
+        {renderNodeCard(elements, node, view.columns - GUTTER * depth, view.status(node), view.color(node.type), view.dimmed(node), view.flash.get(node.id), view.effort(node))}
         {kids.map((kid, index) => renderBranch(elements, view, kid, depth + 1, index === kids.length - 1))}
       </Box>
       {Client && transits ? (
@@ -536,10 +600,11 @@ const ENDED_AGENT_STATUSES = new Set(['completed', 'failed', 'killed'])
 function reconcileNodes(nodes: AgentNode[], listed: AgentInfo[]): AgentNode[] {
   const byId = new Map(listed.filter(agent => agent.kind === 'local_agent').map(agent => [agent.id, agent] as const))
 
-  return nodes.map(node => {
+  return nodes.map(current => {
+    const info = byId.get(current.id)
+    const node = withEffort(current, info)
     if (!UNFINISHED_NODE_STATUSES.has(node.status)) return node
 
-    const info = byId.get(node.id)
     if (info === undefined) return { ...node, status: 'stopped' }
 
     return ENDED_AGENT_STATUSES.has(info.status) ? { ...node, status: nodeStatus(info.status) } : node
@@ -667,7 +732,7 @@ export const register: Register = (on, options) => {
   const paneColumns = typeof requestedColumns === 'number' && Number.isSafeInteger(requestedColumns) && requestedColumns >= 24
     ? requestedColumns
     : 96
-  const roleCache: RoleCache = { colors: new Map(), directories: undefined }
+  const roleCache: RoleCache = { roles: new Map(), directories: undefined }
   const motion = options.motion !== false
   const ttl = finishedLifetime(options.finished_ttl_seconds)
   const usage = createUsage(motion, PANE)
@@ -717,7 +782,7 @@ export const register: Register = (on, options) => {
   })
 
   on('session.start', async ($, e, next) => {
-    roleCache.colors.clear()
+    roleCache.roles.clear()
     roleCache.directories = undefined
     const sessionId = await optional(() => $.session.id())
     const info = await optional(() => $.session.info())
@@ -814,6 +879,18 @@ export const register: Register = (on, options) => {
       } catch {}
     }
     return result
+  })
+
+  on('turn.step', { model: /./ }, async function* ($, e, next) {
+    const ran = e.agentId === undefined ? parseEffort(e.effort) : undefined
+    if (ran !== undefined) {
+      try {
+        const stored: { ran?: EffortValue } = await read($, mainEffort)
+        if (stored.ran !== ran) await update($, mainEffort, p => p.ran === ran ? p : { ran })
+      } catch {}
+    }
+
+    return yield* next(e)
   })
 
   on('prompt.submit', async ($, e, next) => {
@@ -975,6 +1052,8 @@ export const register: Register = (on, options) => {
 
     const result = await next(e)
     const at = await optional(() => $.clock.now())
+    const listing = await optional(() => $.agent.list())
+    const reporting = Array.isArray(listing) ? listing.find(agent => agent.kind === 'local_agent' && agent.id === e.agentId) : undefined
     const message: AgentMessage = { dir: 'up', text: snippet(str(e.text)), ...(at === undefined ? {} : { at }) }
 
     let outcome: ReportPipelineOutcome | undefined
@@ -1006,7 +1085,7 @@ export const register: Register = (on, options) => {
         return outcome ? syncNodeAttempt(node, outcome.graph) : node
       }
       const updated = outcome?.updatedAttempt
-      const { sliceMismatch: _prevMismatch, ...rest } = node
+      const { sliceMismatch: _prevMismatch, ...rest } = withEffort(node, reporting)
       return {
         ...rest,
         status: e.status,
@@ -1098,6 +1177,8 @@ export const register: Register = (on, options) => {
       : tracked.length > 0
     const { topLevel, children } = nodeTree(nodes)
     const colors = await roleColors($, roleCache, [rootType, ...nodes.map(node => node.type)])
+    const main: { ran?: EffortValue } = await read($, mainEffort)
+    const bossSet = id.classicAgentType || id.infoAgentType ? await roleEffort($, roleCache, rootType) : undefined
     const adv = ensureAdvisor(await read($, advisor))
     const markerColor = advisorColor(new Set([rootType, ...nodes.map(node => node.type)].map(t => colors.get(t) ?? NO_AGENT_COLOR)))
     const mainMarkers = adv.markers.filter(m => m.loop === 'main')
@@ -1131,6 +1212,16 @@ export const register: Register = (on, options) => {
       overlays: packetOverlays(packetRoutes(topLevel, children), overlayClock(packetFaulted, 'Client' in elements, now), color),
       flash,
       dimmed: node => expiryDimmed(node, now, ttl),
+      effort: node => {
+        const info = live.get(node.id)
+        const set = info ? parseEffort(info.effort) : node.effortSet
+        const ran = (info ? parseEffort(info.lastRequest?.effort) : undefined) ?? node.effortRan
+
+        return {
+          ...(set === undefined ? {} : { set }),
+          ...(ran === undefined ? {} : { ran }),
+        }
+      },
     }
 
     return (
@@ -1159,6 +1250,10 @@ export const register: Register = (on, options) => {
           borderColor: colors.get(rootType) ?? NO_AGENT_COLOR,
           ...(latestRootMessage === null ? {} : { message: latestRootMessage }),
           ...(flash.has('root-agent') ? { arrivalColor: flash.get('root-agent') } : {}),
+          effort: {
+            ...(bossSet === undefined ? {} : { set: bossSet }),
+            ...(main.ran === undefined ? {} : { ran: main.ran }),
+          },
         })}
         {mainMarkers.length > 0 ? (
           <Box key="advisor-main">

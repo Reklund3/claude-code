@@ -1,9 +1,12 @@
 // Native pane tests: the session branch moves onto the Boss card.
 //
 // Written before the Boss suffix is wired. The branch is drawn as a dimmed
-// ` · <ref>` after the status on the Boss card (key "root-agent"), and the
-// `Root agent <label>` row and the `Branch <ref>` row (key "session-branch")
-// above the card are gone. The agent label then lives only on the status line.
+// ` · <ref>` after the title on the top border of the Boss card (key
+// "root-agent"), e.g. `╭──── Boss · feat/x ────╮`. The card has no status row:
+// row 2 is the bottom border, whose left group carries the status (and the
+// agent type only when one is known). The `Root agent <label>` row and the
+// `Branch <ref>` row (key "session-branch") above the card are gone. The agent
+// label then lives only on the status line.
 //
 // The session branch comes from the engine's `vcs.list` / `vcs.detect` stubs,
 // set up the way worktree.test.tsx does it: the session cwd is listed as a Git
@@ -91,7 +94,11 @@ test('B-03 The session branch appears on the Boss card, and a detached HEAD show
   const boss = findKey(tree, 'root-agent')
   expect(boss).toBeDefined()
   expect(textOf(boss)).toContain(' · feat/session-branch')
-  expect(cardLines(boss)[1]).toContain('idle · feat/session-branch')
+  // The branch sits on the top border after the title; the second row is the
+  // bottom border, with the status at its left (no agent type: the status alone).
+  expect(cardLines(boss)[0]).toContain(' Boss · feat/session-branch ')
+  expect(cardLines(boss)[1]).not.toContain('feat/session-branch')
+  expect(cardLines(boss)[1]?.slice(0, 10)).toBe('╰─ idle ──')
   expect(hasDimmedText(boss, ' · feat/session-branch')).toBe(true)
 
   // Detached HEAD: no branch, a revision only.
@@ -101,11 +108,12 @@ test('B-03 The session branch appears on the Boss card, and a detached HEAD show
   const detached = await drawTree($, 50)
   const bossDetached = findKey(detached, 'root-agent')
   expect(textOf(bossDetached)).toContain(' · @abcdef0')
+  expect(cardLines(bossDetached)[0]).toContain(' Boss · @abcdef0 ')
   expect(hasDimmedText(bossDetached, ' · @abcdef0')).toBe(true)
 })
 
 // Scenario: No branch, no suffix                                          (B-04)
-test('B-04 With no branch there is no suffix on the Boss status row and no session-branch key', async ($, on) => {
+test('B-04 With no branch there is no suffix on the Boss top border and no session-branch key', async ($, on) => {
   const h = bossHarness($, on)
   h.listedCopies = []
   await start($)
@@ -113,7 +121,8 @@ test('B-04 With no branch there is no suffix on the Boss status row and no sessi
   const tree = await drawTree($, 50)
   const boss = findKey(tree, 'root-agent')
   expect(boss).toBeDefined()
-  expect(cardLines(boss)[1]).not.toContain(' · ')
+  expect(cardLines(boss)[0]).toContain(' Boss ')
+  expect(cardLines(boss)[0]).not.toContain(' · ')
   expect(cardLines(boss)[1]).toContain('idle')
   expect(findKey(tree, 'session-branch')).toBeUndefined()
 
@@ -122,7 +131,8 @@ test('B-04 With no branch there is no suffix on the Boss status row and no sessi
   h.listDeny = true
   await start($)
   const denied = await drawTree($, 50)
-  expect(cardLines(findKey(denied, 'root-agent'))[1]).not.toContain(' · ')
+  expect(cardLines(findKey(denied, 'root-agent'))[0]).not.toContain(' · ')
+  expect(cardLines(findKey(denied, 'root-agent'))[1]).toContain('idle')
   expect(findKey(denied, 'session-branch')).toBeUndefined()
 })
 
@@ -132,15 +142,16 @@ test('B-05 A narrow mono Boss card truncates the branch with an ellipsis', async
   h.sessionBranch = 'feat/very-long-branch-name-for-truncation'
   await start($)
 
-  // 30 columns: inside 28, status "idle" (4), one cell of padding each side leaves
-  // 22 for " · <ref>": 18 branch characters and the ellipsis.
+  // 30 columns: inside 28. The top border keeps one dash on each side, so the
+  // title block " Boss<suffix> " holds at most 26 cells: 6 for " Boss " leaves 20 for
+  // " · <ref>": 16 branch characters and the ellipsis.
   const tree = await drawTree($, 30)
   const boss = findKey(tree, 'root-agent')
   const lines = cardLines(boss)
-  expect(lines[1]).toContain(' · feat/very-long-bra…')
+  expect(lines[0]).toContain(' · feat/very-long-b…')
   expect(textOf(boss)).not.toContain('feat/very-long-branch-name-for-truncation')
-  expect(hasDimmedText(boss, ' · feat/very-long-bra…')).toBe(true)
-  expect(lines[1]).toBe('│ idle · feat/very-long-bra… │')
+  expect(hasDimmedText(boss, ' · feat/very-long-b…')).toBe(true)
+  expect(lines[0]).toBe('╭─ Boss · feat/very-long-b… ─╮')
   expect(lines[1]?.length).toBe(lines[0]?.length)
 })
 

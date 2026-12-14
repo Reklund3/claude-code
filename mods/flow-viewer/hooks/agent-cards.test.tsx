@@ -115,6 +115,18 @@ const cardLines = (tree: any, id: string): string[] => textOf(cardOf(tree, id)).
 const gutterLines = (tree: any, id: string): string[] => textOf(gutterOf(tree, id)).split('\n')
 const topWidth = (tree: any, id: string): number => (cardLines(tree, id)[0] ?? '').length
 
+// The bottom border of a card `width` columns wide: `╰─ L ─…─╯` for a left group
+// alone, `╰─ L ─…─ R ─╯` with a right group; at least one dash lies between the
+// groups. A card with no known model shows no right group in these tests.
+const bottomBorder = (width: number, left: string, right?: string) =>
+  right === undefined
+    ? `╰─ ${left} ${'─'.repeat(width - left.length - 5)}╯`
+    : `╰─ ${left} ${'─'.repeat(width - left.length - right.length - 8)} ${right} ─╯`
+
+// The card's bottom border (row 4: top border, description, two message rows).
+const expectBottom = (surface: string, tree: any, id: string, left: string, width = 37) =>
+  expect(`(${surface}) ${id} bottom: ${cardLines(tree, id)[4]}`).toBe(`(${surface}) ${id} bottom: ${bottomBorder(width, left)}`)
+
 // ---- Driving the engine ----
 
 // An agent.spawn answered with `agentId`. `args` carries parentAgentId,
@@ -188,10 +200,10 @@ test('B-38 A spawned agent gets a card under the Boss card', async ($, on) => {
     expect(cardOf(tree, 'a-1').props.mono).toBe(true)
     expect(cardLines(tree, 'a-1')).toEqual([
       `╭${'─'.repeat(12)} architect ${'─'.repeat(12)}╮`,
-      cardLine('architect · running', 37),
       cardLine('Design cards', 37),
       cardLine('▶ Plan the cards', 37),
-      `╰${'─'.repeat(35)}╯`,
+      cardLine('', 37),
+      bottomBorder(37, 'architect · running'),
     ])
     expect(gutterLines(tree, 'a-1')).toEqual(['│  ', '└▶ ', '   ', '   ', '   '])
 
@@ -238,7 +250,7 @@ test('B-43 An empty report text has a fallback', async ($, on) => {
   await report($, 'a-1', 'stopped', '')
 
   await eachSurface($, (tree, surface) => {
-    expect(`(${surface}) ${cardLines(tree, 'a-1')[3]}`).toBe(`(${surface}) ${cardLine('◀ (no text)', 37)}`)
+    expect(`(${surface}) ${cardLines(tree, 'a-1')[2]}`).toBe(`(${surface}) ${cardLine('◀ (no text)', 37)}`)
   })
 })
 
@@ -254,7 +266,7 @@ test('B-47 A finished card survives a reload that no longer lists it', async ($,
   await start($)
 
   await eachSurface($, (tree, surface) => {
-    expect(`(${surface}) ${cardLines(tree, 'a-1')[1]}`).toBe(`(${surface}) ${cardLine('architect · completed', 37)}`)
+    expectBottom(surface, tree, 'a-1', 'architect · completed')
   })
 })
 
@@ -293,7 +305,7 @@ test('B-49 A failing agent listing leaves the cards as they were', async ($, on)
   expect(h.statuses.length).toBeGreaterThan(statusesBefore)
   expect(h.registers.length).toBeGreaterThan(registersBefore)
   await eachSurface($, (tree, surface) => {
-    expect(`(${surface}) ${cardLines(tree, 'a-1')[1]}`).toBe(`(${surface}) ${cardLine('architect · running', 37)}`)
+    expectBottom(surface, tree, 'a-1', 'architect · running')
   })
 })
 
@@ -382,13 +394,13 @@ test('B-58 The live listing sets the shown status until a report arrives', async
 
   h.agents = [agentInfo('a-1', { type: 'architect', status: 'waiting', taskStatus: 'completed' })]
   await eachSurface($, (tree, surface) => {
-    expect(`(${surface}) ${cardLines(tree, 'a-1')[1]}`).toBe(`(${surface}) ${cardLine('architect · waiting', 37)}`)
+    expectBottom(surface, tree, 'a-1', 'architect · waiting')
   })
 
   await report($, 'a-1', 'completed', 'done')
   h.agents = [agentInfo('a-1', { type: 'architect', status: 'running' })]
   await eachSurface($, (tree, surface) => {
-    expect(`(${surface}) ${cardLines(tree, 'a-1')[1]}`).toBe(`(${surface}) ${cardLine('architect · completed', 37)}`)
+    expectBottom(surface, tree, 'a-1', 'architect · completed')
   })
 })
 
@@ -428,7 +440,8 @@ const agentFile = (name: string, color: string) => `---\nname: ${name}\ncolor: $
 // The `color` of every drawn piece under a node: a card's border segments.
 const colorsIn = (node: any): any[] => everyNode(node).map(n => n.props?.color).filter(c => c !== undefined)
 
-// Reads what a card shows on one of its rows (0 = top border).
+// Reads what a card shows on one of its rows (0 = top border, 1 = description,
+// 2 and 3 = the message, 4 = bottom border).
 function expectRow($: any, tree: any, surface: string, id: string, row: number, text: string) {
   expect(`(${surface}) ${id} row ${row}: ${cardLines(tree, id)[row]}`).toBe(`(${surface}) ${id} row ${row}: ${cardLine(text, 37)}`)
 }
@@ -452,7 +465,7 @@ test('Agents spawned at the same time each get a card', async ($, on) => {
   for (const id of ids) await report($, id, 'completed', `done ${id}`)
 
   await eachSurface($, (tree, surface) => {
-    for (const id of ids) expectRow($, tree, surface, id, 1, 'architect · completed')
+    for (const id of ids) expectBottom(surface, tree, id, 'architect · completed')
   })
 })
 
@@ -467,7 +480,7 @@ test('An agent the listing showed as killed stays stopped', async ($, on) => {
   h.agents = []
 
   await eachSurface($, (tree, surface) => {
-    expectRow($, tree, surface, 'a-1', 1, 'architect · stopped')
+    expectBottom(surface, tree, 'a-1', 'architect · stopped')
   })
 })
 
@@ -481,8 +494,8 @@ test('An agent missing from the listing at a main turn end is stopped', async ($
   await mainEnd($)
 
   await eachSurface($, (tree, surface) => {
-    expectRow($, tree, surface, 'a-1', 1, 'architect · stopped')
-    expectRow($, tree, surface, 'a-1', 3, '▶ go')
+    expectBottom(surface, tree, 'a-1', 'architect · stopped')
+    expectRow($, tree, surface, 'a-1', 2, '▶ go')
   })
 })
 
@@ -497,7 +510,7 @@ test('A failed listing at a main turn end changes no card', async ($, on) => {
   await mainEnd($)
 
   await eachSurface($, (tree, surface) => {
-    expectRow($, tree, surface, 'a-1', 1, 'architect · running')
+    expectBottom(surface, tree, 'a-1', 'architect · running')
   })
 })
 
@@ -511,14 +524,14 @@ test('A report after the turn-end check still sets the status and the report lin
   await mainEnd($)
   // Given "a-1" was marked stopped at the main turn end.
   await eachSurface($, (tree, surface) => {
-    expectRow($, tree, surface, 'a-1', 1, 'architect · stopped')
+    expectBottom(surface, tree, 'a-1', 'architect · stopped')
   })
 
   await report($, 'a-1', 'completed', 'done')
 
   await eachSurface($, (tree, surface) => {
-    expectRow($, tree, surface, 'a-1', 1, 'architect · completed')
-    expectRow($, tree, surface, 'a-1', 3, '◀ done')
+    expectBottom(surface, tree, 'a-1', 'architect · completed')
+    expectRow($, tree, surface, 'a-1', 2, '◀ done')
   })
 })
 
@@ -534,7 +547,7 @@ test('An idle child reads idle', async ($, on) => {
   h.agents = [agentInfo('bg-1', { status: 'idle' })]
 
   await eachSurface($, (tree, surface) => {
-    expectRow($, tree, surface, 'bg-1', 1, 'general-purpose · idle')
+    expectBottom(surface, tree, 'bg-1', 'general-purpose · idle')
   })
 })
 
@@ -548,7 +561,7 @@ test('An idle child after a reload reads idle', async ($, on) => {
   await start($)
 
   await eachSurface($, (tree, surface) => {
-    expectRow($, tree, surface, 'a-1', 1, 'architect · idle')
+    expectBottom(surface, tree, 'a-1', 'architect · idle')
   })
 })
 

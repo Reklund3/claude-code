@@ -1,7 +1,8 @@
 // Tests for the model label on the flow-viewer cards: B-196, B-198 to B-208 and
 // B-211 to B-215 of the "Model on the Flow Viewer cards" contract. Every card on
-// the Pipeline flow pane shows the model its agent runs on at the left end of the
-// card's bottom border ("╰─ sonnet 5.5 ─ ... ─╯"), and in a bordered fallback
+// the Pipeline flow pane shows the model its agent runs on in the right group of
+// the card's bottom border ("╰─ L ─ ... ─ sonnet 5.5 · effort high ─╯", the model
+// before the effort), and in a bordered fallback
 // row as " · sonnet 5.5" before the effort segment. An agent card shows the
 // listing's `AgentInfo.model` (not the spawn answer, not the lastRequest model);
 // the Boss card shows `$.session.model()`, read on each draw (not boss.md).
@@ -36,7 +37,13 @@ const T = 1_000_000
 
 const PANE = paneProps(40)
 const AGENT_WIDTH = 37
-const BOSS_INSIDE = 38
+const BOSS_WIDTH = 40
+// A pane wide enough for an agent card to keep its type, status and full model on
+// the bottom border: 60 columns, an agent card 57 wide (55 inside). At 37 wide
+// the status outranks the effort and the model drops before the type does, so
+// the model of a card shows only here.
+const WIDE = paneProps(60)
+const AGENT_WIDE = 57
 
 const SONNET = 'claude-sonnet-5-5'
 const HAIKU = 'claude-haiku-5-5'
@@ -167,13 +174,14 @@ const bottomOf = (node: any): string => {
   return lines[lines.length - 1] ?? ''
 }
 
-// The bottom border of a card `width` columns wide with an effort label and no
-// model, which is what the effort contract (B-163 to B-183) gives.
-const borderOf = (width: number, label?: string) => {
-  const inside = width - 2
-
-  return label === undefined ? `╰${'─'.repeat(inside)}╯` : `╰${'─'.repeat(inside - label.length - 3)} ${label} ─╯`
-}
+// The bottom border of a card `width` columns wide: `╰─ L ─…─╯` for a left group
+// alone, `╰─ L ─…─ R ─╯` with a right group, at least one dash between them. The
+// left group is `<type> · <status>`, or the status alone when the type drops; the
+// Boss card with no agent type shows its status alone.
+const bottomBorder = (width: number, left: string, right?: string) =>
+  right === undefined
+    ? `╰─ ${left} ${'─'.repeat(width - left.length - 5)}╯`
+    : `╰─ ${left} ${'─'.repeat(width - left.length - right.length - 8)} ${right} ─╯`
 
 // Whether the text leaves that hold `word` are dimmed: a leaf is dimmed when it
 // or any element above it (inside `node`) has `dimColor` true.
@@ -200,10 +208,7 @@ function expectStyle(at: string, node: any, word: string, style: 'dimmed' | 'pla
   expect(`${at} "${word}" is ${styleOf(node, word)}`).toBe(`${at} "${word}" is ${style}`)
 }
 
-// The line must start / end with `part`; a failure shows the whole line.
-function expectStarts(at: string, line: string, prefix: string) {
-  expect(`${at} ${line.startsWith(prefix) ? prefix : line}`).toBe(`${at} ${prefix}`)
-}
+// The line must end with `part`; a failure shows the whole line.
 function expectEnds(at: string, line: string, suffix: string) {
   expect(`${at} ${line.endsWith(suffix) ? suffix : line}`).toBe(`${at} ${suffix}`)
 }
@@ -230,17 +235,20 @@ test('B-196 A card with no known model draws its border as the effort contract g
 
   await eachSurface($, (tree, surface) => {
     const at = `(${surface})`
-    expect(`${at} a-1 ${bottomOf(cardOf(tree, 'a-1'))}`).toBe(`${at} a-1 ${borderOf(AGENT_WIDTH)}`)
-    expect(`${at} a-2 ${bottomOf(cardOf(tree, 'a-2'))}`).toBe(`${at} a-2 ${borderOf(AGENT_WIDTH, 'effort high')}`)
-    expect(`${at} a-3 ${bottomOf(cardOf(tree, 'a-3'))}`).toBe(`${at} a-3 ${borderOf(AGENT_WIDTH, 'effort set high')}`)
-    expect(`${at} Boss ${bottomOf(bossOf(tree))}`).toBe(`${at} Boss ${borderOf(BOSS_INSIDE + 2, 'effort medium')}`)
+    expect(`${at} a-1 ${bottomOf(cardOf(tree, 'a-1'))}`).toBe(`${at} a-1 ${bottomBorder(AGENT_WIDTH, 'architect · running')}`)
+    // At 37 wide `architect · running` and `effort high` do not fit together: the
+    // type drops, the status stays (it outranks the effort).
+    expect(`${at} a-2 ${bottomOf(cardOf(tree, 'a-2'))}`).toBe(`${at} a-2 ${bottomBorder(AGENT_WIDTH, 'running', 'effort high')}`)
+    expect(`${at} a-3 ${bottomOf(cardOf(tree, 'a-3'))}`).toBe(`${at} a-3 ${bottomBorder(AGENT_WIDTH, 'running', 'effort set high')}`)
+    // The session runs as no agent: the Boss card shows its status alone.
+    expect(`${at} Boss ${bottomOf(bossOf(tree))}`).toBe(`${at} Boss ${bottomBorder(BOSS_WIDTH, 'idle', 'effort medium')}`)
   }, PANE)
 })
 
 // ---- Subagent cards ----
 
-// Scenario: A subagent card shows its listed model on the left  (B-198)
-test('B-198 A subagent card shows its listed model on the left', async ($, on) => {
+// Scenario: A subagent card shows its listed model on the right  (B-198)
+test('B-198 A subagent card shows its listed model on the right', async ($, on) => {
   const h = harness($, on)
   await start($)
   h.agents = [agentInfo('a-1', { model: SONNET, ...ran('high') })]
@@ -249,10 +257,10 @@ test('B-198 A subagent card shows its listed model on the left', async ($, on) =
   await eachSurface($, (tree, surface) => {
     const at = `(${surface})`
     const bottom = bottomOf(cardOf(tree, 'a-1'))
-    expect(`${at} bottom border is ${Array.from(bottom).length} columns wide`).toBe(`${at} bottom border is ${AGENT_WIDTH} columns wide`)
-    expectStarts(at, bottom, '╰─ sonnet 5.5 ─')
-    expectEnds(at, bottom, ' effort high ─╯')
-  }, PANE)
+    expect(`${at} bottom border is ${Array.from(bottom).length} columns wide`).toBe(`${at} bottom border is ${AGENT_WIDE} columns wide`)
+    // The model sits on the right, before the effort.
+    expect(`${at} ${bottom}`).toBe(`${at} ${bottomBorder(AGENT_WIDE, 'architect · running', 'sonnet 5.5 · effort high')}`)
+  }, WIDE)
 })
 
 // Scenario: The model shows before the first request and is not dimmed  (B-199)
@@ -265,9 +273,9 @@ test('B-199 The model shows before the first request and is not dimmed', async (
   await eachSurface($, (tree, surface) => {
     const at = `(${surface})`
     const card = cardOf(tree, 'a-1')
-    expectStarts(at, bottomOf(card), '╰─ sonnet 5.5 ─')
+    expect(`${at} ${bottomOf(card)}`).toBe(`${at} ${bottomBorder(AGENT_WIDE, 'architect · running', 'sonnet 5.5')}`)
     expectStyle(at, card, 'sonnet 5.5', 'plain')
-  }, PANE)
+  }, WIDE)
 })
 
 // Scenario: The listing's model is shown, not the answered or spawned one  (B-200)
@@ -284,7 +292,7 @@ test('B-200 The listing\'s model is shown, not the answered or spawned one', asy
     const text = textOf(tree)
     expectHas(at, text, 'sonnet 5.5', true)
     expectHas(at, text, 'test-model', false)
-  }, PANE)
+  }, WIDE)
 })
 
 // Scenario: The live listing wins over the snapshot  (B-201)
@@ -296,7 +304,7 @@ test('B-201 The live listing wins over the snapshot', async ($, on) => {
   await start($)
   await eachSurface($, (tree, surface) => {
     expectHas(`(${surface}) while listed with opus, border`, bottomOf(cardOf(tree, 'a-1')), 'opus 5.5', true)
-  }, PANE)
+  }, WIDE)
 
   // The listing now says sonnet: the pane shows the listing.
   h.agents = [agentInfo('a-1', { model: SONNET })]
@@ -305,7 +313,7 @@ test('B-201 The live listing wins over the snapshot', async ($, on) => {
     const bottom = bottomOf(cardOf(tree, 'a-1'))
     expectHas(at, bottom, 'sonnet 5.5', true)
     expectHas(at, bottom, 'opus', false)
-  }, PANE)
+  }, WIDE)
 })
 
 // Scenario: A finished agent keeps its model after it leaves the listing  (B-202)
@@ -319,8 +327,8 @@ test('B-202 A finished agent keeps its model after it leaves the listing', async
   // The listing no longer holds "a-1"; no time has passed, so its card has not expired.
   h.agents = []
   await eachSurface($, (tree, surface) => {
-    expectStarts(`(${surface})`, bottomOf(cardOf(tree, 'a-1')), '╰─ sonnet 5.5 ─')
-  }, PANE)
+    expectEnds(`(${surface})`, bottomOf(cardOf(tree, 'a-1')), ' sonnet 5.5 ─╯')
+  }, WIDE)
 })
 
 // An empty listed model is not a model: it does not overwrite the snapshot.
@@ -334,14 +342,14 @@ test('B-202 an empty listed model does not overwrite the snapshot', async ($, on
   // The listing no longer holds "a-1": the snapshot holds sonnet 5.5.
   h.agents = []
   await eachSurface($, (tree, surface) => {
-    expectStarts(`(${surface}) not listed`, bottomOf(cardOf(tree, 'a-1')), '╰─ sonnet 5.5 ─')
-  }, PANE)
+    expectEnds(`(${surface}) not listed`, bottomOf(cardOf(tree, 'a-1')), ' sonnet 5.5 ─╯')
+  }, WIDE)
 
   // The listing shows the same agent again, with model "".
   h.agents = [agentInfo('a-1', { model: '' })]
   await eachSurface($, (tree, surface) => {
-    expectStarts(`(${surface}) listed with an empty model`, bottomOf(cardOf(tree, 'a-1')), '╰─ sonnet 5.5 ─')
-  }, PANE)
+    expectEnds(`(${surface}) listed with an empty model`, bottomOf(cardOf(tree, 'a-1')), ' sonnet 5.5 ─╯')
+  }, WIDE)
 })
 
 // Scenario: A rebuild restores each card's model  (B-203)
@@ -351,15 +359,15 @@ test('B-203 A rebuild restores each card\'s model', async ($, on) => {
   h.agents = [agentInfo('a-1', { model: HAIKU })]
   await start($)
   await eachSurface($, (tree, surface) => {
-    expectStarts(`(${surface}) listed`, bottomOf(cardOf(tree, 'a-1')), '╰─ haiku 5.5 ─')
-  }, PANE)
+    expectEnds(`(${surface}) listed`, bottomOf(cardOf(tree, 'a-1')), ' haiku 5.5 ─╯')
+  }, WIDE)
 
   // The listing no longer holds "a-1": the value the rebuild stored on the card
   // is all there is (as B-169 does for the effort).
   h.agents = []
   await eachSurface($, (tree, surface) => {
-    expectStarts(`(${surface}) not listed`, bottomOf(cardOf(tree, 'a-1')), '╰─ haiku 5.5 ─')
-  }, PANE)
+    expectEnds(`(${surface}) not listed`, bottomOf(cardOf(tree, 'a-1')), ' haiku 5.5 ─╯')
+  }, WIDE)
 })
 
 // ---- Boss card ----
@@ -371,7 +379,7 @@ test('B-204 The Boss card shows the main loop\'s model from the session', async 
   await start($)
 
   await eachSurface($, (tree, surface) => {
-    expectStarts(`(${surface})`, bottomOf(bossOf(tree)), '╰─ haiku 5.5 ─')
+    expect(`(${surface}) ${bottomOf(bossOf(tree))}`).toBe(`(${surface}) ${bottomBorder(BOSS_WIDTH, 'idle', 'haiku 5.5')}`)
   }, PANE)
 })
 
@@ -418,7 +426,7 @@ test('B-205 A refused session.model does not fall back to the model in boss.md',
   await eachSurface($, (tree, surface) => {
     const at = `(${surface})`
     expectHas(`${at} pane`, textOf(tree), 'opus', false)
-    expect(`${at} Boss ${bottomOf(bossOf(tree))}`).toBe(`${at} Boss ${borderOf(BOSS_INSIDE + 2)}`)
+    expect(`${at} Boss ${bottomOf(bossOf(tree))}`).toBe(`${at} Boss ${bottomBorder(BOSS_WIDTH, 'boss · idle')}`)
   }, PANE)
   // The file was reachable: boss.md was read, so the absence is the rule's.
   expect(h.reads.filter((path: string) => path.endsWith('/boss.md')).length).toBeGreaterThan(0)
@@ -433,7 +441,7 @@ test('B-206 A session that runs as no agent still shows the session model', asyn
   expect(h.agentType).toBeUndefined()
 
   await eachSurface($, (tree, surface) => {
-    expectStarts(`(${surface})`, bottomOf(bossOf(tree)), '╰─ sonnet 5.5 ─')
+    expect(`(${surface}) ${bottomOf(bossOf(tree))}`).toBe(`(${surface}) ${bottomBorder(BOSS_WIDTH, 'idle', 'sonnet 5.5')}`)
   }, PANE)
 })
 
@@ -461,7 +469,7 @@ test('B-208 A model switch redraws the pane', async ($, on) => {
   h.mainModel = HAIKU
   await start($)
   await eachSurface($, (tree, surface) => {
-    expectStarts(`(${surface}) before the switch`, bottomOf(bossOf(tree)), '╰─ haiku 5.5 ─')
+    expect(`(${surface}) before the switch ${bottomOf(bossOf(tree))}`).toBe(`(${surface}) before the switch ${bottomBorder(BOSS_WIDTH, 'idle', 'haiku 5.5')}`)
   }, PANE)
 
   // "session.model" starts answering sonnet and the engine raises the event. The
@@ -479,7 +487,7 @@ test('B-208 A model switch redraws the pane', async ($, on) => {
   expect(h.switches).toHaveLength(1)
 
   await eachSurface($, (tree, surface) => {
-    expectStarts(`(${surface}) after the switch`, bottomOf(bossOf(tree)), '╰─ sonnet 5.5 ─')
+    expect(`(${surface}) after the switch ${bottomOf(bossOf(tree))}`).toBe(`(${surface}) after the switch ${bottomBorder(BOSS_WIDTH, 'idle', 'sonnet 5.5')}`)
   }, PANE)
 })
 
@@ -496,10 +504,10 @@ test('B-211 The model adds no row', async ($, on) => {
     const at = `(${surface})`
     const card = cardOf(tree, 'a-1')
     // The model is on the card (else the row count below says nothing).
-    expectStarts(at, bottomOf(card), '╰─ sonnet 5.5 ─')
+    expectEnds(at, bottomOf(card), ' sonnet 5.5 ─╯')
     expect(`${at} card lines = ${linesOf(card).length}`).toBe(`${at} card lines = 5`)
     expect(`${at} gutter lines = ${linesOf(gutterOf(tree, 'a-1')).length}`).toBe(`${at} gutter lines = 5`)
-  }, PANE)
+  }, WIDE)
 })
 
 // The rows a bordered fallback card draws: its truncated Texts, in order.
@@ -579,9 +587,9 @@ test('B-214 An expiring card\'s model dims with the card', async ($, on) => {
   await eachSurface($, (tree, surface) => {
     const at = `(${surface})`
     const card = cardOf(tree, 'a-1')
-    expectStarts(at, bottomOf(card), '╰─ sonnet 5.5 ─')
+    expectEnds(at, bottomOf(card), ' sonnet 5.5 ─╯')
     expectStyle(at, card, 'sonnet 5.5', 'dimmed')
-  }, PANE)
+  }, WIDE)
 })
 
 // Scenario: A dimmed "set" effort does not dim the model  (B-215)
@@ -595,9 +603,8 @@ test('B-215 A dimmed "set" effort does not dim the model', async ($, on) => {
     const at = `(${surface})`
     const card = cardOf(tree, 'a-1')
     const bottom = bottomOf(card)
-    expectStarts(at, bottom, '╰─ sonnet 5.5 ─')
-    expectEnds(at, bottom, ' effort set high ─╯')
+    expectEnds(at, bottom, ' sonnet 5.5 · effort set high ─╯')
     expectStyle(at, card, 'effort set high', 'dimmed')
     expectStyle(at, card, 'sonnet 5.5', 'plain')
-  }, PANE)
+  }, WIDE)
 })

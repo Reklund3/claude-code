@@ -17,22 +17,18 @@ import {
   startRequest,
   swapBound,
 } from './advisor'
-import { bottomBorder, effortLabels, fallbackSegment, parseEffort } from './effort'
-import type { EffortLabel } from './effort'
-import { borderPick, modelName, modelSegment } from './model'
+import { cardBottom, cardTitle, fit, wrapMessage } from './card-layout'
+import { effortLabels, fallbackSegment, parseEffort } from './effort'
+import { modelName, modelSegment } from './model'
 import type { ModelName } from './model'
 import { CARD_ROWS, isPulseFault, nodeTree, overlayClock, packetOverlays, packetRoutes, subtreeSize } from './packetRoutes'
 import type { PacketRoute, PacketTransit } from './packetRoutes'
 import { expireFinished, expiryDimmed, finishedLifetime, stampFinished } from './expiry'
 import { createUsage } from './usage'
 import {
-  bossStatusRow,
   createWorktree,
   fallbackBossBranchSuffix,
   fallbackWorktreeSuffix,
-  monoStatusRow,
-  monoWorktreeTitleBorders,
-  styleWorktreeBorder,
 } from './worktree'
 import type { WorktreeInfo } from './worktree'
 import {
@@ -69,6 +65,7 @@ type EffortView = { set?: EffortValue; ran?: EffortValue }
 type AgentCard = {
   key: string
   name: string
+  agentType?: string
   status: string
   borderColor: string
   message?: AgentMessage
@@ -212,28 +209,18 @@ function codepoints(text: string): number {
   return Array.from(text).length
 }
 
-type BorderParts = { left: string; model?: string; middle?: string; label?: EffortLabel; right: string }
-
-function borderParts(inside: number, view: EffortView, model?: ModelName): BorderParts {
-  const labels = effortLabels(view)
-  const pick = borderPick(inside, labels, model)
-  if (pick.model !== undefined) {
-    if (pick.label) {
-      const dashes = inside - pick.model.length - pick.label.text.length - 6
-
-      return { left: '╰─ ', model: pick.model, middle: ` ${'─'.repeat(dashes)} `, label: pick.label, right: ' ─╯' }
-    }
-
-    return { left: '╰─ ', model: pick.model, middle: ` ${'─'.repeat(inside - pick.model.length - 3)}╯`, right: '' }
-  }
-
-  const border = bottomBorder(inside, labels)
-  const label = labels.find(l => border.endsWith(` ${l.text} ─╯`))
-  if (!label) return { left: border, right: '' }
-
-  const start = border.length - label.text.length - 3
-
-  return { left: border.slice(0, start), label, right: border.slice(start + label.text.length) }
+function renderCardBottom(Text: ElementTable['Text'], bottom: ReturnType<typeof cardBottom>, borderColor: string, statusColor?: string) {
+  return (
+    <Text>
+      <Text color={borderColor}>{bottom.left}</Text>
+      {bottom.type || null}
+      {bottom.status ? <Text color={statusColor}>{bottom.status}</Text> : null}
+      {bottom.middle ? <Text color={borderColor}>{bottom.middle}</Text> : null}
+      {bottom.model || null}
+      {bottom.effort ? <Text {...(bottom.effort.dim ? { dimColor: true } : {})}>{bottom.effort.text}</Text> : null}
+      {bottom.right ? <Text color={borderColor}>{bottom.right}</Text> : null}
+    </Text>
+  )
 }
 
 function fallbackParts(view: EffortView, model: ModelName | undefined, room: number): { model: string; effort: string } {
@@ -265,22 +252,16 @@ function renderAgentCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, colu
     )
   }
 
-  const title = name.slice(0, inside - 2).trimEnd()
-  const titleSpace = inside - title.length - 2
-  const titleLeft = Math.floor(titleSpace / 2)
-  const row = bossStatusRow(status, inside, card.branch)
-  const bottom = borderParts(inside, effort, model)
+  const top = cardTitle(columns, name, undefined, card.branch)
+  const bottom = cardBottom({ width: columns, type: displayName(card.agentType ?? ''), status, model, effort: effortLabels(effort) })
 
   return (
     <Box key={key} mono>
       <Text>
-        <Text color={borderColor}>{`╭${'─'.repeat(titleLeft)} `}</Text>
-        <Text bold>{title}</Text>
-        <Text color={borderColor}>{` ${'─'.repeat(titleSpace - titleLeft)}╮\n│`}</Text>
-        <Text>{`${row.leftPad}${row.status}`}</Text>
-        {row.branch ? <Text dimColor>{row.branch}</Text> : null}
-        <Text>{row.rightPad}</Text>
-        <Text color={arrivalColor ?? borderColor}>{'│\n'}</Text>
+        <Text color={borderColor}>{top.left}</Text>
+        <Text bold>{top.title}</Text>
+        {top.suffix ? <Text dimColor>{top.suffix}</Text> : null}
+        <Text color={borderColor}>{`${top.right}\n`}</Text>
         {message ? (
           <Text>
             <Text color={arrivalColor ?? borderColor}>{'│ '}</Text>
@@ -288,11 +269,7 @@ function renderAgentCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, colu
             <Text color={borderColor}>{' │\n'}</Text>
           </Text>
         ) : null}
-        <Text color={borderColor}>{bottom.left}</Text>
-        {bottom.model ? <Text>{bottom.model}</Text> : null}
-        {bottom.model ? <Text color={borderColor}>{bottom.middle}</Text> : null}
-        {bottom.label ? <Text {...(bottom.label.dim ? { dimColor: true } : {})}>{bottom.label.text}</Text> : null}
-        {bottom.label ? <Text color={borderColor}>{bottom.right}</Text> : null}
+        {renderCardBottom(Text, bottom, borderColor)}
       </Text>
     </Box>
   )
@@ -424,10 +401,6 @@ function syncNodeAttempt(node: AgentNode, graph: PipelineGraph): AgentNode {
   }
 }
 
-function fit(text: string, columns: number): string {
-  return text.length <= columns ? text.padEnd(columns) : `${text.slice(0, columns - 1)}…`
-}
-
 function gutterLines(node: AgentNode, height: number, last: boolean): string {
   const marker = node.message === undefined ? '─' : node.message.dir === 'down' ? '▶' : '◀'
 
@@ -458,12 +431,13 @@ function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node:
   const row1 = node.isSpecialist && node.attemptNumber !== undefined
     ? `${type} · #${node.attemptNumber} · ${effectiveStatus}`
     : `${type} · ${effectiveStatus}`
-  const row2 = node.isSpecialist
+  const description = (includeAttempt: boolean) => node.isSpecialist
     ? (() => {
       const sliceTag = node.sliceId ?? 'slice ?'
       const assignmentText = node.assignment !== undefined ? node.assignment : label
       const mismatchTag = node.sliceMismatch ? `slice mismatch (${node.sliceMismatch})` : undefined
-      return [sliceTag, mismatchTag, assignmentText || (mismatchTag || node.sliceId ? undefined : '(no description)')]
+      const attempt = includeAttempt && node.attemptNumber !== undefined ? `#${node.attemptNumber}` : undefined
+      return [sliceTag, attempt, mismatchTag, assignmentText || (mismatchTag || node.sliceId ? undefined : '(no description)')]
         .filter((part): part is string => Boolean(part))
         .join(' · ')
     })()
@@ -497,41 +471,41 @@ function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node:
           {fallback.model || null}
           {fallback.effort && effortLabels(effort)[0]?.dim ? <Text dimColor>{fallback.effort}</Text> : fallback.effort}
         </Text>
-        <Text wrap="truncate-end" dimColor={dimmed}>{row2}</Text>
+        <Text wrap="truncate-end" dimColor={dimmed}>{description(false)}</Text>
         <Text wrap="truncate-end" dimColor={dimmed}>{row3 || ' '}</Text>
       </Box>
     )
   }
 
-  const inside = width - 2
   const cells = width - 4
-  const shownTitle = title.slice(0, inside - 2).trimEnd()
-  const titleSpace = inside - shownTitle.length - 2
-  const titleLeft = Math.floor(titleSpace / 2)
-  const isWorktree = worktree !== undefined
-  const topBorder = monoWorktreeTitleBorders(titleLeft, titleSpace - titleLeft, isWorktree)
-  const bottom = styleWorktreeBorder(borderParts(inside, effort, model), isWorktree)
-  const statusRow = monoStatusRow(row1, cells, worktree)
+  const top = cardTitle(width, title, worktree)
+  const bottom = cardBottom({
+    width,
+    type,
+    status: effectiveStatus,
+    processStatus: node.roleStatus !== undefined,
+    model,
+    effort: effortLabels(effort),
+    worktree: worktree !== undefined,
+  })
+  const [firstMessageLine, secondMessageLine] = wrapMessage(row3, cells)
 
   return (
     <Box key={key} mono>
       <Text dimColor={dimmed}>
-        <Text color={borderColor}>{topBorder.left}</Text>
-        <Text bold>{shownTitle}</Text>
-        <Text color={borderColor}>{topBorder.right}</Text>
-        <Text color={statusColor}>{statusRow.status}</Text>
-        {statusRow.worktree ? <Text dimColor>{statusRow.worktree}</Text> : null}
-        {statusRow.pad || null}
-        <Text color={borderColor}>{' │\n│ '}</Text>
-        <Text>{fit(row2, cells)}</Text>
+        <Text color={borderColor}>{top.left}</Text>
+        <Text bold>{top.title}</Text>
+        {top.suffix ? <Text dimColor>{top.suffix}</Text> : null}
+        <Text color={borderColor}>{`${top.right}\n│ `}</Text>
+        <Text>{fit(description(true), cells)}</Text>
         <Text color={borderColor}>{' │\n'}</Text>
         <Text color={arrivalColor ?? borderColor}>{'│ '}</Text>
-        <Text>{fit(row3, cells)}</Text>
-        <Text color={borderColor}>{` │\n${bottom.left}`}</Text>
-        {bottom.model ? <Text>{bottom.model}</Text> : null}
-        {bottom.model ? <Text color={borderColor}>{bottom.middle}</Text> : null}
-        {bottom.label ? <Text {...(bottom.label.dim ? { dimColor: true } : {})}>{bottom.label.text}</Text> : null}
-        {bottom.label ? <Text color={borderColor}>{bottom.right}</Text> : null}
+        <Text>{firstMessageLine}</Text>
+        <Text color={borderColor}>{' │\n'}</Text>
+        <Text color={arrivalColor ?? borderColor}>{'│ '}</Text>
+        <Text>{secondMessageLine}</Text>
+        <Text color={borderColor}>{' │\n'}</Text>
+        {renderCardBottom(Text, bottom, borderColor, statusColor)}
       </Text>
     </Box>
   )
@@ -1391,6 +1365,7 @@ export const register: Register = (on, options) => {
         {renderAgentCard(elements, columns, {
           key: 'root-agent',
           name: rootType === 'boss' ? 'Boss' : displayName(rootType),
+          ...(id.classicAgentType || id.infoAgentType ? { agentType: rootType } : {}),
           status: working || bossBusy ? 'working' : 'idle',
           borderColor: colors.get(rootType) ?? NO_AGENT_COLOR,
           ...(latestRootMessage === null ? {} : { message: latestRootMessage }),

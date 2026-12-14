@@ -32,10 +32,10 @@ import { baseHarness, drawPane, eachSurface, elems, findKey, paneProps, start, t
 const PROVIDER = { plugin: 'engine', tier: 'core' }
 const T = 1_000_000
 
-// At 40 columns an agent card is 37 wide (35 inside), the Boss card 38 inside.
+// At 40 columns an agent card is 37 wide (35 inside), the Boss card 40 wide (38 inside).
 const PANE = paneProps(40)
-const AGENT_INSIDE = 35
-const BOSS_INSIDE = 38
+const AGENT_WIDTH = 37
+const BOSS_WIDTH = 40
 
 const BOSS_FILE = '/repo/.claude/agents/boss.md'
 const bossFile = (...lines: string[]) => `---\nname: boss\ndescription: Orchestrator\n${lines.join('\n')}${lines.length ? '\n' : ''}---\nYou are the Boss.\n`
@@ -148,7 +148,15 @@ const bottomOf = (node: any): string => {
 
   return lines[lines.length - 1] ?? ''
 }
-const plainBorder = (inside: number) => `╰${'─'.repeat(inside)}╯`
+
+// The bottom border of a card `width` columns wide: `╰─ L ─…─╯` for a left group
+// alone, `╰─ L ─…─ R ─╯` with a right group, at least one dash between them. The
+// left group is `<type> · <status>`, or the status alone when the type drops; the
+// Boss card with no agent type shows its status alone.
+const bottomBorder = (width: number, left: string, right?: string) =>
+  right === undefined
+    ? `╰─ ${left} ${'─'.repeat(width - left.length - 5)}╯`
+    : `╰─ ${left} ${'─'.repeat(width - left.length - right.length - 8)} ${right} ─╯`
 
 function everyNode(node: any, out: any[] = []): any[] {
   if (node === null || typeof node !== 'object') return out
@@ -202,8 +210,10 @@ test('B-163 A card with no known effort draws its bottom border unchanged', asyn
 
   await eachSurface($, (tree, surface) => {
     const at = `(${surface})`
-    expect(`${at} ${bottomOf(cardOf(tree, 'a-1'))}`).toBe(`${at} ${plainBorder(AGENT_INSIDE)}`)
-    expect(`${at} ${bottomOf(bossOf(tree))}`).toBe(`${at} ${plainBorder(BOSS_INSIDE)}`)
+    // No effort: the left group alone, `architect · running` (it fits whole), and
+    // the Boss card's status alone (no agent type).
+    expect(`${at} ${bottomOf(cardOf(tree, 'a-1'))}`).toBe(`${at} ${bottomBorder(AGENT_WIDTH, 'architect · running')}`)
+    expect(`${at} ${bottomOf(bossOf(tree))}`).toBe(`${at} ${bottomBorder(BOSS_WIDTH, 'idle')}`)
     expect(`${at} pane text has "effort" = ${textOf(tree).includes('effort')}`).toBe(`${at} pane text has "effort" = false`)
   }, PANE)
 })
@@ -356,7 +366,7 @@ test('B-172 A session that runs as no agent shows no configured effort on the Bo
   await eachSurface($, (tree, surface) => {
     const at = `(${surface})`
     const bottom = bottomOf(bossOf(tree))
-    expect(`${at} ${bottom}`).toBe(`${at} ${plainBorder(BOSS_INSIDE)}`)
+    expect(`${at} ${bottom}`).toBe(`${at} ${bottomBorder(BOSS_WIDTH, 'idle')}`)
     expect(`${at} Boss border has "effort" = ${bottom.includes('effort')}`).toBe(`${at} Boss border has "effort" = false`)
   }, PANE)
 
@@ -627,7 +637,7 @@ test('B-173 A main step with the same level shows it again after the stored valu
   // The stored level is gone; the next main step asks for "high" again.
   clear.on = true
   await eachSurface($, (tree, surface) => {
-    expect(`(${surface}) cleared: ${bottomOf(bossOf(tree))}`).toBe(`(${surface}) cleared: ${plainBorder(BOSS_INSIDE)}`)
+    expect(`(${surface}) cleared: ${bottomOf(bossOf(tree))}`).toBe(`(${surface}) cleared: ${bottomBorder(BOSS_WIDTH, 'idle')}`)
   }, PANE)
   await step($, h, { effort: 'high' })
 

@@ -176,6 +176,13 @@ function cardLines(tree: any, id: string): string[] {
   return card ? textOf(card).split('\n') : []
 }
 
+// The bottom border of a card: `╰─ <type> · <status> ─…─╯`.
+function bottomOf(tree: any, id: string): string {
+  const lines = cardLines(tree, id)
+
+  return lines[lines.length - 1] ?? ''
+}
+
 // The first Text of a role or slice node, without its leading spaces: the node's
 // own line, not the lines of the nodes under it.
 function lineOf(tree: any, key: string): string {
@@ -246,7 +253,9 @@ test('B-147 A retry after card expiry attaches to its hidden slice', async ($, o
     expect(sliceLine(tree, slice('S3'))).toBe('slice S3 · retried x2')
     expect(sliceText(tree, slice('S3'))).toContain('#2 coder disp a2 · running')
     expect(has(tree, 'attempt-a1')).toBe(false)
-    expect(cardLines(tree, 'a2')[1]).toBe(cardLine('coder · #2 · running', 34))
+    // Row 2 carries the slice and the attempt; type and status sit at the bottom-left.
+    expect(cardLines(tree, 'a2')[1]).toBe(cardLine('S3 · #2 · parse header', 34))
+    expect(bottomOf(tree, 'a2').slice(0, 20)).toBe('╰─ coder · running ─')
   })
 })
 
@@ -566,8 +575,8 @@ test('B-191 A slice-mismatch flag does not keep a completed attempt visible', as
   await eachSurface($, tree => {
     expect(has(tree, `slice-${slice('T-02', TLEAD)}`)).toBe(false)
     expect(has(tree, `slice-${slice('T-02b', TLEAD)}`)).toBe(false)
-    expect(cardLines(tree, 'w2')[1]).toBe(cardLine('test-writer · #2 · completed', 54))
-    expect(cardLines(tree, 'w2')[2]).toBe(cardLine('T-02 · slice mismatch (T-02b) · parse fix', 54))
+    expect(cardLines(tree, 'w2')[1]).toBe(cardLine('T-02 · #2 · slice mismatch (T-02b) · parse fix', 54))
+    expect(bottomOf(tree, 'w2').slice(0, 28)).toBe('╰─ test-writer · completed ─')
   }, paneProps(60))
 })
 

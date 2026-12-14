@@ -260,7 +260,7 @@ test('W-02 Single-worktree repository renders session Branch header row, zero ca
   const sameCard = findKey(tree, 'card-same-copy')
   const bossCard = findKey(tree, 'root-agent')
 
-  // The session branch is a muted suffix on the Boss card status row; no separate Branch row exists.
+  // The session branch is a muted suffix after the title on the Boss card's top border; no separate Branch row exists.
   expect(findKey(tree, 'session-branch')).toBeUndefined()
   expect(textOf(bossCard)).toContain(' · feat/session-branch')
   expect(hasStandardBorders(sameCard)).toBe(true)
@@ -279,13 +279,16 @@ test('W-02 Single-worktree repository renders session Branch header row, zero ca
   expect(findKey(detachedTree, 'session-branch')).toBeUndefined()
   await uiDetached.unmount()
 
-  // Outside a Git repository the Boss status row carries no branch suffix
+  // Outside a Git repository the Boss top border carries no branch suffix and no ref is drawn
   h.listedCopies = []
   await start($)
   const uiNonGit = await drawPane($, 'terminal', paneProps(50))
   const nonGitTree = await uiNonGit.drawn()
   expect(findKey(nonGitTree, 'session-branch')).toBeUndefined()
-  expect(textOf(findKey(nonGitTree, 'root-agent'))).not.toContain(' · ')
+  const nonGitBoss = findKey(nonGitTree, 'root-agent')
+  expect(cardLines(nonGitBoss)[0]).toMatch(/^╭─+ Boss ─+╮$/)
+  expect(textOf(nonGitBoss)).not.toContain('feat/session-branch')
+  expect(textOf(nonGitBoss)).not.toContain('@abcdef0')
   await uiNonGit.unmount()
 })
 
@@ -346,7 +349,9 @@ test('W-03 Multi-worktree session in main vs linked checkout: Branch row, double
   const wtBranchLines = cardLines(wtBranchCard)
   expect(wtBranchLines).toHaveLength(5)
   expect(hasDoubleBorders(wtBranchCard)).toBe(true)
-  expect(wtBranchLines[1]).toContain(' · feat/wt-slice')
+  // The worktree ref sits on the top border after the title.
+  expect(wtBranchLines[0]).toContain(' coder · feat/wt-slice ')
+  expect(wtBranchLines[1]).not.toContain('feat/wt-slice')
   expect(hasDimmedText(wtBranchCard, ' · feat/wt-slice')).toBe(true)
   expect(wtBranchLines[4]).toContain('sonnet')
   expect(wtBranchLines[4]).toContain('effort high')
@@ -578,7 +583,8 @@ test('W-06 Denied, empty, missing current roster entry, and candidate-isolated l
   const uiDenied = await drawPane($, 'terminal', paneProps(55))
   const deniedTree = await uiDenied.drawn()
   expect(findKey(deniedTree, 'session-branch')).toBeUndefined()
-  expect(textOf(findKey(deniedTree, 'root-agent'))).not.toContain(' · ')
+  expect(cardLines(findKey(deniedTree, 'root-agent'))[0]).toMatch(/^╭─+ Boss ─+╮$/)
+  expect(textOf(findKey(deniedTree, 'root-agent'))).not.toContain('main')
   expect(hasStandardBorders(findKey(deniedTree, 'card-cand-ok'))).toBe(true)
   await uiDenied.unmount()
 })
@@ -598,8 +604,10 @@ test('W-07 Monospaced and fallback truncation tiers, exact-fit boundaries, unest
     return { vcs: 'git', root: '/repo', mainRoot: '/repo', revision: null, branch: 'main', defaultBranch: null, remote: null }
   }
 
-  // Monospaced card: row1 = "coder · running" (15); ref = "feat/long-branch-name" (21).
-  // Full suffix " · feat/long-branch-name" = 24 -> 39 cells -> card width 43 -> bodyColumns 46.
+  // Monospaced card: the worktree ref sits on the top border after the title,
+  // " coder · feat/long-branch-name " = 1 + 5 + 24 (" · " + 21 ref chars) + 1 = 31 cells,
+  // and the border keeps one ═ on each side, so the card is at least 35 wide
+  // -> bodyColumns 38 (a card is 3 columns narrower than bodyColumns here).
   h.agents = [
     makeAgent('mono-1', '/repo-wt/src', {
       model: 'claude-sonnet-5-5',
@@ -611,42 +619,47 @@ test('W-07 Monospaced and fallback truncation tiers, exact-fit boundaries, unest
   const listAfterStart = h.listCalls.length
   const detectAfterStart = h.detectCalls.length
 
-  // Tier 1: exact full ref fit (46 bodyColumns -> 39 cells)
-  const uiFull = await drawPane($, 'terminal', paneProps(46))
+  // Tier 1: exact full ref fit (38 bodyColumns -> 35-wide card, one ═ each side)
+  const uiFull = await drawPane($, 'terminal', paneProps(38))
   const fullCard = findKey(await uiFull.drawn(), 'card-mono-1')
   const fullLines = cardLines(fullCard)
   expect(fullLines).toHaveLength(5)
   expect(hasDoubleBorders(fullCard)).toBe(true)
-  expect(fullLines[1]).toBe('│ coder · running · feat/long-branch-name │')
+  expect(fullLines[0]).toBe('╭═ coder · feat/long-branch-name ═╮')
   expect(hasDimmedText(fullCard, ' · feat/long-branch-name')).toBe(true)
-  expect(fullLines[4]).toContain('sonnet')
+  // The status moved to the bottom border; the second row no longer carries the ref.
+  expect(fullLines[1]).not.toContain('feat/long-branch-name')
   expect(fullLines[4]).toContain('effort high')
   await uiFull.unmount()
 
-  // Tier 2: 1 column short truncates with ellipsis (45 bodyColumns -> 38 cells)
-  const uiTruncMax = await drawPane($, 'terminal', paneProps(45))
+  // Tier 2: 1 column short truncates with ellipsis (37 bodyColumns -> 34-wide card)
+  const uiTruncMax = await drawPane($, 'terminal', paneProps(37))
   const truncMaxCard = findKey(await uiTruncMax.drawn(), 'card-mono-1')
+  const truncMaxLines = cardLines(truncMaxCard)
   expect(hasDoubleBorders(truncMaxCard)).toBe(true)
-  expect(cardLines(truncMaxCard)[1]).toBe('│ coder · running · feat/long-branch-na… │')
+  expect(truncMaxLines[0]).toBe('╭═ coder · feat/long-branch-na… ═╮')
   expect(hasDimmedText(truncMaxCard, ' · feat/long-branch-na…')).toBe(true)
+  expect(truncMaxLines[4]).toContain('effort high')
   await uiTruncMax.unmount()
 
-  // Tier 2 minimum boundary: 8 ref chars + ellipsis = 12 avail -> 27 cells -> 34 bodyColumns
-  const uiTruncMin = await drawPane($, 'terminal', paneProps(34))
+  // Tier 2 minimum boundary: 8 ref chars + ellipsis = 12 cells -> 19-cell title block -> 23-wide card -> 26 bodyColumns
+  const uiTruncMin = await drawPane($, 'terminal', paneProps(26))
   const truncMinCard = findKey(await uiTruncMin.drawn(), 'card-mono-1')
   expect(hasDoubleBorders(truncMinCard)).toBe(true)
-  expect(cardLines(truncMinCard)[1]).toBe('│ coder · running · feat/lon… │')
+  expect(cardLines(truncMinCard)[0]).toBe('╭═ coder · feat/lon… ═╮')
   expect(hasDimmedText(truncMinCard, ' · feat/lon…')).toBe(true)
   await uiTruncMin.unmount()
 
   // Tier 3: 1 column below minimum ref budget omits branch text, while ═ border still marks the worktree
-  const uiBorderOnly = await drawPane($, 'terminal', paneProps(33))
+  const uiBorderOnly = await drawPane($, 'terminal', paneProps(25))
   const borderOnlyCard = findKey(await uiBorderOnly.drawn(), 'card-mono-1')
   const borderOnlyLines = cardLines(borderOnlyCard)
   expect(borderOnlyLines).toHaveLength(5)
   expect(hasDoubleBorders(borderOnlyCard)).toBe(true)
-  expect(borderOnlyLines[1]).toBe('│ coder · running            │')
-  expect(borderOnlyLines[4]).toContain('effort high')
+  expect(borderOnlyLines[0]).toMatch(/^╭═+ coder ═+╮$/)
+  expect(borderOnlyLines[0]?.length).toBe(22)
+  expect(textOf(borderOnlyCard)).not.toContain('feat/')
+  expect(textOf(borderOnlyCard)).not.toContain('worktree')
   await uiBorderOnly.unmount()
 
   // Repeated renders made zero VCS calls.

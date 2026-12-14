@@ -14,8 +14,9 @@ This document tracks the work after the [native agent tree and Detailed Cards po
 | [Persistence across restarts](#3-persistence-across-restarts-old-section-46) | Planned. The current graph is session-scoped. |
 | [Session log](#5-session-log) | Planned. The proposed event log shows the last 50 events. |
 | [Status-line counts](#4-status-line-counts) | Deferred pending a decision on the identity-only status line. |
-| [Worktree indicator](#19-agent-worktree-indicator) | Implemented in `ab0ff83` with the [branch + worktree visual amendment](#amendment-branch-display-and-worktree-visual-distinction) (session branch as a muted suffix on the Boss card's status row, `═` double horizontal borders on monospaced worktree cards, and tiered branch/SHA refs in `worktree.ts`, `register.tsx`, and `worktree.test.tsx`). Live verification is open. |
+| [Worktree indicator](#19-agent-worktree-indicator) | Implemented in `ab0ff83` with the [branch and worktree visual amendment](#amendment-branch-display-and-worktree-visual-distinction). [Section 20](#20-monospaced-card-layout) defines the current monospaced placement. Live verification is open. |
 | [5-hour usage reset countdown](#18-5-hour-usage-reset-countdown) | Implemented and covered by native checks. Live reset timestamps still need verification. |
+| [Monospaced card layout](#20-monospaced-card-layout) | Implemented in the working tree. Test-suite reconciliation is pending. |
 
 **Next checkpoint.** Run the [live advisor checks](#part-3-live-check-unchanged-from-revision-4-part-5-plus-three-items). Check how the next Boss advisor marker is classified when the engine still lists a lead as idle or waiting. [Section 14](#14-open-items) tracks the remaining live checks and decisions.
 
@@ -1659,3 +1660,13 @@ No new host permissions, shell calls, or filesystem reads are required.
 3. **Step 3 — Slice A (`worktree.ts` snapshot & refresh):** Generalize `WorktreeSnapshot` from `verifiedCwds: ReadonlySet<string>` to `{ sessionCwd, sessionRef?: string, worktrees: ReadonlyMap<string, { ref?: string }> }`, allow session `detect` when `roots.length < 2`, and refresh branch refs on `turn.complete` with diff-gated invalidation.
 4. **Step 4 — Slice B (formatting & border helpers):** Add `formatVcsRef(branch, revision)`, tiered status-row ref fitting, and an optional horizontal border character parameter on `borderParts` / `bottomBorder` while keeping all effort and model border contracts (`B-163` to `B-215`) invariant for non-worktree cards.
 5. **Step 5 — Slice C (`register.tsx` wiring & native tests):** Wire `sessionRef` into Boss and `{ isWorktree, ref }` into `renderNodeCard`, expand [worktree.test.tsx](mods/flow-viewer/hooks/worktree.test.tsx) to cover single-checkout Boss branch, detached `@sha7` fallback, `git switch` updates at `turn.complete`, long-branch truncation tiers, and worktree border glyphs, then re-run `tsc`, `claude plugin validate`, and `claude plugin test`.
+
+## 20. Monospaced card layout
+
+Use ` · ` to separate labels. A monospaced subagent card stays five rows. The title is the name, or the agent type when the agent has no name. Verified worktree cards keep their double horizontal borders and show the worktree ref beside the title when it fits. The next row is the description, including the slice ID and attempt number when present. The message uses the two remaining body rows, with an indented continuation.
+
+The bottom-left group contains the type and status. The bottom-right group contains the model and effort. On narrow borders, shorten the model to its family and then hide it. Next shorten a report status such as `TEST-STATUS: GAPS` to `GAPS`, hide the type, then shorten and hide the effort. A process status such as `GAPS` or `DESIGN` remains when it fits. Agent event statuses drop at 11–12 columns.
+
+The monospaced Boss card puts the session branch in the title and the status at the bottom-left. Include the agent type there only when one is known. The body consists of the existing optional message row. Bordered fallback cards keep their existing layout.
+
+The saved native cases are B-216 to B-226 in [card-layout.test.tsx](mods/flow-viewer/hooks/card-layout.test.tsx) and [card-layout-params.test.tsx](mods/flow-viewer/hooks/card-layout-params.test.tsx).

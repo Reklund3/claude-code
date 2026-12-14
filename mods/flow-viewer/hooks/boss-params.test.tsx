@@ -6,7 +6,7 @@
 // stubs for turn.start, turn.complete, agent.list, agent.spawn and agent.report,
 // and 'Boss' among the row labels.
 import { expect, test } from 'claude-code/testing'
-import { PANE_ID, PANE_TITLE, baseHarness, start, eachSurface, textOf, rowTextOf } from './harness'
+import { PANE_ID, PANE_TITLE, baseHarness, start, eachSurface, findKey, textOf, rowTextOf } from './harness'
 
 const ENGINE_TEXT = 'engine answer'
 const MAIN_TURN = 'turn-main-1'
@@ -422,9 +422,13 @@ test('An idle child reads idle, and so does the Boss card', async ($, on) => {
   // Boss part (regression guard: the Boss already treats idle as inactive).
   await expectBoss($, 'idle', 'after the listing shows bg-1 idle')
   // Card part (EXPECTED-RED until the child card reads the live idle status).
+  // The card draws `<type> · <status>` at the left of its bottom border.
   await eachSurface($, (tree, surface) => {
-    const text = textOf(tree)
-    expect(`(${surface}): child card reads "general-purpose · idle" = ${text.includes('general-purpose · idle')}`)
-      .toBe(`(${surface}): child card reads "general-purpose · idle" = true`)
+    const card = findKey(tree, 'card-bg-1')
+    const lines = card ? textOf(card).split('\n') : []
+    const bottom = lines[lines.length - 1] ?? ''
+    const reads = bottom.startsWith('╰─ general-purpose · idle ')
+    expect(`(${surface}): child card bottom border reads "general-purpose · idle" = ${reads}`)
+      .toBe(`(${surface}): child card bottom border reads "general-purpose · idle" = true`)
   })
 })

@@ -21,6 +21,13 @@
 //   - the drawn tree is read through `ui.drawn()`; the kit exposes an element's
 //     `key` as `props.key` there, so cards are located by key.
 //
+// Card rows (the card-layout-groups design): a grid card has five lines. Line 0 is
+// the top border with the title, line 1 the description, line 2 the first line of
+// the message ('▶ ' or '◀ ' and the text, word-wrapped), line 3 the rest of the
+// message ('  ' and the rest, cut with '…'; blank when line 2 holds the whole
+// message) and line 4 the bottom border, whose left group holds '<type> · <status>'
+// ('╰─ <type> · <status> ─…─╯' when no model or effort is listed).
+//
 // Row labels: every table row is its own test, named `B-nn <title> [<row>]`, so
 // a failing row names itself in the runner's output.
 import { expect, mock, test } from 'claude-code/testing'
@@ -151,6 +158,10 @@ const cardLine = (width: number, text: string) => cardLineOf(text, width)
 const eachSurface = ($: any, check: (tree: any, surface: string) => void, columns = 40) =>
   eachSurfaceWith($, check, paneProps(columns))
 
+// The bottom border of a card `width` columns wide whose right group is empty:
+// '╰─ <left> ' and dashes up to the corner.
+const leftBorder = (width: number, left: string) => `╰─ ${left} ${'─'.repeat(width - 2 - left.length - 3)}╯`
+
 // ---- B-41 ----
 // Scenario Outline: A report flows back up the line
 const REPORT_ROWS = [
@@ -182,7 +193,7 @@ for (const row of REPORT_ROWS) {
     const width = nested ? 34 : 37
     await eachSurface($, tree => {
       const lines = cardLines(tree, row.id)
-      expect(lines).toContain(cardLine(width, `${row.type} · ${row.word}`))
+      expect(lines).toContain(leftBorder(width, `${row.type} · ${row.word}`))
       expect(lines).toContain(cardLine(width, '◀ Done: 3 files'))
       expect(gutterLines(tree, row.id)[1]).toBe('└◀ ')
     })
@@ -191,7 +202,8 @@ for (const row of REPORT_ROWS) {
 
 // ---- B-42 ----
 // Scenario Outline: A card shows a fallback for each missing field
-// `at` is the card line (0 = top, 1..3 = rows) that carries the shown text.
+// `at` is the card line (0 = top, 1 = description, 2 = message, 4 = bottom border)
+// that carries the shown text; on line 4 the text is the left group of the border.
 // `top` is the literal top line of a 37-wide card (35 inside): the title is
 // centred, and an odd leftover puts the extra dash on the right.
 const FALLBACK_ROWS = [
@@ -200,7 +212,7 @@ const FALLBACK_ROWS = [
     args: { description: '', name: 'scout', subagentType: 'Explore' },
     title: 'scout',
     top: '╭────────────── scout ──────────────╮',
-    at: 2,
+    at: 1,
     line: '(no description)',
   },
   {
@@ -208,7 +220,7 @@ const FALLBACK_ROWS = [
     args: { description: '', subagentType: 'Explore' },
     title: 'Explore',
     top: '╭───────────── Explore ─────────────╮',
-    at: 2,
+    at: 1,
     line: '(no description)',
   },
   {
@@ -216,7 +228,7 @@ const FALLBACK_ROWS = [
     args: { description: 'x', subagentType: '' },
     title: 'agent',
     top: '╭────────────── agent ──────────────╮',
-    at: 1,
+    at: 4,
     line: 'agent · running',
   },
   {
@@ -224,7 +236,7 @@ const FALLBACK_ROWS = [
     args: { description: 'x', subagentType: 'Explore', prompt: '' },
     title: 'Explore',
     top: '╭───────────── Explore ─────────────╮',
-    at: 3,
+    at: 2,
     line: '▶ (no prompt)',
   },
   {
@@ -232,7 +244,7 @@ const FALLBACK_ROWS = [
     args: { description: '', name: 'scouts', subagentType: 'Explore' },
     title: 'scouts',
     top: '╭───────────── scouts ──────────────╮',
-    at: 2,
+    at: 1,
     line: '(no description)',
   },
 ] as const
@@ -247,31 +259,38 @@ for (const row of FALLBACK_ROWS) {
     await eachSurface($, tree => {
       const lines = cardLines(tree, 'a-1')
       expect(lines[0]).toBe(row.top)
-      expect(lines[row.at]).toBe(cardLine(37, row.line))
+      expect(lines[row.at]).toBe(row.at === 4 ? leftBorder(37, row.line) : cardLine(37, row.line))
     })
   })
 }
 
 // ---- B-44 ----
 // Scenario Outline: A long or padded message is cut
+// `shown` is message line 1 (line 2 of the card text above the bottom border) and
+// `second` message line 2: the message is cut to 119 characters and '…' first, then
+// word-wrapped at the cell count (card width - 4); a text with no space is
+// hard-broken there, and the rest is fitted with '…' when it is cut.
 const CUT_ROWS = [
   {
     cols: 40,
     label: '300 x + newline + second',
     prompt: `${'x'.repeat(300)}\nsecond`,
-    shown: `▶ ${'x'.repeat(30)}…`,
+    shown: `▶ ${'x'.repeat(31)}`,
+    second: `  ${'x'.repeat(30)}…`,
   },
   {
     cols: 200,
     label: '300 x + newline + second',
     prompt: `${'x'.repeat(300)}\nsecond`,
     shown: `▶ ${'x'.repeat(119)}…${' '.repeat(71)}`,
+    second: ' '.repeat(193),
   },
   {
     cols: 40,
     label: 'blank lines, tab and double spaces',
     prompt: '   \n\n  hello \t  world  \nnext',
     shown: `▶ hello world${' '.repeat(20)}`,
+    second: ' '.repeat(33),
   },
 ] as const
 
@@ -284,7 +303,9 @@ for (const row of CUT_ROWS) {
 
     await eachSurface($, tree => {
       const lines = cardLines(tree, 'a-1')
-      expect(lines[3]).toBe(`│ ${row.shown} │`)
+      expect(lines[2]).toBe(`│ ${row.shown} │`)
+      expect(lines[2]?.length).toBe(row.cols - 3)
+      expect(lines[3]).toBe(`│ ${row.second} │`)
       expect(lines[3]?.length).toBe(row.cols - 3)
     }, row.cols)
   })
@@ -337,20 +358,20 @@ const RELOAD_ROWS = [
     agents: () => [reloadAgent('a-1'), reloadAgent('c-1', { parentId: 'a-1', status: 'completed', taskStatus: 'completed' })],
     check: (tree: any) => {
       const a1 = cardLines(tree, 'a-1')
-      expect(a1[1]).toBe(cardLine(37, 'architect · running'))
-      expect(a1[3]).toBe(cardLine(37, '▶ go'))
+      expect(a1[4]).toBe(leftBorder(37, 'architect · running'))
+      expect(a1[2]).toBe(cardLine(37, '▶ go'))
       const c1 = cardLines(tree, 'c-1')
-      expect(c1[1]).toBe(cardLine(34, 'coder · completed'))
-      expect(c1[3]).toBe(cardLine(34, '▶ fix'))
-      expect(cardLines(findKey(tree, 'branch-a-1'), 'c-1')[1]).toBe(cardLine(34, 'coder · completed'))
+      expect(c1[4]).toBe(leftBorder(34, 'coder · completed'))
+      expect(c1[2]).toBe(cardLine(34, '▶ fix'))
+      expect(cardLines(findKey(tree, 'branch-a-1'), 'c-1')[4]).toBe(leftBorder(34, 'coder · completed'))
     },
   },
   {
     listing: 'a-1 waiting, c-1 under a-1 killed',
     agents: () => [reloadAgent('a-1', { status: 'waiting' }), reloadAgent('c-1', { parentId: 'a-1', status: 'killed', taskStatus: 'killed' })],
     check: (tree: any) => {
-      expect(cardLines(tree, 'a-1')[1]).toBe(cardLine(37, 'architect · waiting'))
-      expect(cardLines(tree, 'c-1')[1]).toBe(cardLine(34, 'coder · stopped'))
+      expect(cardLines(tree, 'a-1')[4]).toBe(leftBorder(37, 'architect · waiting'))
+      expect(cardLines(tree, 'c-1')[4]).toBe(leftBorder(34, 'coder · stopped'))
     },
   },
   {
@@ -375,8 +396,9 @@ const RELOAD_ROWS = [
     check: (tree: any) => {
       expect(keyedWith(tree, 'card-').map(c => c.props.key)).toEqual(['card-n-9'])
       const lines = cardLines(tree, 'n-9')
-      expect(lines[1]).toBe(cardLine(37, 'coder · running'))
-      expect(lines[2]).toBe(cardLine(37, 'late'))
+      expect(lines[4]).toBe(leftBorder(37, 'coder · running'))
+      expect(lines[1]).toBe(cardLine(37, 'late'))
+      expect(lines[2]).toBe(cardLine(37, ''))
       expect(lines[3]).toBe(cardLine(37, ''))
       expect(gutterLines(tree, 'n-9')[1]).toBe('└─ ')
     },
@@ -448,8 +470,8 @@ for (const row of RESUME_ROWS) {
       expect(children).toEqual(['branch-a-1', 'branch-a-2'])
       expect(keyedWith(tree, 'branch-a-1')).toHaveLength(1)
       const lines = cardLines(tree, 'a-1')
-      expect(lines[1]).toBe(cardLine(37, 'architect · running'))
-      expect(lines[3]).toBe(cardLine(37, row.message))
+      expect(lines[4]).toBe(leftBorder(37, 'architect · running'))
+      expect(lines[2]).toBe(cardLine(37, row.message))
     })
   })
 }
@@ -523,7 +545,7 @@ test('A dropped agent that is running again at reload comes back', async ($, on)
   await start($)
 
   await eachSurface($, tree => {
-    expect(cardLines(tree, 'a-1')[1]).toBe(cardLine(37, 'architect · running'))
+    expect(cardLines(tree, 'a-1')[4]).toBe(leftBorder(37, 'architect · running'))
     expect(treeChildren(tree).filter(k => k.startsWith('Text:'))).toEqual([])
     expect(treeChildren(tree)).toHaveLength(13)
   })
@@ -549,8 +571,8 @@ test('Resuming a dropped agent removes it from the count', async ($, on) => {
   await eachSurface($, tree => {
     expect(treeChildren(tree)).toEqual([...branches(range(2, 13)), 'branch-a-1'])
     const lines = cardLines(tree, 'a-1')
-    expect(lines[1]).toBe(cardLine(37, 'architect · running'))
-    expect(lines[3]).toBe(cardLine(37, '▶ again'))
+    expect(lines[4]).toBe(leftBorder(37, 'architect · running'))
+    expect(lines[2]).toBe(cardLine(37, '▶ again'))
   })
 })
 
@@ -569,7 +591,7 @@ for (const row of CUT_MARKER_ROWS) {
 
     await eachSurface($, tree => {
       const card = findKey(tree, 'card-a-1')
-      expect(cardLines(tree, 'a-1')[3]).toBe(cardLine(197, `▶ ${'x'.repeat(119)}…`))
+      expect(cardLines(tree, 'a-1')[2]).toBe(cardLine(197, `▶ ${'x'.repeat(119)}…`))
       // Drawn on the character grid: no bordered Box, the border is in the text.
       expect(card?.props?.borderStyle).toBeUndefined()
       expect(textOf(card)).toContain('╭')
@@ -584,18 +606,18 @@ test('A first line of exactly 120 characters has no marker', async ($, on) => {
   await spawn($, h, 'a-1', { subagentType: 'architect', prompt: 'x'.repeat(120) })
 
   await eachSurface($, tree => {
-    expect(cardLines(tree, 'a-1')[3]).toBe(cardLine(197, `▶ ${'x'.repeat(120)}`))
+    expect(cardLines(tree, 'a-1')[2]).toBe(cardLine(197, `▶ ${'x'.repeat(120)}`))
   }, 200)
 })
 
-// Read from a card on either path: the message row of a grid card, or the third
-// truncated Text of a bordered fallback card.
+// Read from a card on either path: the first message row (line 2) of a grid card,
+// or the third truncated Text of a bordered fallback card.
 function messageText(tree: any, id: string): string {
   const card = findKey(tree, `card-${id}`)
   const rows = kids(card).filter(k => k.type === 'Text' && k.props?.wrap === 'truncate-end')
   if (rows.length > 0) return textOf(rows[rows.length - 1])
 
-  return cardLines(tree, id)[3]?.slice(2, -2).trimEnd() ?? ''
+  return cardLines(tree, id)[2]?.slice(2, -2).trimEnd() ?? ''
 }
 
 test('The cut never splits a surrogate pair', async ($, on) => {
@@ -627,6 +649,6 @@ test('Bidi and zero-width characters are removed from card text', async ($, on) 
   await eachSurface($, tree => {
     const lines = cardLines(tree, 'a-1')
     expect(lines[0]).toBe('╭───────────── abcdef ──────────────╮')
-    expect(lines[2]).toBe(cardLine(37, 'xyz'))
+    expect(lines[1]).toBe(cardLine(37, 'xyz'))
   })
 })

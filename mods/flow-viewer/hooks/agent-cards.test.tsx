@@ -195,11 +195,12 @@ test('B-38 A spawned agent gets a card under the Boss card', async ($, on) => {
     ])
     expect(gutterLines(tree, 'a-1')).toEqual(['│  ', '└▶ ', '   ', '   ', '   '])
 
-    // The Root agent row and the Boss card come before the tree, outside it.
+    // The Boss card comes first, before the tree, outside it; there is no Root agent row.
     const rootKeys = keysOf(tree)
     expect(rootKeys.indexOf('root-agent')).toBeGreaterThanOrEqual(0)
     expect(rootKeys.indexOf('tree')).toBeGreaterThan(rootKeys.indexOf('root-agent'))
-    expect(textOf(elems(tree)[0])).toContain('Root agent')
+    expect(rootKeys[0]).toBe('root-agent')
+    expect(textOf(tree)).not.toContain('Root agent')
     expect(findKey(treeBox, 'root-agent')).toBeUndefined()
   })
 })
@@ -322,12 +323,13 @@ test('B-53 The card region is the pane\'s one scroll region', async ($, on) => {
       expect(`${at} scroll Boxes: ${scrolling.map(n => n.props.key).join(',')}`).toBe(`${at} scroll Boxes: tree`)
     }
 
-    // The Session name row, the Root agent row and the Boss card come before
-    // the tree in the root column, outside it.
+    // The Session name row and the Boss card come before the tree in the root
+    // column, outside it; there is no Root agent row.
     const kids = elems(tree)
-    expect(`${at} root keys: ${keysOf(tree).join(',')}`).toBe(`${at} root keys: ,,root-agent,tree`)
+    expect(`${at} root keys: ${keysOf(tree).join(',')}`).toBe(`${at} root keys: ,root-agent,tree`)
     expect(textOf(kids[0])).toContain('Session name')
-    expect(textOf(kids[1])).toContain('Root agent')
+    expect(kids[1].props?.key).toBe('root-agent')
+    expect(textOf(tree)).not.toContain('Root agent')
 
     const withHeight = everyNode(tree).filter(n => n.props && 'height' in n.props)
     expect(`${at} Boxes setting height: ${withHeight.length}`).toBe(`${at} Boxes setting height: 0`)

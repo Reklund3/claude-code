@@ -25,7 +25,16 @@ import { CARD_ROWS, isPulseFault, nodeTree, overlayClock, packetOverlays, packet
 import type { PacketRoute, PacketTransit } from './packetRoutes'
 import { expireFinished, expiryDimmed, finishedLifetime, stampFinished } from './expiry'
 import { createUsage } from './usage'
-import { createWorktree, fallbackWorktreeSuffix, monoStatusRow } from './worktree'
+import {
+  bossStatusRow,
+  createWorktree,
+  fallbackBossBranchSuffix,
+  fallbackWorktreeSuffix,
+  monoStatusRow,
+  monoWorktreeTitleBorders,
+  styleWorktreeBorder,
+} from './worktree'
+import type { WorktreeInfo } from './worktree'
 import {
   attemptShown,
   emptyGraph,
@@ -66,6 +75,7 @@ type AgentCard = {
   arrivalColor?: string
   effort?: EffortView
   model?: string
+  branch?: string
 }
 
 type TreeView = {
@@ -78,7 +88,7 @@ type TreeView = {
   dimmed: (node: AgentNode) => boolean
   effort: (node: AgentNode) => EffortView
   model: (node: AgentNode) => string | undefined
-  worktree: (node: AgentNode) => boolean
+  worktree: (node: AgentNode) => WorktreeInfo | undefined
 }
 
 type BranchElements = Pick<ElementTable, 'Box' | 'Text'> & Partial<Pick<Elements['terminal'], 'Client'>>
@@ -242,10 +252,12 @@ function renderAgentCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, colu
   const inside = columns - 2
   if (inside < Math.max(7, status.length) || !/^[\x20-\x7e]+$/.test(name)) {
     const fallback = fallbackParts(effort, model, columns - 2 - codepoints(name) - codepoints(status) - 1)
+    const suffix = fallbackBossBranchSuffix(columns, [name, ` ${status}`, fallback.model, fallback.effort], card.branch)
     return (
       <Box key={key} flexDirection="row" borderStyle="round" borderColor={arrivalColor ?? borderColor}>
         <Text bold>{name}</Text>
         <Text> {status}</Text>
+        {suffix ? <Text dimColor>{suffix}</Text> : null}
         {fallback.model ? <Text>{fallback.model}</Text> : null}
         <Text>{fallback.effort}</Text>
         {message ? <Text wrap="truncate-end">{message.text}</Text> : null}
@@ -255,9 +267,8 @@ function renderAgentCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, colu
 
   const title = name.slice(0, inside - 2).trimEnd()
   const titleSpace = inside - title.length - 2
-  const statusSpace = inside - status.length
   const titleLeft = Math.floor(titleSpace / 2)
-  const statusLeft = Math.floor(statusSpace / 2)
+  const row = bossStatusRow(status, inside, card.branch)
   const bottom = borderParts(inside, effort, model)
 
   return (
@@ -266,7 +277,9 @@ function renderAgentCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, colu
         <Text color={borderColor}>{`╭${'─'.repeat(titleLeft)} `}</Text>
         <Text bold>{title}</Text>
         <Text color={borderColor}>{` ${'─'.repeat(titleSpace - titleLeft)}╮\n│`}</Text>
-        <Text>{`${' '.repeat(statusLeft)}${status}${' '.repeat(statusSpace - statusLeft)}`}</Text>
+        <Text>{`${row.leftPad}${row.status}`}</Text>
+        {row.branch ? <Text dimColor>{row.branch}</Text> : null}
+        <Text>{row.rightPad}</Text>
         <Text color={arrivalColor ?? borderColor}>{'│\n'}</Text>
         {message ? (
           <Text>
@@ -434,7 +447,7 @@ function inlineMessage(node: AgentNode): AgentMessage | undefined {
   return node.received ?? (outgoing?.at === undefined ? outgoing : undefined)
 }
 
-function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node: AgentNode, width: number, status: string, borderColor: string, dimmed: boolean, arrivalColor?: string, effort: EffortView = {}, rawModel?: string, isWorktree = false) {
+function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node: AgentNode, width: number, status: string, borderColor: string, dimmed: boolean, arrivalColor?: string, effort: EffortView = {}, rawModel?: string, worktree?: WorktreeInfo) {
   const key = `card-${node.id}`
   const model = modelName(rawModel)
   const type = displayName(node.type) || 'agent'
@@ -474,7 +487,7 @@ function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node:
   if (!drawable) {
     const first = title !== type ? ` · ${row1}` : ` · ${row1.replace(/^[^·]+ · /, '')}`
     const fallback = fallbackParts(effort, model, width - 2 - codepoints(title) - codepoints(first))
-    const worktreeTag = fallbackWorktreeSuffix(width, [title, first, fallback.model, fallback.effort], isWorktree)
+    const worktreeTag = fallbackWorktreeSuffix(width, [title, first, fallback.model, fallback.effort], worktree)
     return (
       <Box key={key} flexDirection="column" borderStyle="round" borderColor={arrivalColor ?? borderColor} borderDimColor={dimmed}>
         <Text wrap="truncate-end" dimColor={dimmed}>
@@ -495,15 +508,17 @@ function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node:
   const shownTitle = title.slice(0, inside - 2).trimEnd()
   const titleSpace = inside - shownTitle.length - 2
   const titleLeft = Math.floor(titleSpace / 2)
-  const bottom = borderParts(inside, effort, model)
-  const statusRow = monoStatusRow(row1, cells, isWorktree)
+  const isWorktree = worktree !== undefined
+  const topBorder = monoWorktreeTitleBorders(titleLeft, titleSpace - titleLeft, isWorktree)
+  const bottom = styleWorktreeBorder(borderParts(inside, effort, model), isWorktree)
+  const statusRow = monoStatusRow(row1, cells, worktree)
 
   return (
     <Box key={key} mono>
       <Text dimColor={dimmed}>
-        <Text color={borderColor}>{`╭${'─'.repeat(titleLeft)} `}</Text>
+        <Text color={borderColor}>{topBorder.left}</Text>
         <Text bold>{shownTitle}</Text>
-        <Text color={borderColor}>{` ${'─'.repeat(titleSpace - titleLeft)}╮\n│ `}</Text>
+        <Text color={borderColor}>{topBorder.right}</Text>
         <Text color={statusColor}>{statusRow.status}</Text>
         {statusRow.worktree ? <Text dimColor>{statusRow.worktree}</Text> : null}
         {statusRow.pad || null}
@@ -901,6 +916,7 @@ export const register: Register = (on, options) => {
   })
 
   on('classic.SessionStart', async ($, e, next) => {
+    if (e.agent_id !== undefined) return next(e)
     const sessionId = await optional(() => $.session.id())
     const info = await optional(() => $.session.info())
     await update($, identity, (): Identity => ({
@@ -1349,10 +1365,11 @@ export const register: Register = (on, options) => {
       },
       worktree: node => {
         const info = live.get(node.id)
-        return info !== undefined && worktree.isWorktree(info.cwd)
+        return info === undefined ? undefined : worktree.worktreeOf(info.cwd)
       },
     }
 
+    const sessionBranch = worktree.sessionBranch()
     const usageHeader = await usage.render({
       now: () => $.clock.now(),
       after: (ms, fn) => $.clock.after(ms, fn),
@@ -1371,10 +1388,6 @@ export const register: Register = (on, options) => {
             <Text> {id.sessionTitle}</Text>
           </Box>
         ) : null}
-        <Box flexDirection="row">
-          <Text bold>Root agent</Text>
-          <Text> {agentLabel(id)}</Text>
-        </Box>
         {renderAgentCard(elements, columns, {
           key: 'root-agent',
           name: rootType === 'boss' ? 'Boss' : displayName(rootType),
@@ -1383,6 +1396,7 @@ export const register: Register = (on, options) => {
           ...(latestRootMessage === null ? {} : { message: latestRootMessage }),
           ...(flash.has('root-agent') ? { arrivalColor: flash.get('root-agent') } : {}),
           ...(typeof mainModel === 'string' ? { model: mainModel } : {}),
+          ...(sessionBranch ? { branch: sessionBranch } : {}),
           effort: {
             ...(bossSet === undefined ? {} : { set: bossSet }),
             ...(main.ran === undefined ? {} : { ran: main.ran }),

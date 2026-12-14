@@ -22,7 +22,7 @@ As of 2026-12-11, the native agent tree and its Detailed Cards port are implemen
 - Esc: the pane's open call includes `closeOnEscape: true`, so Esc closes the pane as well as Ctrl+X then X.
 - Status line: always on, from session start, whether or not the pane is open.
 - Status line text: "agent <label> · session <name>" when a custom name is set; "agent <label> · session id <first 8 characters of the id>" otherwise. The engine adds the "⚠ flow-viewer:" prefix. The 8-character length is pinned by B-18.
-- Root agent label: "(no agent)" when neither agent_type nor $.session.info().agentType is set.
+- Root agent label (shown only as `agent <label>` on the status line; the pane has no Root agent row): "(no agent)" when neither agent_type nor $.session.info().agentType is set.
 - Phase one stores the captured session name and root agent in $.state. It writes nothing to $.store. The toggle keeps no stored flag.
 - Command name: `/agentflow-kenobi`, replacing `/flow`. The user chose it so the command won't collide with a built-in or another plugin's command. The pane id stays `flow`. Check the name in the command typeahead before the build.
 
@@ -221,7 +221,7 @@ The earlier sections 4 to 6 (the graph model with plan, role, slice and attempt 
 - `ui.render`: a live listing can override a stored running, waiting, or idle status. A listing failure uses the stored status.
 
 ### 4.3 Drawing
-- Root column includes the usage header when data is available, the Session name row when set, the Root agent row, the Boss card, and one scroll region for the agent tree. The Boss card can show a delivered report.
+- Root column includes the usage header when data is available, the Session name row when set, the Boss card (its status line carries `agent <label>`; there is no Root agent row), and one scroll region for the agent tree. The Boss card can show a delivered report.
 - Card: 5 rows drawn in characters in a `mono` Box: the title (name, else type) on the top border, `<type> · <status>`, the description, and the message (`▶ ` prompt or `◀ ` report, first line, cut with `…`). A card narrower than 11 columns, or with text outside printable ASCII, is a Box with `borderStyle="round"` instead.
 - Gutter: 3 columns per level: `│  `; then `├` or `└` (last child), the marker (▶ down, ◀ up, ─ none) and a space; then `│  ` or spaces down the rest of the subtree.
 - Width: a card at depth d is `bodyColumns − 3·d` wide.

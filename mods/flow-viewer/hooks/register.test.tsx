@@ -22,7 +22,7 @@ import { expect, test } from 'claude-code/testing'
 import type { AgentInfo } from 'claude-code'
 import { COMMAND, PANE_ID, PANE_TITLE, SESSION_ID, SHORT_ID, baseHarness, start, eachSurface, textOf, elems, findKey, rowTextOf } from './harness'
 
-const LABELS = ['Session name', 'Root agent']
+const LABELS = ['Session name']
 
 // The hooks beneath the mod: the shared stubs from hooks/harness.ts and this
 // file's own (the refusing ui.status and agent.list). `h` records what the mod
@@ -207,7 +207,8 @@ test('The pane keeps its identity across a hot reload', async ($, on) => {
   expect(h.lastStatus()).toBe('agent boss · session test')
   await eachSurface($, tree => {
     expect(rowText(tree, 'Session name')).toContain('test')
-    expect(rowText(tree, 'Root agent')).toContain('boss')
+    // The agent label lives on the status line only: no Root agent row.
+    expect(textOf(tree)).not.toContain('Root agent')
   })
 })
 
@@ -303,7 +304,7 @@ test('No session row is shown when no custom name is set', async ($, on) => {
     expect(textOf(tree)).not.toContain('Session id')
     expect(textOf(tree)).not.toContain('Session name')
     expect(textOf(tree)).not.toContain(SESSION_ID)
-    expect(rowText(tree, 'Root agent')).toContain('Root agent')
+    expect(textOf(tree)).not.toContain('Root agent')
     expect(rowText(tree, 'Boss')).toContain('Boss')
   })
 })
@@ -328,11 +329,12 @@ test('The root agent comes from agent_type', async ($, on) => {
   await start($)
   await $.classic.SessionStart({ source: 'startup', agent_type: 'boss' })
 
+  // The agent label is on the status line; the pane has no Root agent row.
+  expect(h.lastStatus()).toContain('agent boss')
+  expect(h.lastStatus()).not.toContain('other')
   await eachSurface($, tree => {
-    const row = rowText(tree, 'Root agent')
-    expect(row).toContain('Root agent')
-    expect(row).toContain('boss')
-    expect(row).not.toContain('other')
+    expect(textOf(tree)).not.toContain('Root agent')
+    expect(textOf(tree)).not.toContain('other')
   })
 })
 
@@ -343,10 +345,9 @@ test('The root agent falls back to $.session.info().agentType', async ($, on) =>
   await start($)
   await $.classic.SessionStart({ source: 'startup' })
 
+  expect(h.lastStatus()).toContain('agent boss')
   await eachSurface($, tree => {
-    const row = rowText(tree, 'Root agent')
-    expect(row).toContain('Root agent')
-    expect(row).toContain('boss')
+    expect(textOf(tree)).not.toContain('Root agent')
   })
 })
 
@@ -357,10 +358,9 @@ test('The "(no agent)" label is shown when neither is set', async ($, on) => {
   await start($)
   await $.classic.SessionStart({ source: 'startup' })
 
+  expect(h.lastStatus()).toContain('agent (no agent)')
   await eachSurface($, tree => {
-    const row = rowText(tree, 'Root agent')
-    expect(row).toContain('Root agent')
-    expect(row).toContain('(no agent)')
+    expect(textOf(tree)).not.toContain('Root agent')
   })
 })
 

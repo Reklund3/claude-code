@@ -14,7 +14,7 @@ This document tracks the work after the [native agent tree and Detailed Cards po
 | [Persistence across restarts](#3-persistence-across-restarts-old-section-46) | Planned. The current graph is session-scoped. |
 | [Session log](#5-session-log) | Planned. The proposed event log shows the last 50 events. |
 | [Status-line counts](#4-status-line-counts) | Deferred pending a decision on the identity-only status line. |
-| [Worktree indicator](#19-agent-worktree-indicator) | Implemented in `worktree.ts` and `register.tsx`, covered by native tests (`worktree.test.tsx`). Live verification is open. |
+| [Worktree indicator](#19-agent-worktree-indicator) | Implemented in `ab0ff83` with the [branch + worktree visual amendment](#amendment-branch-display-and-worktree-visual-distinction) (session branch as a muted suffix on the Boss card's status row, `═` double horizontal borders on monospaced worktree cards, and tiered branch/SHA refs in `worktree.ts`, `register.tsx`, and `worktree.test.tsx`). Live verification is open. |
 | [5-hour usage reset countdown](#18-5-hour-usage-reset-countdown) | Implemented and covered by native checks. Live reset timestamps still need verification. |
 
 **Next checkpoint.** Run the [live advisor checks](#part-3-live-check-unchanged-from-revision-4-part-5-plus-three-items). Check how the next Boss advisor marker is classified when the engine still lists a lead as idle or waiting. [Section 14](#14-open-items) tracks the remaining live checks and decisions.
@@ -503,7 +503,7 @@ Open:
 - [Cross-session persistence](#3-persistence-across-restarts-old-section-46) for saved plan and attempt history.
 - [Session log](#5-session-log) for the last 50 events in the pane.
 - [Status-line counts](#4-status-line-counts) if decision 7 changes.
-- [Worktree indicator](#19-agent-worktree-indicator) on the agent's existing card. The handoff defines the lookup, refresh, rendering, and verification behavior.
+- [Worktree indicator](#19-agent-worktree-indicator): both the base indicator (`ab0ff83`) and the [branch display and worktree visual distinction amendment](#amendment-branch-display-and-worktree-visual-distinction) are implemented and covered by `W-01` to `W-07` in [worktree.test.tsx](mods/flow-viewer/hooks/worktree.test.tsx); the two-worktree live probe remains open.
 
 **5-hour usage reset countdown** (implemented):
 - Confirm that a live 5-hour reading supplies a reset timestamp, and check whether a changed timestamp arrives when the usage percentage is the same. [Section 18](#18-5-hour-usage-reset-countdown) records the implemented behavior.
@@ -1595,7 +1595,7 @@ These inputs are declared in the bundled API as `AgentInfo.cwd`, `VcsListedCopy`
 
 ### Implementation and verification
 
-Put path matching and verification in `mods/flow-viewer/hooks/worktree.ts`. Wire the refresh lifecycle and status-row rendering in [register.tsx](mods/flow-viewer/hooks/register.tsx). Preserve the countdown work in progress. Use a temporary native fixture for acceptance and leave repository tests untouched.
+Path matching, verification, and status-row sizing live in [worktree.ts](mods/flow-viewer/hooks/worktree.ts), wired into the refresh lifecycle and card rendering in [register.tsx](mods/flow-viewer/hooks/register.tsx), with committed native acceptance and unit coverage (`W-01` to `W-06`) in [worktree.test.tsx](mods/flow-viewer/hooks/worktree.test.tsx).
 
 | Case | Expected behavior |
 | --- | --- |
@@ -1605,6 +1605,57 @@ Put path matching and verification in `mods/flow-viewer/hooks/worktree.ts`. Wire
 | A lookup is empty, unavailable, denied, or disagrees with the listed root | Render the affected cards without the suffix. |
 | Status row fits the suffix exactly or falls one column short, in either card form | Show the whole suffix at exact fit and omit it one column short. Preserve model, effort, status, and card height. Repeated renders make zero VCS calls. |
 
-Run `git diff --check`, `node mods/flow-viewer/node_modules/typescript/bin/tsc -p mods/flow-viewer`, `claude plugin validate mods/flow-viewer`, and `claude plugin test mods/flow-viewer`. Run the acceptance fixture separately with `claude plugin test <temporary-plugin-copy>`.
+Run `git diff --check`, `node mods/flow-viewer/node_modules/typescript/bin/tsc -p mods/flow-viewer`, `claude plugin validate mods/flow-viewer`, and `claude plugin test mods/flow-viewer`.
 
 For live verification, use a trusted local repository with two existing working copies. Start Claude with the mod loaded from each copy. Compare a normal read-only subagent with one started in the other copy through a permitted local probe using `$.agent.spawn({ cwd: otherCopy, ... })`. Record when each directory first appears in the roster, whether the different-copy agent gets the badge, and whether reload restores it. Host behavior in this probe remains unverified.
+
+### Amendment: branch display and worktree visual distinction
+
+Status: implemented in [worktree.ts](mods/flow-viewer/hooks/worktree.ts) and [register.tsx](mods/flow-viewer/hooks/register.tsx), covered by `W-01` to `W-07` in [worktree.test.tsx](mods/flow-viewer/hooks/worktree.test.tsx). Live two-worktree probe remains open.
+
+Locked visual choices:
+- **Session branch placement:** Muted suffix on the Boss card's centered status row (for example `idle · feat/x`; detached HEAD shows `@<sha7>`), with no separate `Branch` or `Root agent` header row (the agent label shows only in the Boss card's status line, for example `agent boss · session test`); omitted outside Git repositories or when session VCS verification fails.
+- **Monospaced worktree card border:** Double horizontal glyph `═` (`╭═══ title ═══╮` / `╰═══ ... ═══╯`), preserving `CARD_ROWS = 5` and effort/model bottom-border slots.
+- **Minimum truncated `<ref>` prefix:** 8 characters (` · <8+ chars>…` on monospaced worktree cards, ` · wt:<8+ chars>…` on fallback worktree cards).
+
+Rather than spending horizontal status-row cells on a literal ` · worktree` word alone, evolve the feature into **branch/ref awareness** across the pane, and indicate isolated linked-worktree execution through **distinct card styling** plus that worktree's own branch or commit ref.
+
+#### Data already available from existing VCS calls
+
+Both engine declarations already carry branch and revision fields on the calls `worktree.ts` makes:
+- `VcsWorkingCopy` (`$.vcs.detect`): `branch: string | null` (validated by core to 1–100 ASCII characters from letters, digits, and `._/@#:+-`) and `revision: string | null` (used when `branch` is `null` on detached-HEAD checkouts, common with `git worktree add --detach` and isolated agent worktrees).
+- `VcsListedCopy` (`$.vcs.list`): `path`, `vcs`, and optional `branch`.
+
+No new host permissions, shell calls, or filesystem reads are required.
+
+#### Target rendering rules
+
+1. **Where branch/ref appears (no redundant noise):**
+   - **Boss card status row:** Shows, as a muted (dim) suffix after the status text (for example `idle · feat/x`), the session working copy's active `branch`, or `@<short-revision>` (first 7 characters of `revision`) when detached. Omitted when outside a Git repository or when `$.vcs.detect` fails.
+   - **Same-checkout subagent cards:** Show no branch text, since they share the session's checkout and branch.
+   - **Verified linked-worktree subagent cards:** Show that worktree's own `branch` (or `@<short-revision>` if detached), and render the card with the worktree visual treatment below.
+2. **Visual distinction for linked-worktree cards:**
+   - **Monospaced cards:** Swap the horizontal border glyph from solid `─` (`╭─── title ───╮`) to dashed `┄` (`╭┄┄┄ title ┄┄┄╮` / `╰┄┄┄ ... ┄┄┄╯`) or double `═`, signaling an isolated worktree at a glance with **zero extra rows (`CARD_ROWS = 5` unchanged) and zero horizontal column cost**—even when the card is too narrow to print the branch name.
+   - **Bordered fallback cards (`borderStyle="round"`):** Because fallback border glyphs are owned by the surface element, prefix the muted status-row ref as ` · wt:<ref>` (falling back to ` · wt` when narrow) so fallback cards retain an explicit worktree distinction.
+3. **Truncation tiers for long branch names:**
+   - Unlike fixed 11-column ` · worktree`, branch names can reach 100 characters. Reserve title, status, model, and effort budgets first, then pick the widest tier that fits the remaining single-cell budget:
+     1. Full ref (` · <ref>` on monospaced worktree card or Boss; ` · wt:<ref>` on fallback worktree card).
+     2. End-truncated ref with `…` down to a minimum readable prefix (at least 8 characters of `<ref>` shown, e.g. ` · feat/flo…`).
+     3. Bare marker (` · wt`) on fallback worktree cards; omit text suffix on monospaced worktree cards (where the dashed/double border still marks the worktree) and on Boss.
+
+#### Lifecycle and refresh changes
+
+1. **Single-worktree repositories:** Remove the `roots.length < 2` early return *ahead* of `$.vcs.detect({ path: sessionCwd })` so repositories without linked worktrees still resolve and display the session's branch on Boss. Keep the `roots.length >= 2` and `agentListedRoot !== sessionListedRoot` gates for candidate subagent `$.vcs.detect` calls.
+2. **Mid-session `git switch` / `git checkout`:** Claude Code emits `classic.CwdChanged` on directory moves, not on in-place branch switches via `Bash`. Update `worktree.reconcile` at main `turn.complete` to re-verify `$.vcs.detect({ path: sessionCwd })` (plus `$.vcs.detect` only for active verified worktree directories) instead of short-circuiting purely on unchanged `cwd` paths, calling `$.ui.invalidate('ui.render')` only when `sessionRef` or the `worktreeCwd -> ref` map actually changes.
+3. **Render purity preserved:** `ui.render` continues to read only the in-memory snapshot and live roster map, making zero VCS calls.
+
+#### Migration path (how to get there)
+
+1. **Step 1 — Checkpoint & live probe the base slice:** Commit the current passing Section 19 implementation (`678` native tests) as a clean baseline, and run the two-worktree live check above to record exact `VcsWorkingCopy.branch` and `VcsWorkingCopy.revision` payloads on both attached and detached checkouts.
+2. **Step 2 — Lock three small visual choices:**
+   - Monospaced worktree horizontal border glyph: dashed `┄` vs. double `═`.
+   - Boss branch placement: muted suffix inside Boss's centered status row (chosen; the `Branch <ref>` and `Root agent <label>` header rows above Boss are removed) vs. a header line above Boss.
+   - Minimum truncated `<ref>` length before dropping the text suffix (default: 8 characters).
+3. **Step 3 — Slice A (`worktree.ts` snapshot & refresh):** Generalize `WorktreeSnapshot` from `verifiedCwds: ReadonlySet<string>` to `{ sessionCwd, sessionRef?: string, worktrees: ReadonlyMap<string, { ref?: string }> }`, allow session `detect` when `roots.length < 2`, and refresh branch refs on `turn.complete` with diff-gated invalidation.
+4. **Step 4 — Slice B (formatting & border helpers):** Add `formatVcsRef(branch, revision)`, tiered status-row ref fitting, and an optional horizontal border character parameter on `borderParts` / `bottomBorder` while keeping all effort and model border contracts (`B-163` to `B-215`) invariant for non-worktree cards.
+5. **Step 5 — Slice C (`register.tsx` wiring & native tests):** Wire `sessionRef` into Boss and `{ isWorktree, ref }` into `renderNodeCard`, expand [worktree.test.tsx](mods/flow-viewer/hooks/worktree.test.tsx) to cover single-checkout Boss branch, detached `@sha7` fallback, `git switch` updates at `turn.complete`, long-branch truncation tiers, and worktree border glyphs, then re-run `tsc`, `claude plugin validate`, and `claude plugin test`.

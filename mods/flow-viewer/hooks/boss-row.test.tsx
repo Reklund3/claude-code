@@ -19,9 +19,9 @@
 //   - the stubs beneath the mod record each turn event that reached the engine,
 //     so a test that fires an event can show the event did go through.
 import { expect, test } from 'claude-code/testing'
-import { baseHarness, start, eachSurface, rowTextOf } from './harness'
+import { baseHarness, start, eachSurface, rowTextOf, textOf } from './harness'
 
-const LABELS = ['Session name', 'Root agent', 'Boss']
+const LABELS = ['Session name', 'Boss']
 
 function harness($: any, on: any) {
   const h = baseHarness($, on)
@@ -162,14 +162,14 @@ test('B-22 The Boss row reads "idle" at session start', async ($, on) => {
 
   await eachSurface($, tree => {
     expectBoss(tree, 'idle')
-    // The Session name, if set, and Root agent rows are drawn as B-11 to B-16 say.
+    // The Session name row, if set, is drawn as B-11 says; there is no Root agent row.
     const session = rowText(tree, 'Session name')
     expect(session).toContain('Session name')
     expect(session).toContain('test')
-    const agent = rowText(tree, 'Root agent')
-    expect(agent).toContain('Root agent')
-    expect(agent).toContain('boss')
+    expect(textOf(tree)).not.toContain('Root agent')
   })
+  // The agent label lives on the status line.
+  expect(h.lastStatus()).toContain('agent boss')
 })
 
 // Scenario: A main-loop turn start sets the Boss row to "working"    (B-23)
@@ -209,10 +209,11 @@ test('B-27 A hot reload mid-turn resets the Boss row and it recovers', async ($,
   expect(h.agents).toEqual([])
   await eachSurface($, tree => {
     expectBoss(tree, 'idle')
-    // The identity rows are as before.
+    // The identity row is as before, and there is still no Root agent row.
     expect(rowText(tree, 'Session name')).toContain('test')
-    expect(rowText(tree, 'Root agent')).toContain('boss')
+    expect(textOf(tree)).not.toContain('Root agent')
   })
+  expect(h.lastStatus()).toContain('agent boss')
 
   // The next main-loop turn start brings the row back to "working".
   await turnStart($, 'turn-2')

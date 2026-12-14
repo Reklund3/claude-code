@@ -11,7 +11,7 @@ import { PANE_ID, PANE_TITLE, baseHarness, start, eachSurface, textOf, rowTextOf
 const ENGINE_TEXT = 'engine answer'
 const MAIN_TURN = 'turn-main-1'
 const SUB_TURN = 'turn-sub-1'
-const LABELS = ['Session name', 'Root agent', 'Boss']
+const LABELS = ['Session name', 'Boss']
 
 // The hooks beneath the mod: the shared stubs from hooks/harness.ts and this
 // file's own. `h` records what the mod called and holds what the test lets the

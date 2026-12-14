@@ -1,5 +1,5 @@
 // Native acceptance and unit tests for branch display and worktree visual distinction
-// (Section 19 and Amendment of flow-viewer-later-phases-2026-12-06.md).
+// (see `git show f9dab60:flow-viewer-later-phases-2026-12-06.md`).
 import { expect, mock, test } from 'claude-code/testing'
 import { baseHarness, drawPane, elems, findKey, paneProps, start, textOf } from './harness'
 import {

@@ -477,7 +477,9 @@ test('B-39 A nested agent\'s card hangs under its parent', async ($, on) => {
     expect(lines(tree, 'gutter-docs-1', surface)).toEqual([bar, '├─ ', bar, bar, bar])
     expect(lines(tree, 'gutter-lead-1', surface)).toEqual([bar, '└─ ', ...Array(8).fill(blank)])
     expect(lines(tree, 'gutter-coder-1', surface)).toEqual([bar, '└─ ', blank, blank, blank])
-    expect(textOf(found(tree, 'card-lead-1', surface)).split('\n')[1]).toBe(`│ ${'coding-lead · waiting'.padEnd(33)} │`)
+    const leadCard = lines(tree, 'card-lead-1', surface)
+    expect(leadCard[1]).toBe(`│ ${'Coding Lead'.padEnd(33)} │`)
+    expect(leadCard[4]).toBe(`╰─ coding-lead · waiting ${'─'.repeat(11)}╯`)
   })
 })
 

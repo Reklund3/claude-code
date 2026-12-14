@@ -202,7 +202,8 @@ function expectStyle(at: string, node: any, style: 'dimmed' | 'plain') {
 // Scenario: A card with no known effort draws its bottom border unchanged  (B-163)
 test('B-163 A card with no known effort draws its bottom border unchanged', async ($, on) => {
   // The session runs as no agent; no agent file has an "effort:" line (none is
-  // readable); no main step has run.
+  // readable); no main step has run. The Boss card shows its status at the
+  // bottom-left, per flow-viewer-plan-2026-12-06.md:222.
   const h = harness($, on)
   await start($)
   h.agents = [agentInfo('a-1')]
@@ -210,10 +211,10 @@ test('B-163 A card with no known effort draws its bottom border unchanged', asyn
 
   await eachSurface($, (tree, surface) => {
     const at = `(${surface})`
-    // No effort: the left group alone, `architect · running` (it fits whole), and
-    // the Boss card's status alone (no agent type).
+    // Without effort, the left group shows `architect · running`. The active
+    // child makes the unnamed Boss show `working`.
     expect(`${at} ${bottomOf(cardOf(tree, 'a-1'))}`).toBe(`${at} ${bottomBorder(AGENT_WIDTH, 'architect · running')}`)
-    expect(`${at} ${bottomOf(bossOf(tree))}`).toBe(`${at} ${bottomBorder(BOSS_WIDTH, 'idle')}`)
+    expect(`${at} ${bottomOf(bossOf(tree))}`).toBe(`${at} ${bottomBorder(BOSS_WIDTH, 'working')}`)
     expect(`${at} pane text has "effort" = ${textOf(tree).includes('effort')}`).toBe(`${at} pane text has "effort" = false`)
   }, PANE)
 })

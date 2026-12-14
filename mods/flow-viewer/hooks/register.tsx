@@ -21,6 +21,7 @@ import { cardBottom, cardTitle, fit, wrapMessage } from './card-layout'
 import { effortLabels, fallbackSegment, parseEffort } from './effort'
 import { modelName, modelSegment } from './model'
 import type { ModelName } from './model'
+import { normalizeRenderText } from './render-text'
 import { CARD_ROWS, isPulseFault, nodeTree, overlayClock, packetOverlays, packetRoutes, subtreeSize } from './packetRoutes'
 import type { PacketRoute, PacketTransit } from './packetRoutes'
 import { expireFinished, expiryDimmed, finishedLifetime, stampFinished } from './expiry'
@@ -234,7 +235,11 @@ function fallbackParts(view: EffortView, model: ModelName | undefined, room: num
 }
 
 function renderAgentCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, columns: number, card: AgentCard) {
-  const { key, name, status, borderColor, message, arrivalColor, effort = {} } = card
+  const { key, borderColor, message, arrivalColor, effort = {} } = card
+  const name = normalizeRenderText(card.name)
+  const status = normalizeRenderText(card.status)
+  const agentType = card.agentType === undefined ? undefined : normalizeRenderText(card.agentType)
+  const messageText = message === undefined ? undefined : normalizeRenderText(message.text)
   const model = modelName(card.model)
   const inside = columns - 2
   if (inside < Math.max(7, status.length) || !/^[\x20-\x7e]+$/.test(name)) {
@@ -247,13 +252,13 @@ function renderAgentCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, colu
         {suffix ? <Text dimColor>{suffix}</Text> : null}
         {fallback.model ? <Text>{fallback.model}</Text> : null}
         <Text>{fallback.effort}</Text>
-        {message ? <Text wrap="truncate-end">{message.text}</Text> : null}
+        {messageText !== undefined ? <Text wrap="truncate-end">{messageText}</Text> : null}
       </Box>
     )
   }
 
   const top = cardTitle(columns, name, undefined, card.branch)
-  const bottom = cardBottom({ width: columns, type: displayName(card.agentType ?? ''), status, model, effort: effortLabels(effort) })
+  const bottom = cardBottom({ width: columns, type: displayName(agentType ?? ''), status, model, effort: effortLabels(effort) })
 
   return (
     <Box key={key} mono>
@@ -262,10 +267,10 @@ function renderAgentCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, colu
         <Text bold>{top.title}</Text>
         {top.suffix ? <Text dimColor>{top.suffix}</Text> : null}
         <Text color={borderColor}>{`${top.right}\n`}</Text>
-        {message ? (
+        {messageText !== undefined ? (
           <Text>
             <Text color={arrivalColor ?? borderColor}>{'│ '}</Text>
-            <Text wrap="truncate-end">{fit(message.text, inside - 2)}</Text>
+            <Text wrap="truncate-end">{fit(messageText, inside - 2)}</Text>
             <Text color={borderColor}>{' │\n'}</Text>
           </Text>
         ) : null}
@@ -423,40 +428,46 @@ function inlineMessage(node: AgentNode): AgentMessage | undefined {
 function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node: AgentNode, width: number, status: string, borderColor: string, dimmed: boolean, arrivalColor?: string, effort: EffortView = {}, rawModel?: string, worktree?: WorktreeInfo) {
   const key = `card-${node.id}`
   const model = modelName(rawModel)
-  const type = displayName(node.type) || 'agent'
-  const title = displayName(node.name ?? '') || displayName(node.type) || 'agent'
-  const label = displayName(node.label)
+  const typeName = normalizeRenderText(displayName(node.type))
+  const type = typeName || 'agent'
+  const title = normalizeRenderText(displayName(node.name ?? '')) || typeName || 'agent'
+  const label = normalizeRenderText(displayName(node.label))
   const message = inlineMessage(node)
-  const effectiveStatus = node.roleStatus ?? status
+  const sliceId = node.sliceId === undefined ? undefined : normalizeRenderText(node.sliceId)
+  const assignment = node.assignment === undefined ? undefined : normalizeRenderText(node.assignment)
+  const sliceMismatch = node.sliceMismatch === undefined ? undefined : normalizeRenderText(node.sliceMismatch)
+  const roleStatus = node.roleStatus === undefined ? undefined : normalizeRenderText(node.roleStatus)
+  const effectiveStatus = normalizeRenderText(node.roleStatus ?? status)
   const row1 = node.isSpecialist && node.attemptNumber !== undefined
     ? `${type} · #${node.attemptNumber} · ${effectiveStatus}`
     : `${type} · ${effectiveStatus}`
   const description = (includeAttempt: boolean) => node.isSpecialist
     ? (() => {
-      const sliceTag = node.sliceId ?? 'slice ?'
-      const assignmentText = node.assignment !== undefined ? node.assignment : label
-      const mismatchTag = node.sliceMismatch ? `slice mismatch (${node.sliceMismatch})` : undefined
+      const sliceTag = sliceId ?? 'slice ?'
+      const assignmentText = assignment !== undefined ? assignment : label
+      const mismatchTag = sliceMismatch ? `slice mismatch (${sliceMismatch})` : undefined
       const attempt = includeAttempt && node.attemptNumber !== undefined ? `#${node.attemptNumber}` : undefined
-      return [sliceTag, attempt, mismatchTag, assignmentText || (mismatchTag || node.sliceId ? undefined : '(no description)')]
+      return [sliceTag, attempt, mismatchTag, assignmentText || (mismatchTag || sliceId ? undefined : '(no description)')]
         .filter((part): part is string => Boolean(part))
         .join(' · ')
     })()
     : (label || '(no description)')
   const statusColor = status === 'failed' ? 'error' : undefined
+  const preview = message === undefined ? '' : normalizeRenderText(message.text)
   const row3 = message === undefined
     ? ''
-    : `${message.dir === 'down' ? '▶' : '◀'} ${message.text || (message.dir === 'down' ? '(no prompt)' : '(no text)')}`
+    : `${message.dir === 'down' ? '▶' : '◀'} ${preview || (message.dir === 'down' ? '(no prompt)' : '(no text)')}`
 
   const drawable = width >= 11
     && [
       title,
-      displayName(node.type),
+      typeName,
       label,
-      node.sliceId ?? '',
-      node.assignment ?? '',
-      node.sliceMismatch ?? '',
-      node.roleStatus ?? '',
-      (message?.text ?? '').replace(/…$/, ''),
+      sliceId ?? '',
+      assignment ?? '',
+      sliceMismatch ?? '',
+      roleStatus ?? '',
+      preview.replace(/…$/, ''),
     ].every(text => PRINTABLE.test(text))
   if (!drawable) {
     const first = title !== type ? ` · ${row1}` : ` · ${row1.replace(/^[^·]+ · /, '')}`
@@ -539,19 +550,19 @@ function renderPipeline(
 
     return (
       <Box key={`role-${roleKey}`} flexDirection="column">
-        <Text wrap="truncate-end">{`  ${roleTitle} · ${roleState}`}</Text>
+        <Text wrap="truncate-end">{normalizeRenderText(`  ${roleTitle} · ${roleState}`)}</Text>
         {roleMarkers.length > 0 ? (
           <Text key={`advisor-role-${roleKey}`} color={markerColor} wrap="truncate-end">{`    ${markerText(roleMarkers)}`}</Text>
         ) : null}
         {role.unmatchedBlocked?.length ? (
-          <Text wrap="truncate-end" color="error">{`    BLOCKED (unmatched): ${role.unmatchedBlocked.join(', ')}`}</Text>
+          <Text wrap="truncate-end" color="error">{normalizeRenderText(`    BLOCKED (unmatched): ${role.unmatchedBlocked.join(', ')}`)}</Text>
         ) : null}
         {roleSlices.map(slice => {
           const sLabel = slice.id ? `slice ${slice.id}` : 'slice ?'
           const sState = sliceStatus(slice, graph.attempts, role)
           return (
             <Box key={`slice-${slice.key}`} flexDirection="column">
-              <Text wrap="truncate-end">{`    ${sLabel} · ${sState}`}</Text>
+              <Text wrap="truncate-end">{normalizeRenderText(`    ${sLabel} · ${sState}`)}</Text>
               {slice.attemptIds.map(aid => {
                 const att = graph.attempts[aid]
                 if (!att || !attemptShown(att, slice, marked)) return null
@@ -560,7 +571,7 @@ function renderPipeline(
                 const attemptMarkers = markers.filter(m => m.loop === att.agentId)
                 return (
                   <Box key={`attempt-${aid}`} flexDirection="row">
-                    <Text wrap="truncate-end">{`      #${att.number} ${att.subagentType}${dispName} disp ${att.agentId} · ${att.status}${mismatch}`}</Text>
+                    <Text wrap="truncate-end">{normalizeRenderText(`      #${att.number} ${att.subagentType}${dispName} disp ${att.agentId} · ${att.status}${mismatch}`)}</Text>
                     {attemptMarkers.length > 0 ? (
                       <Text color={markerColor} wrap="truncate-end">{` · ${markerText(attemptMarkers)}`}</Text>
                     ) : null}
@@ -584,7 +595,7 @@ function renderPipeline(
         if (!plan || !planShown(plan, graph, marked)) return null
         return (
           <Box key={`plan-${planKey}`} flexDirection="column">
-            <Text bold wrap="truncate-end">{`plan ${planKey}`}</Text>
+            <Text bold wrap="truncate-end">{normalizeRenderText(`plan ${planKey}`)}</Text>
             {plan.roleKeys.map(renderRole)}
           </Box>
         )
@@ -635,7 +646,7 @@ function pick(key: keyof Identity, value: string | undefined): Identity {
 
 async function showStatus($: Dollar): Promise<void> {
   const id: Identity = await read($, identity)
-  await $.ui.status(statusText(id))
+  await $.ui.status(normalizeRenderText(statusText(id)))
 }
 
 const UNFINISHED_NODE_STATUSES = new Set(['running', 'waiting', 'idle'])
@@ -1359,7 +1370,7 @@ export const register: Register = (on, options) => {
         {id.sessionTitle ? (
           <Box flexDirection="row">
             <Text bold>Session name</Text>
-            <Text> {id.sessionTitle}</Text>
+            <Text> {normalizeRenderText(id.sessionTitle)}</Text>
           </Box>
         ) : null}
         {renderAgentCard(elements, columns, {
@@ -1389,7 +1400,7 @@ export const register: Register = (on, options) => {
         {loopLines.map(line => (
           <Box key={`advisor-agent-${line.loop}`}>
             <Text color={markerColor} wrap="truncate-end">
-              {markerText(line.markers).replace(/^(advisor(?: x\d+)?) ·/, (_, head: string) => `${head} · agent ${line.name} ·`)}
+              {normalizeRenderText(markerText(line.markers).replace(/^(advisor(?: x\d+)?) ·/, (_, head: string) => `${head} · agent ${line.name} ·`))}
             </Text>
           </Box>
         ))}

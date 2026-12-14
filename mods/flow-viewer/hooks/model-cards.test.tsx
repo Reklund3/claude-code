@@ -240,8 +240,8 @@ test('B-196 A card with no known model draws its border as the effort contract g
     // type drops, the status stays (it outranks the effort).
     expect(`${at} a-2 ${bottomOf(cardOf(tree, 'a-2'))}`).toBe(`${at} a-2 ${bottomBorder(AGENT_WIDTH, 'running', 'effort high')}`)
     expect(`${at} a-3 ${bottomOf(cardOf(tree, 'a-3'))}`).toBe(`${at} a-3 ${bottomBorder(AGENT_WIDTH, 'running', 'effort set high')}`)
-    // The session runs as no agent: the Boss card shows its status alone.
-    expect(`${at} Boss ${bottomOf(bossOf(tree))}`).toBe(`${at} Boss ${bottomBorder(BOSS_WIDTH, 'idle', 'effort medium')}`)
+    // The unnamed Boss is working while its children run, and retains its effort.
+    expect(`${at} Boss ${bottomOf(bossOf(tree))}`).toBe(`${at} Boss ${bottomBorder(BOSS_WIDTH, 'working', 'effort medium')}`)
   }, PANE)
 })
 

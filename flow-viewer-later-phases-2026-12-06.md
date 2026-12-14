@@ -14,7 +14,7 @@ This document tracks the work after the [native agent tree and Detailed Cards po
 | [Persistence across restarts](#3-persistence-across-restarts-old-section-46) | Planned. The current graph is session-scoped. |
 | [Session log](#5-session-log) | Planned. The proposed event log shows the last 50 events. |
 | [Status-line counts](#4-status-line-counts) | Deferred pending a decision on the identity-only status line. |
-| [Worktree indicator](#19-agent-worktree-indicator) | Architecture ready for handoff. Implementation and live verification are pending. |
+| [Worktree indicator](#19-agent-worktree-indicator) | Implemented in `worktree.ts` and `register.tsx`, covered by native tests (`worktree.test.tsx`). Live verification is open. |
 | [5-hour usage reset countdown](#18-5-hour-usage-reset-countdown) | Implemented and covered by native checks. Live reset timestamps still need verification. |
 
 **Next checkpoint.** Run the [live advisor checks](#part-3-live-check-unchanged-from-revision-4-part-5-plus-three-items). Check how the next Boss advisor marker is classified when the engine still lists a lead as idle or waiting. [Section 14](#14-open-items) tracks the remaining live checks and decisions.
@@ -1560,17 +1560,19 @@ Feature: Model on the Flow Viewer cards
 
 ## 18. 5-hour usage reset countdown
 
-Implemented in [usage.tsx](mods/flow-viewer/hooks/usage.tsx) and wired into the pane lifecycle in [register.tsx](mods/flow-viewer/hooks/register.tsx). The usage header reads the optional `five_hour.resetsAt` timestamp from both `$.session.usage()` and `session.measure`.
+Implemented in [usage.tsx](mods/flow-viewer/hooks/usage.tsx) and wired into the pane lifecycle in [register.tsx](mods/flow-viewer/hooks/register.tsx). The usage header reads `resetsAt` from both `$.session.usage()` and `session.measure`. The value is taken from the `five_hour` entry with the highest finite percentage, and on a tie from the later entry, which is the entry the 5-hour figure comes from. If that entry has no valid timestamp, the countdown is hidden.
 
 - The header shows muted text such as `5h reset 1h 24m` beside the usage figure. The ship and its percentage continue to represent the higher of the 5-hour and weekly readings.
-- The countdown refreshes at each displayed minute boundary and when the reset timestamp changes at the same percentage. It hides on missing, invalid, or expired input and when the header is too narrow. Closing the pane cancels its timer. When the engine unloads the pane (its drawing threw, or the plugin unloaded), the close hooks do not run, so a wake armed before then fires once within a minute and then clears itself.
-- The committed tests in [usage-countdown.test.tsx](mods/flow-viewer/hooks/usage-countdown.test.tsx) and [usage-countdown-params.test.tsx](mods/flow-viewer/hooks/usage-countdown-params.test.tsx) cover the weekly winner, reset-only updates during ship motion, rollover, expiry, missing and invalid input, width and surface differences, and close and reopen. They also cover the timer, invalidation, timestamp-format and clock-read fixes (scenarios U-01 to U-22). The native suite and the pinned TypeScript check pass.
+- The timestamp must be an RFC 3339 date-time. `T` and `Z` may be either case, seconds may be omitted, a fraction may have any number of digits, and the offset must be `Z` or `±HH:MM`. Out-of-range or overflowing fields, leap seconds, a space separator, and years before 0100 are rejected.
+- The countdown refreshes at each displayed minute boundary and when the reset timestamp changes at the same percentage. It hides on missing, invalid or expired input, and when the header is too narrow. While the shortest countdown text would still fit, the pane redraws once a minute even when the current text is hidden.
+- Closing the pane cancels its timer. A close that a later hook refuses leaves the countdown running. Opening the pane ends any ship animation, so a pane reopened during one first shows the still image. When the engine unloads the pane (its drawing threw, or the plugin unloaded), the close hooks do not run, so a wake armed before then fires once within a minute and then clears itself.
+- The committed tests in [usage-countdown.test.tsx](mods/flow-viewer/hooks/usage-countdown.test.tsx) and [usage-countdown-params.test.tsx](mods/flow-viewer/hooks/usage-countdown-params.test.tsx) cover scenarios U-01 to U-33. The test kit cannot raise a close from the person, so no pane test drives that path directly. The close hook does not read the close's origin, so a person's close runs the same code that the plugin-origin pane tests (U-11, U-24, U-25) and the unit tests of `usage.close` cover. The native suite and the pinned TypeScript check pass.
 
 For live verification, check that the host supplies the 5-hour timestamp and sends changed timestamps when the percentage stays the same. Check the terminal layout with motion on and off.
 
 ## 19. Agent worktree indicator
 
-Status: architect handoff ready. Implementation and live verification are pending.
+Status: implemented in [worktree.ts](mods/flow-viewer/hooks/worktree.ts) and wired in [register.tsx](mods/flow-viewer/hooks/register.tsx), with native coverage in [worktree.test.tsx](mods/flow-viewer/hooks/worktree.test.tsx). Live verification is pending.
 
 Render a muted ` · worktree` suffix in a local subagent's existing status row when the host verifies that the agent is in a different Git working copy of the session's repository. Use the literal label from the [original mockup](flow-viewer-plan-2026-12-06.md#1-what-the-screenshot-shows-versus-what-exists). The baseline is the working copy that contains the session's current directory, including when Claude starts inside a linked worktree.
 

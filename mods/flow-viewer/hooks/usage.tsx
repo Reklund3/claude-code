@@ -18,17 +18,21 @@ const MINUTE_MS = 60_000
 const SHIP_COLUMNS = 7
 const COUNTDOWN_SEPARATOR = ' · '
 const MIN_COUNTDOWN = '5h reset 1m'
-const ISO_INSTANT = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})$/
+const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?([Zz]|([+-])(\d{2}):(\d{2}))$/
 
 export type UsageDraw = { generation: number; now: () => Promise<number | undefined> }
 
 export function parseReset(value: unknown): number | undefined {
   if (typeof value !== 'string') return undefined
-  const match = ISO_INSTANT.exec(value)
+  const match = RFC3339.exec(value)
   if (!match) return undefined
-  const [, minute = '', seconds = '00', fraction = '', offset = ''] = match
-  const parsed = Date.parse(`${minute}:${seconds}.${fraction.padEnd(3, '0').slice(0, 3)}${offset}`)
-  return Number.isFinite(parsed) ? parsed : undefined
+  const [, y = '', mo = '', d = '', h = '', mi = '', s = '00', fraction = '', , sign = '+', oh = '00', om = '00'] = match
+  const [year, month, day, hour, minute, second] = [y, mo, d, h, mi, s].map(Number) as [number, number, number, number, number, number]
+  if (hour > 23 || minute > 59 || second > 59 || Number(oh) > 23 || Number(om) > 59) return undefined
+  const utc = Date.UTC(year, month - 1, day, hour, minute, second, Number(fraction.padEnd(3, '0').slice(0, 3)))
+  const check = new Date(utc)
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return undefined
+  return utc - (sign === '-' ? -1 : 1) * (Number(oh) * 60 + Number(om)) * MINUTE_MS
 }
 
 function sameUsage(a: Usage | undefined, b: Usage | undefined) {
@@ -44,6 +48,15 @@ function selectedUsage(limits: SessionRateLimit[]): Usage | undefined {
     }
   }
   return selected
+}
+
+function fiveHourEntry(limits: SessionRateLimit[]): SessionRateLimit | undefined {
+  let chosen: SessionRateLimit | undefined
+  for (const limit of limits) {
+    if (limit.kind !== 'five_hour' || !Number.isFinite(limit.percentUsed)) continue
+    if (!chosen || limit.percentUsed >= chosen.percentUsed) chosen = limit
+  }
+  return chosen
 }
 
 async function readOptional<T>(read: () => Promise<T>): Promise<T | undefined> {
@@ -75,14 +88,23 @@ export function createUsage(motion: boolean, pane: string) {
     countdownWake = undefined
   }
 
-  function close() {
+  function close(generation?: number) {
+    if (generation !== undefined && generation !== paneGeneration) return
+
     paneGeneration += 1
     cancelWake()
     stopFrames()
   }
 
+  function open() {
+    paneGeneration += 1
+    stopFrames()
+    impact = undefined
+    animated = undefined
+  }
+
   function updateReset(limits: SessionRateLimit[]): boolean {
-    const next = parseReset(limits.find(limit => limit.kind === 'five_hour')?.resetsAt)
+    const next = parseReset(fiveHourEntry(limits)?.resetsAt)
     if (next === fiveHourReset) return false
 
     fiveHourReset = next
@@ -91,7 +113,6 @@ export function createUsage(motion: boolean, pane: string) {
   }
 
   function armWake(ports: CountdownPorts, at: number, now: number) {
-    cancelWake()
     let timer: Timer
     try {
       timer = ports.after(at - now, () => {
@@ -103,20 +124,17 @@ export function createUsage(motion: boolean, pane: string) {
     } catch {
       return
     }
+    cancelWake()
     countdownWake = { at, timer }
   }
 
   function countdown(ports: CountdownPorts, now: number | undefined, generation: number, mayArm: boolean): string | undefined {
     const reset = fiveHourReset
-    const live = generation === paneGeneration
-    if (reset === undefined || !current || now === undefined || now >= reset) {
-      if (live) cancelWake()
-      return undefined
-    }
+    if (reset === undefined || !current || now === undefined || now >= reset) return undefined
 
     const minutes = Math.ceil((reset - now) / MINUTE_MS)
     const nextMinute = reset - (minutes - 1) * MINUTE_MS
-    if (live && mayArm && countdownWake?.at !== nextMinute) armWake(ports, nextMinute, now)
+    if (generation === paneGeneration && mayArm &&countdownWake?.at !== nextMinute) armWake(ports, nextMinute, now)
 
     const hours = Math.floor(minutes / 60)
     return `5h reset ${hours ? `${hours}h ${minutes % 60}` : minutes}m`
@@ -156,7 +174,6 @@ export function createUsage(motion: boolean, pane: string) {
     animated = undefined
     impact = undefined
     stopFrames()
-    if (!next) close()
 
     if (motion && mayAnimate && previous && next && next.percent > previous.percent) {
       const at = await readOptional(() => ports.now())
@@ -257,5 +274,5 @@ export function createUsage(motion: boolean, pane: string) {
     )
   }
 
-  return { seed, render, measure, message, fault, close, generation: () => paneGeneration }
+  return { seed, render, measure, message, fault, close, open, generation: () => paneGeneration }
 }

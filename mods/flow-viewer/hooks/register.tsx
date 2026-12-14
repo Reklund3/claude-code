@@ -25,6 +25,7 @@ import { CARD_ROWS, isPulseFault, nodeTree, overlayClock, packetOverlays, packet
 import type { PacketRoute, PacketTransit } from './packetRoutes'
 import { expireFinished, expiryDimmed, finishedLifetime, stampFinished } from './expiry'
 import { createUsage } from './usage'
+import { createWorktree, fallbackWorktreeSuffix, monoStatusRow } from './worktree'
 import {
   attemptShown,
   emptyGraph,
@@ -77,6 +78,7 @@ type TreeView = {
   dimmed: (node: AgentNode) => boolean
   effort: (node: AgentNode) => EffortView
   model: (node: AgentNode) => string | undefined
+  worktree: (node: AgentNode) => boolean
 }
 
 type BranchElements = Pick<ElementTable, 'Box' | 'Text'> & Partial<Pick<Elements['terminal'], 'Client'>>
@@ -432,7 +434,7 @@ function inlineMessage(node: AgentNode): AgentMessage | undefined {
   return node.received ?? (outgoing?.at === undefined ? outgoing : undefined)
 }
 
-function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node: AgentNode, width: number, status: string, borderColor: string, dimmed: boolean, arrivalColor?: string, effort: EffortView = {}, rawModel?: string) {
+function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node: AgentNode, width: number, status: string, borderColor: string, dimmed: boolean, arrivalColor?: string, effort: EffortView = {}, rawModel?: string, isWorktree = false) {
   const key = `card-${node.id}`
   const model = modelName(rawModel)
   const type = displayName(node.type) || 'agent'
@@ -472,11 +474,13 @@ function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node:
   if (!drawable) {
     const first = title !== type ? ` · ${row1}` : ` · ${row1.replace(/^[^·]+ · /, '')}`
     const fallback = fallbackParts(effort, model, width - 2 - codepoints(title) - codepoints(first))
+    const worktreeTag = fallbackWorktreeSuffix(width, [title, first, fallback.model, fallback.effort], isWorktree)
     return (
       <Box key={key} flexDirection="column" borderStyle="round" borderColor={arrivalColor ?? borderColor} borderDimColor={dimmed}>
         <Text wrap="truncate-end" dimColor={dimmed}>
           <Text bold>{title}</Text>
           <Text color={statusColor}>{first}</Text>
+          {worktreeTag ? <Text dimColor>{worktreeTag}</Text> : null}
           {fallback.model || null}
           {fallback.effort && effortLabels(effort)[0]?.dim ? <Text dimColor>{fallback.effort}</Text> : fallback.effort}
         </Text>
@@ -492,6 +496,7 @@ function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node:
   const titleSpace = inside - shownTitle.length - 2
   const titleLeft = Math.floor(titleSpace / 2)
   const bottom = borderParts(inside, effort, model)
+  const statusRow = monoStatusRow(row1, cells, isWorktree)
 
   return (
     <Box key={key} mono>
@@ -499,7 +504,9 @@ function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node:
         <Text color={borderColor}>{`╭${'─'.repeat(titleLeft)} `}</Text>
         <Text bold>{shownTitle}</Text>
         <Text color={borderColor}>{` ${'─'.repeat(titleSpace - titleLeft)}╮\n│ `}</Text>
-        <Text color={statusColor}>{fit(row1, cells)}</Text>
+        <Text color={statusColor}>{statusRow.status}</Text>
+        {statusRow.worktree ? <Text dimColor>{statusRow.worktree}</Text> : null}
+        {statusRow.pad || null}
         <Text color={borderColor}>{' │\n│ '}</Text>
         <Text>{fit(row2, cells)}</Text>
         <Text color={borderColor}>{' │\n'}</Text>
@@ -610,7 +617,7 @@ function renderBranch(elements: BranchElements, view: TreeView, node: AgentNode,
         <Text>{resting}</Text>
       </Box>
       <Box flexDirection="column">
-        {renderNodeCard(elements, node, view.columns - GUTTER * depth, view.status(node), view.color(node.type), view.dimmed(node), view.flash.get(node.id), view.effort(node), view.model(node))}
+        {renderNodeCard(elements, node, view.columns - GUTTER * depth, view.status(node), view.color(node.type), view.dimmed(node), view.flash.get(node.id), view.effort(node), view.model(node), view.worktree(node))}
         {kids.map((kid, index) => renderBranch(elements, view, kid, depth + 1, index === kids.length - 1))}
       </Box>
       {Client && transits ? (
@@ -784,6 +791,7 @@ export const register: Register = (on, options) => {
   const motion = options.motion !== false
   const ttl = finishedLifetime(options.finished_ttl_seconds)
   const usage = createUsage(motion, PANE)
+  const worktree = createWorktree()
   let packetFaulted = false
   const flow: Flow = {
     motion,
@@ -869,6 +877,15 @@ export const register: Register = (on, options) => {
       usage: () => $.session.usage(),
       resolve: input => $.ui.resolve(input),
     })
+    await worktree.refresh({
+      cwd: () => $.session.cwd(),
+      agents: () => $.agent.list(),
+      list: input => $.vcs.list(input),
+      detect: input => $.vcs.detect(input),
+      invalidate: () => $.ui.invalidate('ui.render'),
+    }, {
+      roster: Array.isArray(listed) ? listed : [],
+    })
 
     try {
       await update($, advisor, s => ensureAdvisor(s))
@@ -905,6 +922,17 @@ export const register: Register = (on, options) => {
       await $.ui.invalidate('ui.render')
     } catch {}
 
+    return next(e)
+  })
+
+  on('classic.CwdChanged', async ($, e, next) => {
+    await worktree.cwdChanged({
+      cwd: () => $.session.cwd(),
+      agents: () => $.agent.list(),
+      list: input => $.vcs.list(input),
+      detect: input => $.vcs.detect(input),
+      invalidate: () => $.ui.invalidate('ui.render'),
+    }, e)
     return next(e)
   })
 
@@ -993,6 +1021,13 @@ export const register: Register = (on, options) => {
         await changeNodes($, nodes => reconcileNodes(nodes, listed), now)
         await queueDeliveries($, flow)
         await refreshExpiry($, flow)
+        await worktree.reconcile({
+          cwd: () => $.session.cwd(),
+          agents: () => $.agent.list(),
+          list: input => $.vcs.list(input),
+          detect: input => $.vcs.detect(input),
+          invalidate: () => $.ui.invalidate('ui.render'),
+        }, { roster: listed })
       }
     }
 
@@ -1097,6 +1132,13 @@ export const register: Register = (on, options) => {
       await update($, droppedIds, ids => (ids.includes(agentId) ? ids.filter(id => id !== agentId) : ids))
       await queueDeliveries($, flow)
       await refreshExpiry($, flow)
+      await worktree.refresh({
+        cwd: () => $.session.cwd(),
+        agents: () => $.agent.list(),
+        list: input => $.vcs.list(input),
+        detect: input => $.vcs.detect(input),
+        invalidate: () => $.ui.invalidate('ui.render'),
+      })
     }
 
     $.ui.invalidate('ui.render')
@@ -1215,9 +1257,19 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.close', async ($, e, next) => {
-    const result = await next(e)
-    if (e.id === PANE) usage.close()
-    return result
+    if (e.id !== PANE) return next(e)
+    const generation = usage.generation()
+    try {
+      return await next(e)
+    } finally {
+      const panes = await optional(() => $.ui.panes())
+      if (!panes?.some(pane => pane.id === PANE)) usage.close(generation)
+    }
+  })
+
+  on('ui.open', async ($, e, next) => {
+    if (e.id === PANE) usage.open()
+    return next(e)
   })
 
   on('ui.render', { component: 'Pane' }, async ($, e, next) => {
@@ -1294,6 +1346,10 @@ export const register: Register = (on, options) => {
         const info = live.get(node.id)
 
         return (typeof info?.model === 'string' && modelName(info.model) !== undefined ? info.model : undefined) ?? node.model
+      },
+      worktree: node => {
+        const info = live.get(node.id)
+        return info !== undefined && worktree.isWorktree(info.cwd)
       },
     }
 

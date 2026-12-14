@@ -1,5 +1,5 @@
 // Tests for the 5-hour usage reset countdown: U-01, U-03 to U-07, U-10 to U-14,
-// U-19 and U-20 of the "5-hour usage reset countdown" contract. The usage header
+// U-19, U-20 and U-24 to U-26 of the "5-hour usage reset countdown" contract. The usage header
 // shows "5h reset <time>" beside the usage figure, refreshes at each displayed
 // minute boundary and when the reset timestamp changes, hides on missing,
 // invalid or expired input and when too narrow, and holds no timer once the pane
@@ -14,11 +14,16 @@
 //   U-07 the countdown hides at expiry and stops waking           (pane, guard)
 //   U-10 it appears when its text shrinks to fit                  (pane, guard)
 //   U-11 close and reopen                                         (pane, guard)
-//   U-12 a close during an in-flight draw arms no wake            (unit, fix 1)
+//   U-12 a close during an in-flight draw arms no wake            (unit, fix 1;
+//        revised: only `ports.after` is asserted, the pane path is U-23)
 //   U-13 a stale draw leaves the reopened pane's wake alone       (unit, fix 1)
 //   U-14 closing stops the ship's frame loop                      (unit, fix 1b)
 //   U-19 a throwing timer port cannot break the draw              (unit, fix 6)
 //   U-20 one clock read per draw                                  (unit, fix 7)
+//   U-24 a refused close keeps the countdown running              (pane, F2)
+//   U-25 a throwing inner close hook still cancels the timer      (pane, F5)
+//   U-26 a close that finishes after a reopen leaves the new
+//        pane's wake                                              (unit + pane, F3)
 // U-02, U-08, U-09, U-15 to U-18, U-21 and U-22 (the input space) belong to
 // usage-countdown-params.test.tsx.
 //
@@ -37,9 +42,15 @@
 // `usage.render` returns the same tree (`{ type, props, children }`), which the
 // harness readers (`findKey`, `textOf`) read as well.
 //
+// U-24 to U-26 need a hook beneath the mod on `ui.close` that refuses, throws or
+// holds the close. The kit allows one `on('ui.close')` per module and the harness
+// already registers its stub, so `world` takes a `close` callback and wraps the
+// harness's own `ui.close` stub with it: the callback sees the event first and
+// calls `stub()` to pass it on to the harness's stub.
+//
 // Written before the fixes exist: `usage.generation()`, the third `draw` argument
-// of `usage.render` and a `close()` that stops the frame loop are the parts that
-// do not exist yet. Tests marked "guard" pass before the fixes and must keep
+// of `usage.render`, a `close()` that stops the frame loop, `usage.open()` and the
+// `close(generation)` argument are the parts that do not exist yet. Tests marked "guard" pass before the fixes and must keep
 // passing; the rest fail until the fixes land. A test that does not need
 // `usage.generation` itself reads it through `drawOf`, which falls back to 0 while
 // the member is missing, so that it fails on its assertion and not on the missing
@@ -61,8 +72,19 @@ const five = (percentUsed: number, resetsAt: string = R) => ({ kind: 'five_hour'
 // The hooks beneath the mod: the shared stubs from hooks/harness.ts and this
 // file's own. `h.limits` is what `session.usage` answers (the mod seeds from it
 // at session.start); `h.invalidated` holds the event each `ui.invalidate` named.
-function world($: any, on: any, now: number = T0, limits: any[] = [five(42)]) {
-  const h: any = baseHarness($, on)
+// `close` stands in front of the harness's `ui.close` stub (one that refuses,
+// throws or waits): it gets the event and `stub`, which passes the event on to
+// the harness's own stub.
+type CloseHook = (e: any, stub: () => any) => any
+
+function world($: any, on: any, now: number = T0, limits: any[] = [five(42)], close?: CloseHook) {
+  const wrapped = (event: string, ...rest: any[]) => {
+    if (event !== 'ui.close' || close === undefined) return on(event, ...rest)
+    const stub = rest[rest.length - 1]
+
+    return on(event, ...rest.slice(0, -1), (ctx: any, e: any, next: any) => close(e, () => stub(ctx, e, next)))
+  }
+  const h: any = baseHarness($, wrapped)
   h.limits = limits
   h.invalidated = [] as string[]
 
@@ -239,6 +261,99 @@ test('U-11 Close and reopen', async ($: any, on: any) => {
   expect(`pane invalidated by the reopened pane: ${renders(h) > reopened}`).toBe('pane invalidated by the reopened pane: true')
 })
 
+// The panes the engine lists, by id (what the harness's `ui.panes` stub answers).
+const listed = (h: any) => h.panes.map((pane: any) => pane.id).join(',')
+
+test('U-24 A refused close keeps the countdown running', async ($: any, on: any) => {
+  // A hook beneath the mod answers ui.close without passing it on: the pane stays.
+  const { h, clock } = world($, on, T0, [five(42)], () => ({ value: undefined }))
+  await start($)
+  await h.run()
+  expect(h.opens).toHaveLength(1)
+  const ui = await drawPane($, 'terminal', paneProps(40))
+  expect((await header(ui)).rest).toBe(' · 5h reset 1h 24m')
+
+  // The person runs the command again: the pane is open, so the mod asks to close it.
+  await h.run()
+  expect(`closes that reached the engine: ${h.closes.length}`).toBe('closes that reached the engine: 0')
+  expect(`panes listed after the refused close: ${listed(h)}`).toBe('panes listed after the refused close: flow')
+
+  const before = renders(h)
+  await clock.advance(30000)
+  expect(`pane invalidated 30000 ms after the refused close: ${renders(h) > before}`).toBe('pane invalidated 30000 ms after the refused close: true')
+
+  await ui.redraw()
+  expect((await header(ui)).rest).toBe(' · 5h reset 1h 23m')
+
+  const again = renders(h)
+  await clock.advance(60000)
+  expect(`pane invalidated again 60000 ms later: ${renders(h) > again}`).toBe('pane invalidated again 60000 ms later: true')
+})
+
+test('U-25 A throwing inner close hook still cancels the timer', async ($: any, on: any) => {
+  // A hook beneath the mod passes ui.close on (the engine closes the pane) and then throws.
+  const { h, clock } = world($, on, T0, [five(42)], async (_e, stub) => {
+    await stub()
+
+    throw new Error('the inner close hook failed')
+  })
+  await start($)
+  await h.run()
+  const ui = await drawPane($, 'terminal', paneProps(40))
+  expect((await header(ui)).rest).toBe(' · 5h reset 1h 24m')
+
+  // The command's failure, if any, is caught: the contract does not say whether it rejects.
+  await h.run().then(() => undefined, () => undefined)
+  expect(`closes that reached the engine: ${h.closes.length}`).toBe('closes that reached the engine: 1')
+  expect(`panes listed after the close: [${listed(h)}]`).toBe('panes listed after the close: []')
+  await ui.unmount()
+
+  const closed = renders(h)
+  await clock.advance(60000)
+  expect(`pane invalidations from the countdown after the close: ${renders(h) - closed}`).toBe('pane invalidations from the countdown after the close: 0')
+})
+
+test('U-26 (pane) A close that finishes after a reopen leaves the new pane\'s wake', async ($: any, on: any) => {
+  // A hook beneath the mod holds ui.close until the test lets it go.
+  let release: () => void = () => {}
+  let reached: () => void = () => {}
+  const held = new Promise<void>(resolve => { release = resolve })
+  const arrived = new Promise<void>(resolve => { reached = resolve })
+  const { h, clock } = world($, on, T0, [five(42)], async (_e, stub) => {
+    reached()
+    await held
+
+    return stub()
+  })
+  await start($)
+  await h.run()
+  const first = await drawPane($, 'terminal', paneProps(40))
+  expect((await header(first)).rest).toBe(' · 5h reset 1h 24m')
+
+  // A close begins and waits in the hook beneath the mod.
+  const closing = h.run()
+  await arrived
+
+  // The person closes the pane (the engine no longer lists it) and runs the command
+  // again while that close is in flight: the mod opens the pane, and it is drawn:
+  // it arms its wake.
+  h.personCloses()
+  await h.run()
+  expect(`opens that reached the engine: ${h.opens.length}`).toBe('opens that reached the engine: 2')
+  await first.unmount()
+  const second = await drawPane($, 'terminal', paneProps(40))
+  expect((await header(second)).rest).toBe(' · 5h reset 1h 24m')
+
+  // The first close finishes.
+  release()
+  await closing
+  expect(`closes that reached the engine: ${h.closes.length}`).toBe('closes that reached the engine: 1')
+
+  const before = renders(h)
+  await clock.advance(30000)
+  expect(`pane invalidated by the reopened pane's wake: ${renders(h) > before}`).toBe('pane invalidated by the reopened pane\'s wake: true')
+})
+
 // ---- Unit layer ----
 
 // The ports `createUsage` takes, as recording doubles. `at` is what `now` answers
@@ -327,11 +442,9 @@ test('U-12 A close during an in-flight draw arms no wake', async () => {
   // The draw began before the close: it holds the generation of that moment.
   const generation = usage.generation()
   usage.close()
-  const invalidated = p.invalidations
 
   await usage.render(p, input(), { generation, now: async () => T0 })
   expect(`ports.after calls: ${p.afterCalls}`).toBe('ports.after calls: 0')
-  expect(`invalidations after the draw: ${p.invalidations - invalidated}`).toBe('invalidations after the draw: 0')
 })
 
 test('U-13 A stale draw leaves the reopened pane\'s wake alone', async () => {
@@ -402,4 +515,26 @@ test('U-20 One clock read per draw', async () => {
   })
   expect(`the draw's now() calls: ${drawReads}`).toBe('the draw\'s now() calls: 1')
   expect(`ports.now calls: ${p.nowCalls}`).toBe('ports.now calls: 0')
+})
+
+test('U-26 A close that finishes after a reopen leaves the new pane\'s wake', async () => {
+  const usage: any = createUsage(true, PANE)
+  const p = ports()
+  await usage.seed(p)
+
+  // A close begins and captures generation G.
+  const closing = usage.generation()
+
+  // The pane is opened again; its draw, with the new generation, arms wake W.
+  usage.open()
+  const reopened = usage.generation()
+  expect(`generation changed by the reopen: ${reopened !== closing}`).toBe('generation changed by the reopen: true')
+  await usage.render(p, input(), { generation: reopened, now: async () => T0 })
+  expect(p.afters).toHaveLength(1)
+  const wake = p.afters[0]
+
+  // The first close finishes, with its own generation.
+  usage.close(closing)
+  expect(`wake cancelled: ${wake.cancelled}`).toBe('wake cancelled: false')
+  expect(`generation after the stale close: ${usage.generation() === reopened}`).toBe('generation after the stale close: true')
 })

@@ -1214,8 +1214,17 @@ export const register: Register = (on, options) => {
     return {}
   })
 
+  on('ui.close', async ($, e, next) => {
+    const result = await next(e)
+    if (e.id === PANE) usage.close()
+    return result
+  })
+
   on('ui.render', { component: 'Pane' }, async ($, e, next) => {
     if (e.requestId !== PANE) return next(e)
+    const generation = usage.generation()
+    let clockRead: Promise<number | undefined> | undefined
+    const drawNow = () => (clockRead ??= optional(() => $.clock.now()))
     const elements = $.ui.resolve(e)
     const { Box, Text } = elements
     const id: Identity = await read($, identity)
@@ -1256,7 +1265,7 @@ export const register: Register = (on, options) => {
     }
     const columns = e.props.bodyColumns
     const color = (type: string) => colors.get(type) ?? NO_AGENT_COLOR
-    const now = motion ? await optional(() => $.clock.now()) : undefined
+    const now = motion ? await drawNow() : undefined
     const flash = flashes.get(e.surface) ?? new Map<string, string>()
     const view: TreeView = {
       columns,
@@ -1288,15 +1297,18 @@ export const register: Register = (on, options) => {
       },
     }
 
-    return (
-      <Box flexDirection="column">
-        {usage.render({
+    const usageHeader = await usage.render({
       now: () => $.clock.now(),
+      after: (ms, fn) => $.clock.after(ms, fn),
       every: (ms, fn) => $.clock.every(ms, fn),
       invalidate: () => $.ui.invalidate('ui.render'),
       usage: () => $.session.usage(),
       resolve: input => $.ui.resolve(input),
-    }, e)}
+    }, e, { generation, now: drawNow })
+
+    return (
+      <Box flexDirection="column">
+        {usageHeader}
         {id.sessionTitle ? (
           <Box flexDirection="row">
             <Text bold>Session name</Text>

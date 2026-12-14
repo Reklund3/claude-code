@@ -1,12 +1,33 @@
 # Flow Viewer: later phases
 
-This backlog follows the [native agent tree and Detailed Cards port](flow-viewer-plan-2026-12-06.md#4-native-agent-tree-and-detailed-cards). The advisor markers, slice and attempt tracking, pipeline rows, and effort are built. The graph, session log, and persistence described here are still planned.
+This document tracks the work after the [native agent tree and Detailed Cards port](flow-viewer-plan-2026-12-06.md#4-native-agent-tree-and-detailed-cards).
+
+## Implementation status
+
+| Work | Status |
+| --- | --- |
+| [Phase four: plan, role, slice, and attempt graph](#phase-four-sequence) | Implemented in `f6d8427`. Slice IDs appear on specialist cards. Plan grouping, attempt history, and roster reconciliation work within a session. |
+| [Advisor markers](#15-advisor-markers-contract-revision-5) | Implemented in `82598ca`. Revision 5 and its review follow-ups landed in `eeaad29` and `39d6ab1`. Live checks are open. |
+| [Pipeline history rows](#16-pipeline-history-rows-b-146-to-b-162-b-184-to-b-192) | Implemented in `e255b57`. The pane hides finished rows and settles agents that disappear from the listing. |
+| [Effort labels](#13-effort-level-on-the-pane) | Implemented in `1e127ed` with review follow-ups in `39d6ab1`. Live check L1 is open. |
+| [Model labels](#17-model-on-the-cards-b-196-to-b-215) | Implemented in `46f5b8b`. Live checks L-M1 through L-M5 are open. |
+| [Persistence across restarts](#3-persistence-across-restarts-old-section-46) | Planned. The current graph is session-scoped. |
+| [Session log](#5-session-log) | Planned. The proposed event log shows the last 50 events. |
+| [Status-line counts](#4-status-line-counts) | Deferred pending a decision on the identity-only status line. |
+| [Worktree indicator](#19-agent-worktree-indicator) | Architecture ready for handoff. Implementation and live verification are pending. |
+| [5-hour usage reset countdown](#18-5-hour-usage-reset-countdown) | Implemented and covered by native checks. Live reset timestamps still need verification. |
+
+**Next checkpoint.** Run the [live advisor checks](#part-3-live-check-unchanged-from-revision-4-part-5-plus-three-items). Check how the next Boss advisor marker is classified when the engine still lists a lead as idle or waiting. [Section 14](#14-open-items) tracks the remaining live checks and decisions.
+
+Verification against `46f5b8b` with Claude Code 2.1.345: 601 native tests and 27 shell hook tests passed. The pinned TypeScript check passed, and plugin validation passed with warnings.
 
 ## Phase four sequence
 
-1. **Show slice IDs on the existing cards (shipped in f6d8427, "Track Flow Viewer slices and attempts").** Adopt the dispatch prefix in section 4.3 and read it from specialist dispatches under the two pipeline leads. Show the ID alongside the assignment, with `slice ?` for an unlabelled specialist dispatch. Verify this with Task tools disabled.
-2. **Track attempts within a session (shipped in f6d8427).** A new agent ID creates a new attempt. A resume keeps the attempt associated with that agent ID. Keep this metadata after its visible card expires.
-3. **Group and annotate slices (shipped in f6d8427).** Use the plan slug when Task tools supply one and the session-scoped lead when no slug is available. Use the report IDs and unfenced `BLOCKED:` lines to reconcile attempts and mark stopped slices.
+All three steps shipped in `f6d8427`.
+
+1. **Show slice IDs on existing cards.** Flow Viewer reads the dispatch prefix from eligible specialist dispatches under the two pipeline leads. The card shows the ID alongside the assignment, with `slice ?` for an unlabelled specialist. Native tests exercise this with Task tools disabled.
+2. **Track attempts within a session.** A new agent ID creates an attempt. A resume keeps the same attempt. The session retains attempt metadata after the visible card expires.
+3. **Group and annotate slices.** Flow Viewer uses the plan slug when Task tools provide it and a session-scoped lead otherwise. It reconciles report IDs and uses unfenced `BLOCKED:` lines to mark stopped slices.
 
 The scenarios in section 7 describe the combined later-phase behavior, including features that follow this sequence.
 
@@ -33,12 +54,12 @@ Rules:
 - **Unresolved parent.** With no slug resolved (Task tools off, `boss.md:65`), the role goes under `main|<subagentType>#<n>`, marked "no slug".
 
 ### 4.3 Getting the slice ID
-1. **At dispatch.** The lead begins each specialist Agent `description` with `<slice id>: `. The convention belongs at these dispatch points:
+1. **At dispatch.** The lead begins each specialist Agent `description` with `<slice id>: `. Both leads copy the assigned ID at these dispatch points:
    - `agents/coding-lead.md:31`
    - `agents/test-lead.md:132`
-2. **At hand-back.** The `SLICE:` first line from test specialists confirms the ID. If it disagrees with the description prefix, the attempt is filed under the report's ID and flagged "slice mismatch".
+2. **At hand-back.** The first-line `SLICE:` header confirms the ID. If it disagrees with the description prefix, Flow Viewer files the attempt under the report's ID and flags the mismatch. A later report that agrees with the dispatch ID clears the flag.
 3. **Fallback.** With neither, the attempt shows "slice ?" under its parent role. Nothing is guessed from the prompt.
-- Optional: a `SLICE:` first line for coders in `agents/coder.md:26`.
+- Coding-lead includes the ID in the coder's prompt. The coder echoes it in a first-line `SLICE:` header when assigned an ID (`agents/coder.md:26`).
 
 ### 4.4 Statuses
 - **Attempt:**
@@ -61,26 +82,26 @@ Rules:
 
 ## 3. Persistence across restarts (old section 4.6)
 
-- The graph lives in `$.state` and is mirrored to `$.store` under the plan key (last 20 plans).
-- `session.start` restores plans and joins them with `$.agent.list()` by `agentId`.
-- Reconcile the graph with `agentNodes` when drawing or reloading. Card TTL controls the visible tree. Attempt records carry retry history independently.
+The graph lives in `$.state` today. On `session.start`, Flow Viewer reconciles the session graph and rebuilds cards from `$.agent.list()`. Card TTL controls the visible tree, and attempt records retain session retry history after cards expire.
+
+Cross-session persistence is planned. The design mirrors the last 20 plans to `$.store` under their plan keys, restores them on `session.start`, and joins them with the listing by `agentId`.
 
 ## 4. Status-line counts
 
-The status line shows `running <n> . blocked <b> . advisor <k>` (old section 3 line 193; mockup (a) line 63). It waits on lifting decision 7 (identity-only status line).
+The status line shows the root agent and the session name or short ID. The proposed `running <n> . blocked <b> . advisor <k>` counts (mockup (a)) remain deferred under decision 7, which keeps the line identity-only.
 
 ## 5. Session log
 
-The last 50 events (old section 3 line 194; mockup (a) lines 57-61).
+The proposed session log shows the last 50 events (mockup (a)). The current pipeline section shows the graph and attempt state. The event log is still planned.
 
 ## 6. Prompt edits
 
-- `agents/coding-lead.md:31` and `agents/test-lead.md:132`: the Agent `description` starts with `<slice id>: `.
-- Optionally `agents/coder.md:26`: a `SLICE:` first line for coders.
+- [Coding-lead](agents/coding-lead.md) and [test-lead](agents/test-lead.md) start the Agent `description` with the assigned ID, as in `S3: parse header` and `T-01: cover blank input`.
+- [Coder](agents/coder.md) writes the first-line `SLICE:` header when coding-lead supplies the ID.
 
 ## 7. Behavioral contract (old section 5)
 
-The scenarios have no IDs; number them after B-60, in the order shown (B-61 to B-78). Its status-line and pane-node wording assumes items 1 to 5.
+This original contract includes shipped graph behavior and planned work. [Slice tracking tests](mods/flow-viewer/hooks/slice-tracking.test.tsx) cover the session graph. [Section 15](#15-advisor-markers-contract-revision-5) records the advisor contract, and [section 16](#16-pipeline-history-rows-b-146-to-b-162-b-184-to-b-192) specifies when finished graph rows are hidden. The status-line count assertions and the restart scenario describe the pending work in sections 3 and 4.
 
 ```gherkin
 Feature: Flow viewer shows the pipeline's live state
@@ -173,21 +194,11 @@ Feature: Flow viewer shows the pipeline's live state
 
 ## 8. Implementation plan (old section 6)
 
-Extend the native plugin's existing `session.start` and `ui.render` hooks in the sequence above.
+The session graph and advisor state are defined in [types/index.d.ts](mods/flow-viewer/types/index.d.ts). [pipeline.ts](mods/flow-viewer/hooks/pipeline.ts) parses task subjects, slice prefixes, and reports and updates the graph. [advisor.ts](mods/flow-viewer/hooks/advisor.ts) tracks and classifies markers.
 
-1. Extend `types/index.d.ts` with the graph and later advisor and log keys, using the identities in section 4.2.
-2. `register.tsx`. Every hook calls `next(e)`; none denies or rewrites.
-   - `tool.call` on `TaskCreate`: parse the subject.
-   - `agent.spawn`: `await next(e)`, then create the attempt and resolve role and slice.
-   - `agent.report`: `await next(e)`, then update statuses and parse first lines and unfenced `BLOCKED:` lines; return `next`'s result unchanged.
-   - `turn.step`: `await next(e)`, then find advisor entries.
-   - `session.start`: restore, join with `$.agent.list()`, register `/agentflow-kenobi` (the `$.command.register` name is `agentflow-kenobi`).
-   - `ui.render` on `{ component: 'Pane' }`, then check e.requestId is 'flow' (source: https://code.claude.com/docs/en/plugins/mods/interface#pick-where-to-draw): renders mockup (a).
-   - `$.ui.status` after each update.
-3. Pure functions for parsing (subject, first line, fenced BLOCKED/GAP scan, slice prefix) and for reasoning about attempts and slices, tested in `*.test.tsx`.
-4. Prompt edits from 4.3 (`coding-lead.md:31`, `test-lead.md:132`; optionally `coder.md:26`).
-5. README/SETUP section.
-6. Run the [native validation, pinned TypeScript check, and plugin tests](flow-viewer-plan-2026-12-06.md#6-verification). The shell suite covers the orchestration hooks separately.
+[register.tsx](mods/flow-viewer/hooks/register.tsx) records successful main-loop `TaskCreate` calls, local agent spawns, and agent reports. It observes advisor results from `turn.step` while forwarding the stream and result. At `session.start`, it reconciles with `$.agent.list()` and registers `/agentflow-kenobi`. The pane renders the card tree and pipeline rows. The status line continues to show session identity.
+
+For the remaining implementation work, see [section 14](#14-open-items). For verification, see the [native validator, pinned TypeScript check, and plugin tests](flow-viewer-plan-2026-12-06.md#6-verification). The shell suite covers the orchestration hooks separately.
 
 ## 9. Data needed
 
@@ -197,7 +208,7 @@ Hand-back formats (plan section 2.2; first lines or line prefixes only):
 - Coding-lead: one `BLOCKED: <slice>` line per stopped slice (`agents/coding-lead.md:57,77`).
 - Test-lead stopped slice: `BLOCKED:` followed by the slice ID (`agents/test-lead.md:198`).
 - Test specialists: first line `SLICE: <slice id> (<your agent name>)` (`agents/test-writer.md:74`, `agents/gherkin-writer.md:76`, `agents/parameter-tester.md:81`).
-- Coder: no structured slice line; its report is a free-form summary (`agents/coder.md:26`). Section 4.3 closes this gap.
+- Coder: first line `SLICE: <slice id>` when assigned an ID (`agents/coder.md:26`).
 
 From plan section 2.3:
 - `turn.step` result: `serverToolUses?[]` (22142), each with `name` (`advisor`), `input`, `startedAt`, `endedAt?` (`TurnStepServerToolUse` entries at 22163-22189). The step's `agentId?` is absent on main (22085). Line numbers are build 2.1.346. There is no advice text and no advisor token count.
@@ -212,7 +223,7 @@ From plan section 2.3:
 
 ## 11. Mockups
 
-Mockups (b) and (c): see the plan's "Candidate view mockups".
+The [original mockups](flow-viewer-plan-2026-12-06.md#candidate-view-mockups) include an advisor consultation timeline in (b) and retry and stop annotations in the lower half of (c). The current pane shows advisor calls as inline markers and retry and stop status in the pipeline rows. The dedicated advisor timeline is still a mockup.
 
 ## 12. Deferred questions
 
@@ -235,7 +246,7 @@ The screenshot at `/Users/kenobi/Desktop/Screenshot 2026-10-21 at 10.33.02 PM.pn
 - Verified from the Claude Code docs: frontmatter `effort` applies to a subagent. It overrides the session level, but not `CLAUDE_CODE_EFFORT_LEVEL`. A per-invocation Agent `effort` parameter overrides the field. The main-session precedence list has no frontmatter step. Haiku 5.5 defaults to `medium`. An unsupported level falls back to the highest supported level at or below it.
 - Unverified: whether `effort: xhigh` in agents/boss.md applies under `claude --agent boss`. Live check L1 settles it. Run `claude --agent boss` with no `--effort` and no `CLAUDE_CODE_EFFORT_LEVEL`. Compare `/effort status` and `! echo $CLAUDE_EFFORT` with the Boss card's label. Until that check runs, the pre-turn `effort set xhigh` label rests on this unverified claim. The user chose to keep the label.
 - Code references: the frontmatter reader is in `mods/flow-viewer/hooks/register.tsx` (`roleField`, `roleRecord`, the role cache in `RoleCache` and `roleEntry`, and the directory search in `roleDirectories`). The earlier line citation is replaced by these names.
-- Sequence: the test-lead and the coding-lead are done. Only the live check L1 (user) remains, then pipeline history after effort.
+- Pipeline history shipped after effort. L1 and the other effort live checks in section 14 remain open.
 
 ### 13.1 Contract (revision 2)
 
@@ -438,7 +449,7 @@ A plain-border row asserts the whole border, because its tail would be longer th
 
 ## 14. Open items
 
-**Advisor markers** (built in 82598ca; not verified live). The closed items are listed first, then the open ones.
+**Advisor markers** (implemented through revision 5 and its review follow-ups). Native coverage is in [advisor-markers.test.tsx](mods/flow-viewer/hooks/advisor-markers.test.tsx), [advisor-params.test.tsx](mods/flow-viewer/hooks/advisor-params.test.tsx), and [advisor-units.test.tsx](mods/flow-viewer/hooks/advisor-units.test.tsx). The live checks remain open.
 
 Closed:
 - The dedupe key: loop plus id is kept, and the contract is updated in section 15.
@@ -453,14 +464,14 @@ Closed:
 - The `boss.md` line citations: corrected to 124 and 125.
 - The stale advisor test-file headers ("Written before the implementation exists"): fixed.
 - `advisor-review-2026-12-12.md`: deleted.
+- Decisions O-B, O-C and O-D use the architect's defaults: a running fork counts as open work, an expired card keeps the raw loop ID, and two blocked leads is an accepted limit.
 
 Open:
-- The live check of the advisor markers (tests 1 to 4 from the user's test plan), which the user runs.
-- A duplicate `agent.report` overwriting a held BLOCKED report (S2). The `recordLeadReport` call is in the `agent.report` handler in `register.tsx`. Needs a live check.
-- The known live problem: stale `running` attempts can silence the before-done marker for the session (Pass 2b and Pass 3 of `reconcileGraphWithList` in `pipeline.ts`; the earlier line citation is replaced by these names). It has the same root as the hide-completed rows that stay stuck. Needs a live check; see section 15, "Known live problem".
-- Open decisions O-B, O-C and O-D are set to the architect's defaults, with no code change: a running fork counts as open work; an expired card keeps the raw loop id; two blocked leads is an accepted limit.
+- Run the [live advisor checks](#part-3-live-check-unchanged-from-revision-4-part-5-plus-three-items) in a native Claude Code session.
+- Check whether a lead run produces a second `agent.report` event that overwrites its held BLOCKED report (S2, live step 12).
+- Check whether a lead still listed as idle or waiting suppresses the before-done marker (live step 13). [Known live problem](#known-live-problem) explains the shared cause with pipeline rows that stay visible.
 
-**Pipeline history** (built, B-146 to B-162 and B-184 to B-192; 514 tests pass). Pipeline rows hide finished rows and settle agents that left the listing (see section 16). The code is in `mods/flow-viewer/hooks/pipeline.ts` and `register.tsx`. The decided defaults:
+**Pipeline history** (implemented in `e255b57`, B-146 to B-162 and B-184 to B-192). Pipeline rows hide finished rows and settle agents that left the listing. [Section 16](#16-pipeline-history-rows-b-146-to-b-162-b-184-to-b-192) records the behavior. The decided defaults:
 - Keep `disp <agentId>`: yes.
 - A slice mismatch keeps a completed row: no.
 - A vanished lead's role line is marked stopped: yes. The user decided. The rule covers every tracked role, not only leads.
@@ -488,14 +499,22 @@ Open:
 - `borderPick` returns a label that nothing uses, so the effort tier rule now lives in two places (`bottomBorder` in effort.ts and `borderPick` in model.ts).
 - Live checks L-M2 to L-M5, from the design: L-M2 `/model` redraws the card; L-M3 `AgentInfo.model` is set right after spawn; L-M4 Bedrock and gateway spellings; L-M5 a fallback card mid-run.
 
+**Pending features**:
+- [Cross-session persistence](#3-persistence-across-restarts-old-section-46) for saved plan and attempt history.
+- [Session log](#5-session-log) for the last 50 events in the pane.
+- [Status-line counts](#4-status-line-counts) if decision 7 changes.
+- [Worktree indicator](#19-agent-worktree-indicator) on the agent's existing card. The handoff defines the lookup, refresh, rendering, and verification behavior.
+
+**5-hour usage reset countdown** (implemented):
+- Confirm that a live 5-hour reading supplies a reset timestamp, and check whether a changed timestamp arrives when the usage percentage is the same. [Section 18](#18-5-hour-usage-reset-countdown) records the implemented behavior.
+
 **Other ideas, not designed**:
 - Pane snippets: whether to keep showing the first 120 characters of prompt and report text on cards. The security low finding is at the two `snippet()` calls in `register.tsx`: the `agent.spawn` handler (spawn prompt) and the `agent.report` handler (report text). The `SNIPPET` constant and the `snippet()` helper are also in `register.tsx`. The user has not decided.
-- A countdown to the 5-hour session reset beside the usage figure. Feasibility is unchecked.
 - Proposed agent-definition rules, not approved: a lead must not end its turn while specialists are pending, and a `PENDING:` line. They would go in `agents/coding-lead.md` and `agents/test-lead.md`.
 
 ## 15. Advisor markers contract (revision 5)
 
-This is the architect's revision 5 contract (against HEAD e255b57; built; 514 tests pass). Open decisions O-B, O-C and O-D are set to the architect's defaults with no code change: a running fork counts as open work; an expired card keeps the raw loop id; two blocked leads is an accepted limit. O-A is decided by the user: a BLOCKED lead report stays held until the same lead reports again or a new main dispatch starts.
+This is the architect's revision 5 contract, implemented in `eeaad29` with review follow-ups in `39d6ab1`. The revision was drafted against `e255b57`. Decisions O-B, O-C and O-D use the architect's defaults: a running fork counts as open work, an expired card keeps the raw loop ID, and two blocked leads is an accepted limit. For O-A, the user decided that a BLOCKED lead report stays held until the same lead reports again or a new main dispatch starts.
 
 ### Contract, revision 5
 
@@ -1073,9 +1092,9 @@ A lead that the engine still lists as `idle` or `waiting`, and that has not repo
 - **Top-level dispatches (the open-main-agents clause of `allFinished` in `advisor.ts`).**
   - `ACTIVE_AGENT_STATUSES` includes `waiting` (in `register.tsx`).
   - The `turn.complete` handler in `register.tsx` keeps listed active ids in `bossAgents`, and the `session.start` handler rebuilds the list the same way.
-  - Only a top-level `agent.report` removes an id (the `agent.report` handler in `register.tsx`).
+  - A top-level `agent.report` removes its ID immediately. Listing reconciliation removes IDs once the engine stops listing them as active.
 
-Any report clears the stuck state: it sets the role and attempt status (both in `recordAgentReport` in `pipeline.ts`). The later-phases §14 known limit is the same root. Its earlier line citation is replaced by the names Pass 2b and Pass 3 of `reconcileGraphWithList` in `pipeline.ts`. This needs a live check (Part 3 step 13). No pipeline change is designed here.
+A report from the affected agent updates its role or attempt in `recordAgentReport` in `pipeline.ts`. A top-level report also removes that agent from `bossAgents`. Live step 13 checks this behavior with the host's real agent listing.
 
 ## 16. Pipeline history rows (B-146 to B-162, B-184 to B-192)
 
@@ -1360,7 +1379,7 @@ Feature: The pipeline section hides finished rows and settles agents that left t
 
 ## 17. Model on the cards (B-196 to B-215)
 
-Status: built, reviewed and tested. The suite count is 601. The review of this design found no blockers.
+Status: implemented in `46f5b8b`, reviewed and covered by the native suite. Live checks L-M1 through L-M5 remain open in [section 14](#14-open-items).
 
 Decisions (the user approved the revision with its defaults):
 - O-M1: agent cards show the resolved model (`AgentInfo.model` from the listing). The user chose this.
@@ -1538,3 +1557,52 @@ Feature: Model on the Flow Viewer cards
     When the pane is drawn at 37 columns
     Then "effort set high" is dimmed and "sonnet 5.5" is not
 ```
+
+## 18. 5-hour usage reset countdown
+
+Implemented in [usage.tsx](mods/flow-viewer/hooks/usage.tsx) and wired into the pane lifecycle in [register.tsx](mods/flow-viewer/hooks/register.tsx). The usage header reads the optional `five_hour.resetsAt` timestamp from both `$.session.usage()` and `session.measure`.
+
+- The header shows muted text such as `5h reset 1h 24m` beside the usage figure. The ship and its percentage continue to represent the higher of the 5-hour and weekly readings.
+- The countdown refreshes at each displayed minute boundary and when the reset timestamp changes at the same percentage. It hides on missing, invalid, or expired input and when the header is too narrow. Closing the pane cancels its timer. When the engine unloads the pane (its drawing threw, or the plugin unloaded), the close hooks do not run, so a wake armed before then fires once within a minute and then clears itself.
+- The committed tests in [usage-countdown.test.tsx](mods/flow-viewer/hooks/usage-countdown.test.tsx) and [usage-countdown-params.test.tsx](mods/flow-viewer/hooks/usage-countdown-params.test.tsx) cover the weekly winner, reset-only updates during ship motion, rollover, expiry, missing and invalid input, width and surface differences, and close and reopen. They also cover the timer, invalidation, timestamp-format and clock-read fixes (scenarios U-01 to U-22). The native suite and the pinned TypeScript check pass.
+
+For live verification, check that the host supplies the 5-hour timestamp and sends changed timestamps when the percentage stays the same. Check the terminal layout with motion on and off.
+
+## 19. Agent worktree indicator
+
+Status: architect handoff ready. Implementation and live verification are pending.
+
+Render a muted ` · worktree` suffix in a local subagent's existing status row when the host verifies that the agent is in a different Git working copy of the session's repository. Use the literal label from the [original mockup](flow-viewer-plan-2026-12-06.md#1-what-the-screenshot-shows-versus-what-exists). The baseline is the working copy that contains the session's current directory, including when Claude starts inside a linked worktree.
+
+### Working-copy matching
+
+1. Read the session directory from `$.session.cwd()` or a main-loop `classic.CwdChanged` event's `new_cwd`. Use `agent_id` to distinguish subagent events. Read the agent directory from its local `AgentInfo.cwd` roster entry. A spawn request supplies an intended directory, while the roster supplies the observed directory.
+2. Query `$.vcs.list({ path: sessionCwd })` once per refresh. Retain Git entries and deduplicate normalized roots. Find the deepest matching root for each directory by matching whole path components. For example, `/repo/work` matches `/repo/work/src`, while `/repo/work-old` requires a different match.
+3. Accept absolute POSIX and Windows drive paths. Remove `.` components, repeated separators, and trailing separators while preserving roots. Normalize slash spelling and drive-letter case for Windows drive paths. Preserve path-component case. Treat relative paths, `..` components, UNC paths, and unresolved aliases as unknown.
+4. Verify the session with `$.vcs.detect({ path: sessionCwd })`. Verify each distinct candidate agent directory that matches a different listed root with `$.vcs.detect({ path: cwd })`. Require Git results whose detected roots agree with the listed matches and whose normalized `mainRoot ?? root` values agree with each other. This catches unrelated repositories nested beneath a listed root and discrepancies caused by symlinks.
+5. Omit the badge for unknown or unmatched directories, fewer than two distinct listed Git roots, rejected or denied lookups, or conflicting evidence. A session-level failure leaves all cards unlabelled. A failed candidate lookup leaves that candidate unlabelled.
+
+These inputs are declared in the bundled API as `AgentInfo.cwd`, `VcsListedCopy`, `VcsWorkingCopy`, and `CwdChangedHookInput`. The host supplies the VCS data under its existing workspace trust rules.
+
+### Refresh and rendering
+
+- Keep an in-memory snapshot keyed to the session directory. Refresh it on `session.start`, including hot reload, after a successful local spawn, and after a main-loop `classic.CwdChanged`. Invalidate the old snapshot on a main directory change. Read the roster once after spawn. A new agent without a roster entry is eligible at the next observation.
+- Reuse the existing roster at main `turn.complete` reconciliation. Refresh when the directory or relevant roster locations change, or when a previously missing directory becomes available. A newer refresh takes precedence over an older in-flight result.
+- In the pane, use the existing live roster map and the snapshot. A missing current roster entry or unknown directory draws without the badge. All VCS calls belong to refreshes. The slice needs no background polling or persisted state. Keep Git, filesystem, and permission state read-only.
+- On a monospaced card, append the full suffix only when it fits the status row's existing cell budget. On a bordered fallback card, reserve the existing title, status, and model and effort text first. Omit the suffix if its full width cannot be established. Keep card height, slice and attempt labels, messages, the Boss card, and the usage countdown as they are.
+
+### Implementation and verification
+
+Put path matching and verification in `mods/flow-viewer/hooks/worktree.ts`. Wire the refresh lifecycle and status-row rendering in [register.tsx](mods/flow-viewer/hooks/register.tsx). Preserve the countdown work in progress. Use a temporary native fixture for acceptance and leave repository tests untouched.
+
+| Case | Expected behavior |
+| --- | --- |
+| Session starts in the main checkout or a linked checkout | An agent in the session's own copy has no badge. An agent in a verified different copy of the same repository shows `worktree`. |
+| Multiple agents, nested listed roots, similarly prefixed paths, and a nested unrelated repository | Match the deepest whole-component root and label only agents with matching Git evidence. |
+| Roster entry arrives late after spawn, hot reload rebuilds the roster, or the session directory changes | The next refresh shows badges for the current roster and session directory. An older in-flight refresh cannot replace that evidence. |
+| A lookup is empty, unavailable, denied, or disagrees with the listed root | Render the affected cards without the suffix. |
+| Status row fits the suffix exactly or falls one column short, in either card form | Show the whole suffix at exact fit and omit it one column short. Preserve model, effort, status, and card height. Repeated renders make zero VCS calls. |
+
+Run `git diff --check`, `node mods/flow-viewer/node_modules/typescript/bin/tsc -p mods/flow-viewer`, `claude plugin validate mods/flow-viewer`, and `claude plugin test mods/flow-viewer`. Run the acceptance fixture separately with `claude plugin test <temporary-plugin-copy>`.
+
+For live verification, use a trusted local repository with two existing working copies. Start Claude with the mod loaded from each copy. Compare a normal read-only subagent with one started in the other copy through a permitted local probe using `$.agent.spawn({ cwd: otherCopy, ... })`. Record when each directory first appears in the roster, whether the different-copy agent gets the badge, and whether reload restores it. Host behavior in this probe remains unverified.

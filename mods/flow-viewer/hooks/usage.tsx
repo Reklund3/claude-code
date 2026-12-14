@@ -11,8 +11,29 @@ export type UsagePorts = {
   resolve: Dollar['ui']['resolve']
 }
 type Usage = { kind: 'five_hour' | 'seven_day'; percent: number }
+type CountdownPorts = UsagePorts & { after: Dollar['clock']['after'] }
 
 const ANGLES = [0, 180, -56, 62] as const
+const MINUTE_MS = 60_000
+const SHIP_COLUMNS = 7
+const COUNTDOWN_SEPARATOR = ' · '
+const MIN_COUNTDOWN = '5h reset 1m'
+const ISO_INSTANT = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})$/
+
+export type UsageDraw = { generation: number; now: () => Promise<number | undefined> }
+
+export function parseReset(value: unknown): number | undefined {
+  if (typeof value !== 'string') return undefined
+  const match = ISO_INSTANT.exec(value)
+  if (!match) return undefined
+  const [, minute = '', seconds = '00', fraction = '', offset = ''] = match
+  const parsed = Date.parse(`${minute}:${seconds}.${fraction.padEnd(3, '0').slice(0, 3)}${offset}`)
+  return Number.isFinite(parsed) ? parsed : undefined
+}
+
+function sameUsage(a: Usage | undefined, b: Usage | undefined) {
+  return a?.kind === b?.kind && a?.percent === b?.percent
+}
 
 function selectedUsage(limits: SessionRateLimit[]): Usage | undefined {
   let selected: Usage | undefined
@@ -35,6 +56,10 @@ async function readOptional<T>(read: () => Promise<T>): Promise<T | undefined> {
 
 export function createUsage(motion: boolean, pane: string) {
   let current: Usage | undefined
+  let fiveHourReset: number | undefined
+  let snapshotRevision = 0
+  let paneGeneration = 0
+  let countdownWake: { at: number; timer: Timer } | undefined
   let impact: Impact | undefined
   let elapsed = 0
   let angleIndex = 0
@@ -44,6 +69,58 @@ export function createUsage(motion: boolean, pane: string) {
   let animated: { elapsed: number; source: ImageSource } | undefined
   const surfaces = new Map<RenderSurface, boolean>()
   const faulted = new Set<RenderSurface>()
+
+  function cancelWake() {
+    countdownWake?.timer.cancel()
+    countdownWake = undefined
+  }
+
+  function close() {
+    paneGeneration += 1
+    cancelWake()
+    stopFrames()
+  }
+
+  function updateReset(limits: SessionRateLimit[]): boolean {
+    const next = parseReset(limits.find(limit => limit.kind === 'five_hour')?.resetsAt)
+    if (next === fiveHourReset) return false
+
+    fiveHourReset = next
+    cancelWake()
+    return true
+  }
+
+  function armWake(ports: CountdownPorts, at: number, now: number) {
+    cancelWake()
+    let timer: Timer
+    try {
+      timer = ports.after(at - now, () => {
+        if (countdownWake?.timer !== timer) return
+
+        countdownWake = undefined
+        ports.invalidate()
+      })
+    } catch {
+      return
+    }
+    countdownWake = { at, timer }
+  }
+
+  function countdown(ports: CountdownPorts, now: number | undefined, generation: number, mayArm: boolean): string | undefined {
+    const reset = fiveHourReset
+    const live = generation === paneGeneration
+    if (reset === undefined || !current || now === undefined || now >= reset) {
+      if (live) cancelWake()
+      return undefined
+    }
+
+    const minutes = Math.ceil((reset - now) / MINUTE_MS)
+    const nextMinute = reset - (minutes - 1) * MINUTE_MS
+    if (live && mayArm && countdownWake?.at !== nextMinute) armWake(ports, nextMinute, now)
+
+    const hours = Math.floor(minutes / 60)
+    return `5h reset ${hours ? `${hours}h ${minutes % 60}` : minutes}m`
+  }
 
   function stopFrames() {
     frames?.cancel()
@@ -70,7 +147,7 @@ export function createUsage(motion: boolean, pane: string) {
   }
 
   async function apply(ports: UsagePorts, next: Usage | undefined, mayAnimate: boolean) {
-    if (current?.kind === next?.kind && current?.percent === next?.percent) return
+    if (sameUsage(current, next)) return
 
     const previous = current
     const change = ++revision
@@ -79,6 +156,7 @@ export function createUsage(motion: boolean, pane: string) {
     animated = undefined
     impact = undefined
     stopFrames()
+    if (!next) close()
 
     if (motion && mayAnimate && previous && next && next.percent > previous.percent) {
       const at = await readOptional(() => ports.now())
@@ -93,9 +171,16 @@ export function createUsage(motion: boolean, pane: string) {
     ports.invalidate()
   }
 
+  async function refresh(ports: UsagePorts, limits: SessionRateLimit[], mayAnimate: boolean) {
+    const resetChanged = updateReset(limits)
+    const next = selectedUsage(limits)
+    if (resetChanged && current && sameUsage(current, next)) ports.invalidate()
+    await apply(ports, next, mayAnimate)
+  }
+
   async function measure(ports: UsagePorts, e: Parameters<Hook<'session.measure'>>[1]) {
-    revision += 1
-    await apply(ports, selectedUsage(e.rateLimits), true)
+    snapshotRevision += 1
+    await refresh(ports, e.rateLimits, true)
   }
 
   async function message(ports: UsagePorts, e: Parameters<Hook<'ui.message'>>[1]) {
@@ -125,18 +210,31 @@ export function createUsage(motion: boolean, pane: string) {
   }
 
   async function seed(ports: UsagePorts) {
-    const before = revision
+    const before = ++snapshotRevision
     const usage = await readOptional(() => ports.usage())
-    if (revision === before && usage) await apply(ports, selectedUsage(usage.rateLimits), false)
+    if (snapshotRevision !== before || !usage) return
+
+    await refresh(ports, usage.rateLimits, false)
   }
 
-  function render(ports: UsagePorts, e: RenderInput<'Pane'>) {
+  async function render(ports: CountdownPorts, e: RenderInput<'Pane'>, draw: UsageDraw) {
+    if (!current) return null
+    const now = fiveHourReset === undefined ? undefined : await readOptional(() => draw.now())
     if (!current) return null
 
     const label = `${current.kind === 'five_hour' ? '5h' : 'Week'} ${current.percent}%`
+    const withShip = e.surface === 'terminal' || e.surface === 'desktop'
+    const room = e.props.bodyColumns - label.length - COUNTDOWN_SEPARATOR.length - (withShip ? SHIP_COLUMNS : 0)
+    const reset = countdown(ports, now, draw.generation, MIN_COUNTDOWN.length <= room)
+    const showReset = reset !== undefined && reset.length <= room
     if (e.surface !== 'terminal' && e.surface !== 'desktop') {
       const { Box, Text } = ports.resolve(e)
-      return <Box key="usage-header" justifyContent="flex-end" flexDirection="row"><Text dimColor>{label}</Text></Box>
+      return (
+        <Box key="usage-header" justifyContent="flex-end" flexDirection="row">
+          <Text dimColor>{label}</Text>
+          {showReset ? <Text dimColor>{COUNTDOWN_SEPARATOR}{reset}</Text> : null}
+        </Box>
+      )
     }
 
     const { Box, Text, Image, Client } = ports.resolve(e)
@@ -153,10 +251,11 @@ export function createUsage(motion: boolean, pane: string) {
         {motion && !faulted.has(e.surface)
           ? <Client key="usage-motion" module="./usage-motion.tsx" width={label.length} height={1} props={label} />
           : <Text dimColor>{label}</Text>}
-        <Image key="usage-ship" source={picture} columns={7} rows={2} alt=" " />
+        {showReset ? <Text dimColor>{COUNTDOWN_SEPARATOR}{reset}</Text> : null}
+        <Image key="usage-ship" source={picture} columns={SHIP_COLUMNS} rows={2} alt=" " />
       </Box>
     )
   }
 
-  return { seed, render, measure, message, fault }
+  return { seed, render, measure, message, fault, close, generation: () => paneGeneration }
 }

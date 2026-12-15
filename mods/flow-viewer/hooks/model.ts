@@ -9,8 +9,8 @@ export function modelName(raw: unknown): ModelName | undefined {
   if (at > 0) s = s.slice(at)
   s = s.replace(/@.*$/, '')
   s = s.replace(/-v\d+(:\d+)?$/, '')
-  s = s.replace(/-\d{8}$/, '')
   s = s.replace(/-latest$/, '')
+  s = s.replace(/-\d{8}$/, '')
   s = s.replace(/^claude-/, '')
   if (s === '' || s.length > 64) return undefined
   let m = /^([A-Za-z]+)-(\d+)-(\d+)$/.exec(s)

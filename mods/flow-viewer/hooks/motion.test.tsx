@@ -6,7 +6,9 @@
 // (a report that drops its own node through the finished timer, and its packet
 // leaves with the card), B-89 (reduced motion), B-90 (the motion setting off), B-91 (a
 // surface without Client), B-92 (an unfocused window holds the frame), B-93 (a
-// failed overlay falls back) and B-94 (the resting gutter is unchanged). Written
+// failed overlay falls back), B-94 (the resting gutter is unchanged) and B-259
+// (a same-millisecond re-report is not swallowed as a replay, added after the
+// motion existed). Written
 // before the motion exists: `hooks/pulse.tsx`, the overlay and the `motion`
 // setting are the parts that do not exist yet.
 //
@@ -81,9 +83,12 @@ function harness($: any, on: any) {
 
   // When set, every message the mod stores loses its "at" (B-85).
   h.dropAt = false
+  // Every value the mod writes to its own state, in order.
+  h.writes = [] as { key: string; value: any }[]
 
   on('ui.status', () => ({ value: undefined }))
   on('state.set', (_: any, e: any, next: any) => {
+    h.writes.push({ key: e.key, value: e.value })
     if (!h.dropAt || e.key !== 'agentNodes') return next(e)
 
     return next({
@@ -717,4 +722,88 @@ test('B-94 The resting gutter is unchanged', async ($, on) => {
     expect(seen[`(${surface}) a-1 reported a-1`]).toBe(rows(['│ ', '├◀', '│ ', '│ ', '│ ']))
     expect(seen[`(${surface}) a-1 reported a-2`]).toBe(rows(RESTING_DOWN))
   }
+})
+// ---- B-259 ----
+// Scenario: A same-millisecond re-report is not swallowed as a replay
+// The route id is `${node.id}:${dir}:${at}` (plus `:${seq}` on a same-ms
+// collision): without a sequence suffix, two reports for one agent within the
+// same millisecond share an id. With motion off the first report is delivered
+// at once and its id enters flow.delivered; the second report keeps the same
+// id and is skipped as a replay forever. Attaching a same-ms sequence suffix
+// gives the second report its own route and delivery while keeping its true
+// timestamp.
+test('B-259 A same-millisecond re-report is not swallowed as a replay', { options: { motion: false } }, async ($, on) => {
+  const { h } = await world($, on)
+  await drawPane($, 'terminal')
+  await spawn($, h, 'a-1')
+  await report($, 'a-1', 'completed', 'First')
+
+  // The first report is delivered at once and its route id recorded.
+  const rootTexts = () => h.writes.filter((write: any) => write.key === 'rootMessage').map((write: any) => write.value?.text)
+  expect(rootTexts()).toEqual(['First'])
+
+  // A second report in the same millisecond supersedes the first on the node
+  // but keeps its route id: without a stamp of its own it is swallowed as a
+  // replay and never delivered.
+  await report($, 'a-1', 'completed', 'Second')
+  expect(rootTexts()).toEqual(['First', 'Second'])
+})
+
+// The same-millisecond re-report also draws under its own route id: with
+// motion on the transit ids differ, and the re-report is the one that
+// arrives.
+test('B-259 A same-millisecond re-report draws under its own route id', async ($, on) => {
+  const { h, clock } = await world($, on)
+  const ui = await drawPane($, 'terminal')
+  await spawn($, h, 'a-1')
+  await report($, 'a-1', 'completed', 'First')
+
+  // The first report travels under the clock's millisecond.
+  expect(findKey(await ui.drawn(), 'pulse-a-1').props.props.transits).toMatchObject([
+    { id: `a-1:up:${T}`, dir: 'up' },
+  ])
+
+  // A second report in the same millisecond supersedes the first on the node
+  // and travels under its own sequence suffix while keeping the true timestamp.
+  await report($, 'a-1', 'completed', 'Second')
+  expect(findKey(await ui.drawn(), 'pulse-a-1').props.props.transits).toMatchObject([
+    { id: `a-1:up:${T}:1`, dir: 'up', at: T },
+  ])
+
+  // The first report was superseded before it could arrive; the re-report is
+  // the one the root receives.
+  await clock.advance(200)
+  await ui.drawn()
+  const rootTexts = h.writes.filter((write: any) => write.key === 'rootMessage').map((write: any) => write.value?.text)
+  expect(rootTexts).toEqual(['Second'])
+})
+
+// A re-report in a later millisecond keeps its plain route id (no sequence suffix).
+test('B-259 A re-report in a later millisecond keeps its plain route id', async ($, on) => {
+  const { h, clock } = await world($, on)
+  const ui = await drawPane($, 'terminal')
+  await spawn($, h, 'a-1')
+  await report($, 'a-1', 'completed', 'First')
+  await clock.advance(10)
+  await report($, 'a-1', 'completed', 'Second')
+
+  expect(findKey(await ui.drawn(), 'pulse-a-1').props.props.transits).toMatchObject([
+    { id: `a-1:up:${T + 10}`, dir: 'up', at: T + 10 },
+  ])
+})
+
+// Same-millisecond down messages (e.g. spawn followed by resume in the same ms)
+// also get distinct route ids so the second prompt is not swallowed.
+test('B-259 Same-millisecond down messages get distinct route ids', async ($, on) => {
+  const { h } = await world($, on)
+  const ui = await drawPane($, 'terminal')
+  await spawn($, h, 'a-1', { prompt: 'First prompt' })
+  expect(findKey(await ui.drawn(), 'pulse-a-1').props.props.transits).toMatchObject([
+    { id: `a-1:down:${T}`, dir: 'down', at: T },
+  ])
+
+  await spawn($, h, 'a-1', { prompt: 'Second prompt', resume: { agentId: 'a-1' } })
+  expect(findKey(await ui.drawn(), 'pulse-a-1').props.props.transits).toMatchObject([
+    { id: `a-1:down:${T}:1`, dir: 'down', at: T },
+  ])
 })

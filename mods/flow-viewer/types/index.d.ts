@@ -5,7 +5,7 @@ export type Identity = {
   sessionId?: string
 }
 
-export type AgentMessage = { dir: 'down' | 'up'; text: string; at?: number }
+export type AgentMessage = { dir: 'down' | 'up'; text: string; at?: number; seq?: number }
 
 export type AttemptStatus = 'running' | 'waiting' | 'idle' | 'completed' | 'failed' | 'stopped' | 'superseded'
 

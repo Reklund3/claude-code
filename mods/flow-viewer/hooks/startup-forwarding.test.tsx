@@ -1,7 +1,9 @@
 // Startup forwarding tests for the flow-viewer mod, as Scenario Outline rows:
 // B-241 (session.start forwards to next exactly once when the mod's own work
-// fails) and B-242 (classic.SessionStart forwards to next exactly once when the
-// mod's own work fails).
+// fails), B-242 (classic.SessionStart forwards to next exactly once when the
+// mod's own work fails), B-260 (turn.complete forwards to next exactly once
+// when the mod's own work fails) and B-261 (agent.report forwards to next
+// exactly once when the mod's own work fails).
 //
 // The pattern is the B-120 one of advisor-params.test.tsx: `register()` is called
 // with a recording `on`, the hook it registered for the event is called directly
@@ -31,6 +33,8 @@ type Failures = {
   status?: 'throw' | 'reject'
   // command.register rejects ("the name is taken").
   register?: boolean
+  // ui.invalidate throws synchronously.
+  invalidate?: boolean
 }
 
 const REGISTER_ERROR = 'the name "agentflow-kenobi" is taken'
@@ -103,7 +107,9 @@ function fakeDollar(failures: Failures = {}, listing: unknown[] = []) {
 
         return undefined
       },
-      invalidate() {},
+      invalidate() {
+        if (failures.invalidate) throw new Error('ui.invalidate threw')
+      },
       resolve: async () => undefined,
     },
     command: {
@@ -328,6 +334,170 @@ test('B-242 row 5: { source: "startup" }, next rejects with error X -> classic.S
 
   expect(spy.received).toHaveLength(1)
   expect(spy.received[0]![0]).toBe(event)
+  expect(outcome.resolved).toBe(false)
+  expect(!outcome.resolved && outcome.reason).toBe(failure)
+})
+
+// ---- B-260 ----
+// Scenario Outline: turn.complete forwards to next exactly once when the mod's own work fails
+const TURN_EVENT = { turnId: 'turn-1' }
+
+const B260_ROWS: {
+  row: string
+  failures: Failures
+  extra?: (seen: ReturnType<typeof fakeDollar>['seen']) => void
+}[] = [
+  {
+    row: '`state.set` of the "bossWorking" key rejects',
+    failures: { setKeys: ['bossWorking'] },
+    extra: seen => {
+      expect(seen.writes).toEqual(['bossWorking'])
+    },
+  },
+  {
+    row: '`state.set` of the "agentNodes" key rejects',
+    failures: { setKeys: ['agentNodes'] },
+    extra: seen => {
+      expect(seen.writes).toEqual(['bossWorking', 'bossAgents', 'pipeline', 'agentNodes'])
+    },
+  },
+  {
+    row: 'every `state.set` rejects',
+    failures: { setAll: true },
+    extra: seen => {
+      expect(seen.writes).toEqual(['bossWorking'])
+    },
+  },
+  {
+    row: '`ui.invalidate` throws after next resolves',
+    failures: { invalidate: true },
+  },
+  {
+    row: 'nothing fails (regression)',
+    failures: {},
+    extra: seen => {
+      expect(seen.writes).toContain('bossWorking')
+      expect(seen.writes).toContain('bossAgents')
+      expect(seen.writes).toContain('pipeline')
+      expect(seen.writes).toContain('agentNodes')
+      expect(seen.writes).toContain('droppedIds')
+    },
+  },
+]
+
+B260_ROWS.forEach(({ row, failures, extra }, at) => {
+  test(`B-260 row ${at + 1}: ${row} -> turn.complete resolves, next is called once with the same event, the hook returns what next resolved`, async () => {
+    const hook = registeredHook('turn.complete')
+    const { $, seen } = fakeDollar(failures)
+    const spy = spyNext()
+
+    const outcome = await settle(() => hook($, TURN_EVENT, spy.next))
+
+    expect(`turn.complete hook: ${describeOutcome(outcome)}`).toBe('turn.complete hook: resolved')
+    expect(spy.received).toHaveLength(1)
+    expect(spy.received[0]).toHaveLength(1)
+    expect(spy.received[0]![0]).toBe(TURN_EVENT)
+    expect(outcome.resolved && outcome.value).toBe(spy.answer)
+    extra?.(seen)
+  })
+})
+
+test('B-260 row 5: nothing fails, but next rejects with error X -> turn.complete rejects with the same X', async () => {
+  const hook = registeredHook('turn.complete')
+  const { $ } = fakeDollar()
+  const failure = new Error('X: the engine beneath failed')
+  const spy = spyNext({ error: failure })
+
+  const outcome = await settle(() => hook($, TURN_EVENT, spy.next))
+
+  expect(spy.received).toHaveLength(1)
+  expect(spy.received[0]![0]).toBe(TURN_EVENT)
+  expect(outcome.resolved).toBe(false)
+  expect(!outcome.resolved && outcome.reason).toBe(failure)
+})
+
+// ---- B-261 ----
+// Scenario Outline: agent.report forwards to next exactly once when the mod's own work fails
+// The event carries no parentAgentId, so the hook also updates "bossAgents"
+// before next: the first row fails there, the rows after it fail in the mod's
+// work under next.
+const REPORT_EVENT = { agentId: 'a-1', subagentType: 'coder', provider: 'test-provider', status: 'completed', text: 'done' }
+
+const B261_ROWS: {
+  row: string
+  failures: Failures
+  extra?: (seen: ReturnType<typeof fakeDollar>['seen']) => void
+}[] = [
+  {
+    row: '`state.set` of the "bossAgents" key rejects (before next)',
+    failures: { setKeys: ['bossAgents'] },
+    extra: seen => {
+      expect(seen.writes).toContain('bossAgents')
+      expect(seen.writes).toContain('pipeline')
+      expect(seen.writes).toContain('agentNodes')
+    },
+  },
+  {
+    row: '`state.set` of the "pipeline" key rejects (under next)',
+    failures: { setKeys: ['pipeline'] },
+    extra: seen => {
+      expect(seen.writes).toContain('bossAgents')
+      expect(seen.writes).toContain('pipeline')
+    },
+  },
+  {
+    row: '`state.set` of the "agentNodes" key rejects (under next)',
+    failures: { setKeys: ['agentNodes'] },
+    extra: seen => {
+      expect(seen.writes).toContain('pipeline')
+      expect(seen.writes).toContain('agentNodes')
+    },
+  },
+  {
+    row: 'every `state.set` rejects',
+    failures: { setAll: true },
+    extra: seen => {
+      expect(seen.writes).toContain('bossAgents')
+    },
+  },
+  {
+    row: 'nothing fails (regression)',
+    failures: {},
+    extra: seen => {
+      expect(seen.writes).toContain('bossAgents')
+      expect(seen.writes).toContain('pipeline')
+      expect(seen.writes).toContain('agentNodes')
+    },
+  },
+]
+
+B261_ROWS.forEach(({ row, failures, extra }, at) => {
+  test(`B-261 row ${at + 1}: ${row} -> agent.report resolves, next is called once with the same event, the hook returns what next resolved`, async () => {
+    const hook = registeredHook('agent.report')
+    const { $, seen } = fakeDollar(failures)
+    const spy = spyNext()
+
+    const outcome = await settle(() => hook($, REPORT_EVENT, spy.next))
+
+    expect(`agent.report hook: ${describeOutcome(outcome)}`).toBe('agent.report hook: resolved')
+    expect(spy.received).toHaveLength(1)
+    expect(spy.received[0]).toHaveLength(1)
+    expect(spy.received[0]![0]).toBe(REPORT_EVENT)
+    expect(outcome.resolved && outcome.value).toBe(spy.answer)
+    extra?.(seen)
+  })
+})
+
+test('B-261 row 6: nothing fails, but next rejects with error X -> agent.report rejects with the same X', async () => {
+  const hook = registeredHook('agent.report')
+  const { $ } = fakeDollar()
+  const failure = new Error('X: the engine beneath failed')
+  const spy = spyNext({ error: failure })
+
+  const outcome = await settle(() => hook($, REPORT_EVENT, spy.next))
+
+  expect(spy.received).toHaveLength(1)
+  expect(spy.received[0]![0]).toBe(REPORT_EVENT)
   expect(outcome.resolved).toBe(false)
   expect(!outcome.resolved && outcome.reason).toBe(failure)
 })

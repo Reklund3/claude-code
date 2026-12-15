@@ -1098,6 +1098,8 @@ Feature: Model on the Flow Viewer cards
       | raw                                          | label      |
       | claude-haiku-5-5                             | haiku 5.5  |
       | claude-sonnet-4-5-20250929                   | sonnet 4.5 |
+      | claude-sonnet-4-20250929-latest              | sonnet 4   |
+      | claude-sonnet-4-5-20250929-latest            | sonnet 4.5 |
       | us.anthropic.claude-sonnet-4-5-20250929-v1:0 | sonnet 4.5 |
       | claude-sonnet-4-5@20250929                   | sonnet 4.5 |
       | claude-opus-4-6[1m]                          | opus 4.6   |
@@ -1233,4 +1235,76 @@ Feature: Model on the Flow Viewer cards
     Given agent "a-1" is listed with "model" "claude-sonnet-5-5" and "effort" "high" and no "lastRequest"
     When the pane is drawn at 37 columns
     Then "effort set high" is dimmed and "sonnet 5.5" is not
+```
+
+## Same-millisecond routes and forwarding on failure, contract addendum
+
+Two findings of the 2026-12-14 review. L5: [packetRoutes](mods/flow-viewer/hooks/packetRoutes.ts) keyed routes only by `${node.id}:${dir}:${at}`, so two messages for one node and direction stamped in the same millisecond shared a route id, and the second was swallowed as a replay in `flow.delivered`. The fix attaches an optional same-millisecond sequence number (`seq` on `AgentMessage`, tracked per current millisecond in [register.tsx](mods/flow-viewer/hooks/register.tsx) and cleared whenever the clock advances so memory stays bounded) and appends `:${seq}` in [packetRoutes](mods/flow-viewer/hooks/packetRoutes.ts) when present. True timestamps (`at`, `finishedAt`, and delivery timing) stay unchanged, and non-colliding messages keep their plain `${node.id}:${dir}:${at}` id. L2: the `turn.complete` and `agent.report` hooks ran the mod's own work unwrapped, so a failed `state.set` or `ui.invalidate` rejected the hook instead of forwarding to `next`. The fix wraps the mod's work with `optional(...)` / `try {} catch {}`, the way d86c0a6 fixed `session.start` and `classic.SessionStart`; `next(e)` runs unconditionally and next's own rejection still travels.
+
+The numbering continues the global sequence the tests and the review already use (B-216 to B-258), not the B-215 this document ends at, so the three scenarios below take B-259 to B-261.
+
+```gherkin
+Feature: Packet routes stay unique and hooks keep forwarding
+  Every message travels under a route id of its own, and a hook resolves with
+  next's answer even when the mod's own work around next fails.
+
+  Background:
+    Given the flow-viewer mod is started
+    And the Pipeline flow pane is open
+
+  Scenario: B-259 A same-millisecond re-report is not swallowed as a replay
+    Given motion is off and agent "a-1" reports "completed" "First" stamped at millisecond T
+    When the first report is delivered under route id "a-1:up:T" and agent "a-1" re-reports "completed" "Second" stamped at the same millisecond T
+    Then the re-report keeps timestamp T with sequence 1 and travels under route id "a-1:up:T:1"
+    And the re-report is delivered: the root message reads "Second" after "First", not skipped as a replay
+
+  Scenario: B-259 A same-millisecond re-report draws under its own route id
+    Given motion is on and agent "a-1" reports "completed" "First" stamped at millisecond T
+    When the card is drawn and agent "a-1" re-reports "completed" "Second" in the same millisecond
+    Then the card's transit travels under route id "a-1:up:T:1" with timestamp T, not under "a-1:up:T"
+    And the first report, superseded before it could arrive, is not delivered; the root receives "Second"
+
+  Scenario: B-259 A re-report in a later millisecond is unchanged
+    Given agent "a-1" reports "completed" "First" stamped at millisecond T
+    When agent "a-1" re-reports at a later millisecond
+    Then the re-report keeps its plain route id with no sequence suffix
+
+  Scenario Outline: B-260 turn.complete forwards to next exactly once when the mod's own work fails
+    Given the turn.complete event carries no agentId and "<failure>"
+    When the hook runs over a next that resolves with its answer
+    Then the hook resolves with next's answer
+    And next is called once with the same event
+
+    Examples:
+      | failure                                      |
+      | `state.set` of "bossWorking" rejects         |
+      | `state.set` of "agentNodes" rejects          |
+      | every `state.set` rejects                    |
+      | nothing fails (regression)                   |
+
+  Scenario: B-260 turn.complete rejects with next's own error
+    Given nothing fails in the mod's own work
+    And next rejects with "X: the engine beneath failed"
+    When the turn.complete hook runs
+    Then the hook rejects with "X: the engine beneath failed"
+
+  Scenario Outline: B-261 agent.report forwards to next exactly once when the mod's own work fails
+    Given the agent.report event carries no parentAgentId and "<failure>"
+    When the hook runs over a next that resolves with its answer
+    Then the hook resolves with next's answer
+    And next is called once with the same event
+
+    Examples:
+      | failure                                              |
+      | `state.set` of "bossAgents" rejects, before next    |
+      | `state.set` of "pipeline" rejects, under next       |
+      | `state.set` of "agentNodes" rejects, under next     |
+      | every `state.set` rejects                            |
+      | nothing fails (regression)                           |
+
+  Scenario: B-261 agent.report rejects with next's own error
+    Given nothing fails in the mod's own work
+    And next rejects with "X: the engine beneath failed"
+    When the agent.report hook runs
+    Then the hook rejects with "X: the engine beneath failed"
 ```

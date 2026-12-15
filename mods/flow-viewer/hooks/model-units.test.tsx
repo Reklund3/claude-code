@@ -1,7 +1,5 @@
-// Unit tests for the pure model-name helpers of the flow-viewer.
-// hooks/model.ts does NOT exist yet; this file imports it statically from './model'
-// (the runner refuses a dynamic import()). Until model.ts is created the file fails
-// on that import: EXPECTED-RED (RED-BY-COMPILE).
+// Unit tests for the pure model-name helpers of the flow-viewer. The file imports
+// './model' statically because the runner refuses a dynamic import().
 //
 // SIGNATURES (from the design, as relayed by test-lead; every signature assumption
 // lives here and nowhere else):
@@ -14,10 +12,10 @@
 //
 // Covered:
 //   modelName  - the name rule: family + version from the dated, regional, provider-
-//                prefixed, '@'-dated, '[1m]' and old-order (claude-3-5-sonnet) forms;
-//                family-only merging (no family key); pass-through of an unrecognised
-//                plain name (no family key); the empty string, non-ASCII and over-long
-//                strings; non-string inputs.
+//                prefixed, '@'-dated, '[1m]', '-latest' and old-order
+//                (claude-3-5-sonnet) forms; family-only merging (no family key);
+//                pass-through of an unrecognised plain name (no family key); the
+//                empty string, non-ASCII and over-long strings; non-string inputs.
 import { expect, test } from 'claude-code/testing'
 import { modelName } from './model'
 
@@ -74,6 +72,26 @@ const NAMES: { raw: unknown; shown: string; name: ModelName }[] = [
   {
     raw: 'arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-3-5-sonnet-20240620-v1:0',
     shown: "an 85-character Bedrock ARN (cap applies after the prefix is stripped, not to the raw input)",
+    name: { full: 'sonnet 3.5', family: 'sonnet' },
+  },
+  {
+    raw: 'claude-sonnet-4-20250929-latest',
+    shown: "'claude-sonnet-4-20250929-latest' (-latest after a dated version; strip-order fix)",
+    name: { full: 'sonnet 4', family: 'sonnet' },
+  },
+  {
+    raw: 'claude-sonnet-4-5-latest',
+    shown: "'claude-sonnet-4-5-latest' (-latest dropped)",
+    name: { full: 'sonnet 4.5', family: 'sonnet' },
+  },
+  {
+    raw: 'claude-sonnet-4-5-20250929-latest',
+    shown: "'claude-sonnet-4-5-20250929-latest' (-latest and date both dropped)",
+    name: { full: 'sonnet 4.5', family: 'sonnet' },
+  },
+  {
+    raw: 'claude-3-5-sonnet-20241022-latest',
+    shown: "'claude-3-5-sonnet-20241022-latest' (old-order name with -latest)",
     name: { full: 'sonnet 3.5', family: 'sonnet' },
   },
 ]

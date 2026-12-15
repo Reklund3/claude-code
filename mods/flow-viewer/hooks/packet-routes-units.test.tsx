@@ -56,3 +56,12 @@ test('a lone top-level node without a message has no route', () => {
 test('a message without a timestamp has no route', () => {
   expect(routesOf([node('a-1', { message: { dir: 'down', text: 'go' } })])).toEqual([])
 })
+
+test('a message with seq appends :seq to the route id without altering at', () => {
+  const routes = routesOf([node('a-1', { message: { dir: 'up', text: 'Second', at: AT, seq: 1 } })])
+
+  expect(routes).toHaveLength(1)
+  expect(routes[0]!.id).toBe(`a-1:up:${AT}:1`)
+  expect(routes[0]!.at).toBe(AT)
+  expect(routes[0]!.seq).toBe(1)
+})

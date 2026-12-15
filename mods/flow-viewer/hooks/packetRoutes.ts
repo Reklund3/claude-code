@@ -15,6 +15,7 @@ export type PacketRoute = {
   node: AgentNode
   dir: 'down' | 'up'
   at: number
+  seq?: number
   durationMs: number
   cells: PacketCell[]
 }
@@ -60,7 +61,7 @@ export function packetRoutes(topLevel: AgentNode[], children: Map<string, AgentN
     for (const node of siblings) {
       const message = node.message
       if (message?.at !== undefined) {
-        const { at, dir } = message
+        const { at, dir, seq } = message
         const cells = [
           ...preceding,
           { gutter: node.id, row: 0, column: 0 },
@@ -68,10 +69,11 @@ export function packetRoutes(topLevel: AgentNode[], children: Map<string, AgentN
         ]
         if (dir === 'up') cells.reverse()
         routes.push({
-          id: `${node.id}:${dir}:${at}`,
+          id: seq === undefined ? `${node.id}:${dir}:${at}` : `${node.id}:${dir}:${at}:${seq}`,
           node,
           dir,
           at,
+          ...(seq === undefined ? {} : { seq }),
           cells,
           durationMs: Math.min(PACKET_MAX_MS, cells.length * PACKET_FRAME_MS),
         })

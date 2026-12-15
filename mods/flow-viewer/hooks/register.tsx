@@ -570,7 +570,10 @@ function reconcileNodes(nodes: AgentNode[], listed: AgentInfo[]): AgentNode[] {
 }
 
 function newerMessage(previous: AgentMessage | null | undefined, message: AgentMessage): AgentMessage {
-  return previous?.at !== undefined && message.at !== undefined && previous.at > message.at ? previous : message
+  if (previous?.at === undefined || message.at === undefined) return message
+  if (previous.at > message.at) return previous
+  if (previous.at === message.at && (previous.seq ?? 0) > (message.seq ?? 0)) return previous
+  return message
 }
 
 async function deliverMessage($: Dollar, node: AgentNode, message: AgentMessage): Promise<string> {
@@ -590,7 +593,12 @@ async function deliverMessage($: Dollar, node: AgentNode, message: AgentMessage)
 }
 
 function arrivalMessage(route: PacketRoute): AgentMessage {
-  return { dir: route.dir, text: route.node.message?.text ?? '', at: route.at + route.durationMs }
+  return {
+    dir: route.dir,
+    text: route.node.message?.text ?? '',
+    at: route.at + route.durationMs,
+    ...(route.seq === undefined ? {} : { seq: route.seq }),
+  }
 }
 
 function arrivalIds(data: unknown): string[] {
@@ -708,6 +716,25 @@ export const register: Register = (on, options) => {
     expiryTimer: undefined,
     expiryGeneration: 0,
     delivered: new Set<string>(),
+  }
+  // Route ids are `${node.id}:${dir}:${at}` (plus `:${seq}` on same-ms collision).
+  // Track counts only for the current millisecond so memory stays bounded while
+  // keeping true clock timestamps on messages, finishedAt, and delivery timers.
+  let lastStampAt = -Infinity
+  let backwardSeq = 0
+  const sameMsCounts = new Map<string, number>()
+  const nextMessageSeq = (key: string, at: number | undefined): number | undefined => {
+    if (at === undefined) return undefined
+    if (at > lastStampAt) {
+      lastStampAt = at
+      sameMsCounts.clear()
+    } else if (at < lastStampAt) {
+      backwardSeq += 1
+      return backwardSeq
+    }
+    const count = sameMsCounts.get(key) ?? 0
+    sameMsCounts.set(key, count + 1)
+    return count === 0 ? undefined : count
   }
   const flashes = new Map<RenderSurface, Map<string, string>>()
 
@@ -916,41 +943,49 @@ export const register: Register = (on, options) => {
     if (e.agentId === undefined) await update($, bossWorking, (): boolean => true)
 
     const result = await next(e)
-    $.ui.invalidate('ui.render')
+    try {
+      $.ui.invalidate('ui.render')
+    } catch {}
     return result
   })
 
   on('turn.complete', async ($, e, next) => {
+    // The mod's own work is swallowed on failure so the event always reaches
+    // next (B-260), the way session.start swallows its rebuild.
     if (e.agentId === undefined) {
-      await update($, bossWorking, (): boolean => false)
-      const listed = await optional(() => $.agent.list())
-      if (Array.isArray(listed)) {
-        const activeChildren = listed
-          .filter(agent => agent.kind === 'local_agent' && ACTIVE_STATUSES.has(agent.status) && agent.parentId === undefined)
-          .map(agent => agent.id)
-        await update($, bossAgents, tracked => tracked.filter(id => activeChildren.includes(id)))
-        const marked = await optional(async () => new Set(ensureAdvisor(await read($, advisor)).markers.map(m => m.loop)))
-        await update($, pipeline, current => {
-          const reconciled = reconcileGraphWithList(current, listed)
-          return marked ? pruneGraph(reconciled, marked) : reconciled
-        })
-        const now = await optional(() => $.clock.now())
-        await changeNodes($, nodes => reconcileNodes(nodes, listed), now)
-        await update($, droppedIds, ids => boundDropped(ids, new Set(listed.map(a => a.id))))
-        await queueDeliveries($, flow)
-        await refreshExpiry($, flow)
-        await worktree.reconcile({
-          cwd: () => $.session.cwd(),
-          agents: () => $.agent.list(),
-          list: input => $.vcs.list(input),
-          detect: input => $.vcs.detect(input),
-          invalidate: () => $.ui.invalidate('ui.render'),
-        }, { roster: listed })
-      }
+      await optional(async () => {
+        await update($, bossWorking, (): boolean => false)
+        const listed = await optional(() => $.agent.list())
+        if (Array.isArray(listed)) {
+          const activeChildren = listed
+            .filter(agent => agent.kind === 'local_agent' && ACTIVE_STATUSES.has(agent.status) && agent.parentId === undefined)
+            .map(agent => agent.id)
+          await update($, bossAgents, tracked => tracked.filter(id => activeChildren.includes(id)))
+          const marked = await optional(async () => new Set(ensureAdvisor(await read($, advisor)).markers.map(m => m.loop)))
+          await update($, pipeline, current => {
+            const reconciled = reconcileGraphWithList(current, listed)
+            return marked ? pruneGraph(reconciled, marked) : reconciled
+          })
+          const now = await optional(() => $.clock.now())
+          await changeNodes($, nodes => reconcileNodes(nodes, listed), now)
+          await update($, droppedIds, ids => boundDropped(ids, new Set(listed.map(a => a.id))))
+          await queueDeliveries($, flow)
+          await refreshExpiry($, flow)
+          await worktree.reconcile({
+            cwd: () => $.session.cwd(),
+            agents: () => $.agent.list(),
+            list: input => $.vcs.list(input),
+            detect: input => $.vcs.detect(input),
+            invalidate: () => $.ui.invalidate('ui.render'),
+          }, { roster: listed })
+        }
+      })
     }
 
     const result = await next(e)
-    $.ui.invalidate('ui.render')
+    try {
+      $.ui.invalidate('ui.render')
+    } catch {}
     return result
   })
 
@@ -998,7 +1033,13 @@ export const register: Register = (on, options) => {
     if (typeof agentId === 'string' && e.isTeammate === undefined && e.workflow === undefined) {
       const text = snippet(str(e.prompt))
       const at = await optional(() => $.clock.now())
-      const message: AgentMessage = { dir: 'down', text, ...(at === undefined ? {} : { at }) }
+      const seq = nextMessageSeq(`${agentId}:down`, at)
+      const message: AgentMessage = {
+        dir: 'down',
+        text,
+        ...(at === undefined ? {} : { at }),
+        ...(seq === undefined ? {} : { seq }),
+      }
 
       let spawnMeta: NodeSpawnMeta = { isSpecialist: false }
       let spawnRev = 0
@@ -1118,83 +1159,93 @@ export const register: Register = (on, options) => {
   })
 
   on('agent.report', async ($, e, next) => {
+    // The mod's own work is swallowed on failure so next always runs and its
+    // answer always returns (B-261), the way session.start swallows its rebuild.
     if (e.parentAgentId === undefined) {
-      await update($, bossAgents, tracked => tracked.filter(id => id !== e.agentId))
+      await optional(() => update($, bossAgents, tracked => tracked.filter(id => id !== e.agentId)))
     }
 
     const result = await next(e)
-    const at = await optional(() => $.clock.now())
-    const listing = await optional(() => $.agent.list())
-    const reporting = Array.isArray(listing) ? listing.find(agent => agent.kind === 'local_agent' && agent.id === e.agentId) : undefined
-    const message: AgentMessage = { dir: 'up', text: snippet(str(e.text)), ...(at === undefined ? {} : { at }) }
-
-    let outcome: ReportPipelineOutcome | undefined
-    await update($, pipeline, current => {
-      outcome = recordAgentReport(current, {
-        agentId: e.agentId,
-        ...(typeof e.parentAgentId === 'string' ? { parentAgentId: e.parentAgentId } : {}),
-        subagentType: str(e.subagentType),
-        status: e.status,
-        text: str(e.text),
+    await optional(async () => {
+      const at = await optional(() => $.clock.now())
+      const seq = nextMessageSeq(`${e.agentId}:up`, at)
+      const listing = await optional(() => $.agent.list())
+      const reporting = Array.isArray(listing) ? listing.find(agent => agent.kind === 'local_agent' && agent.id === e.agentId) : undefined
+      const message: AgentMessage = {
+        dir: 'up',
+        text: snippet(str(e.text)),
         ...(at === undefined ? {} : { at }),
-      })
-      return outcome.graph
-    })
-
-    const reportGraph = outcome?.graph ?? ensureGraph(await read($, pipeline))
-    const reportRole = findRoleByAgentId(reportGraph, e.agentId)
-    const reportType = reportRole?.subagentType ?? str(e.subagentType)
-    try {
-      if (isLeadType(reportType) && (reportRole !== undefined || e.parentAgentId === undefined)) {
-        await update($, advisor, s => recordLeadReport(ensureAdvisor(s), {
-          agentId: e.agentId,
-          subagentType: reportType,
-          text: str(e.text),
-        }))
+        ...(seq === undefined ? {} : { seq }),
       }
-    } catch {}
 
-    const dropped = await read($, droppedIds)
-    await changeNodes($, nodes => {
-      const mapped = nodes.map(node => {
-        if (node.id !== e.agentId) {
-          return outcome ? syncNodeAttempt(node, outcome.graph) : node
-        }
-        const updated = outcome !== undefined && outcome.graph.rev >= (node.graphRev ?? -1) ? outcome.updatedAttempt : undefined
-        const { sliceMismatch: _prevMismatch, ...rest } = withEffort(node, reporting)
-        return {
-          ...rest,
+      let outcome: ReportPipelineOutcome | undefined
+      await update($, pipeline, current => {
+        outcome = recordAgentReport(current, {
+          agentId: e.agentId,
+          ...(typeof e.parentAgentId === 'string' ? { parentAgentId: e.parentAgentId } : {}),
+          subagentType: str(e.subagentType),
           status: e.status,
-          message,
-          ...(outcome?.roleStatus !== undefined ? { roleStatus: outcome.roleStatus } : {}),
-          ...(updated?.sliceId !== undefined ? { sliceId: updated.sliceId } : {}),
-          ...(updated?.attemptNumber !== undefined ? { attemptNumber: updated.attemptNumber } : {}),
-          ...(updated?.sliceMismatch !== undefined ? { sliceMismatch: updated.sliceMismatch } : {}),
-          ...(updated !== undefined && outcome !== undefined ? { graphRev: outcome.graph.rev } : {}),
-        }
+          text: str(e.text),
+          ...(at === undefined ? {} : { at }),
+        })
+        return outcome.graph
       })
-      if (nodes.some(node => node.id === e.agentId) || dropped.includes(e.agentId)) return mapped
-      return [
-        ...mapped,
-        {
-          id: e.agentId,
-          ...(typeof e.parentAgentId === 'string' ? { parentId: e.parentAgentId } : {}),
-          type: str(e.subagentType),
-          label: '',
-          status: e.status,
-          message,
-          provisional: true,
-        },
-      ]
-    }, at)
-    if (at === undefined) {
-      const sender = (await read($, agentNodes)).find(node => node.id === e.agentId)
-      if (sender) await deliverMessage($, sender, message)
-    }
-    await queueDeliveries($, flow)
-    await refreshExpiry($, flow)
 
-    $.ui.invalidate('ui.render')
+      const reportGraph = outcome?.graph ?? ensureGraph(await read($, pipeline))
+      const reportRole = findRoleByAgentId(reportGraph, e.agentId)
+      const reportType = reportRole?.subagentType ?? str(e.subagentType)
+      try {
+        if (isLeadType(reportType) && (reportRole !== undefined || e.parentAgentId === undefined)) {
+          await update($, advisor, s => recordLeadReport(ensureAdvisor(s), {
+            agentId: e.agentId,
+            subagentType: reportType,
+            text: str(e.text),
+          }))
+        }
+      } catch {}
+
+      const dropped = await read($, droppedIds)
+      await changeNodes($, nodes => {
+        const mapped = nodes.map(node => {
+          if (node.id !== e.agentId) {
+            return outcome ? syncNodeAttempt(node, outcome.graph) : node
+          }
+          const updated = outcome !== undefined && outcome.graph.rev >= (node.graphRev ?? -1) ? outcome.updatedAttempt : undefined
+          const { sliceMismatch: _prevMismatch, ...rest } = withEffort(node, reporting)
+          return {
+            ...rest,
+            status: e.status,
+            message,
+            ...(outcome?.roleStatus !== undefined ? { roleStatus: outcome.roleStatus } : {}),
+            ...(updated?.sliceId !== undefined ? { sliceId: updated.sliceId } : {}),
+            ...(updated?.attemptNumber !== undefined ? { attemptNumber: updated.attemptNumber } : {}),
+            ...(updated?.sliceMismatch !== undefined ? { sliceMismatch: updated.sliceMismatch } : {}),
+            ...(updated !== undefined && outcome !== undefined ? { graphRev: outcome.graph.rev } : {}),
+          }
+        })
+        if (nodes.some(node => node.id === e.agentId) || dropped.includes(e.agentId)) return mapped
+        return [
+          ...mapped,
+          {
+            id: e.agentId,
+            ...(typeof e.parentAgentId === 'string' ? { parentId: e.parentAgentId } : {}),
+            type: str(e.subagentType),
+            label: '',
+            status: e.status,
+            message,
+            provisional: true,
+          },
+        ]
+      }, at)
+      if (at === undefined) {
+        const sender = (await read($, agentNodes)).find(node => node.id === e.agentId)
+        if (sender) await deliverMessage($, sender, message)
+      }
+      await queueDeliveries($, flow)
+      await refreshExpiry($, flow)
+
+      $.ui.invalidate('ui.render')
+    })
     return result
   })
 

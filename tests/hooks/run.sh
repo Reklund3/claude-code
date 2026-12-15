@@ -227,5 +227,13 @@ TEST-STATUS: READY
 EOF
 single T25 test-lead "$t25_msg" deny "$R5"
 
+# T26: unwritable state file fails open rather than denying forever.
+new_state
+mkdir -p "$state/architect-agent-T26.denies"
+build_json architect "$fx/A4.txt" "agent-T26"
+run_gate "$state"
+why=""
+if check_allow; then record T26 ok; else record T26 bad "$why"; fi
+
 echo "Total: $total, passed: $passed, failed: $failed"
 [ "$failed" -eq 0 ]

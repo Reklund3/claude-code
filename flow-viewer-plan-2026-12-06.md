@@ -162,13 +162,13 @@ Phase one's status line is identity only. The counts belong to a later phase.
 
 ### 2.1 What this repo produces at run time: nothing renderable
 - `hooks/agent-allowlist-guard.sh` writes no log. It allows silently or prints a deny JSON (`hooks/agent-allowlist-guard.sh:34-52`).
-- `hooks/pre-handback-architect-gate.sh` keeps only per-agent deny counters in `$TMPDIR/claude-architect-gate/*.denies`, and deletes them on success (`hooks/pre-handback-architect-gate.sh:108-132`).
+- `hooks/pre-handback-architect-gate.sh` keeps only per-agent deny counters in `$TMPDIR/claude-architect-gate/*.denies`, and deletes them on success (`hooks/pre-handback-architect-gate.sh:127-155`).
 - `hooks/post-edit-format.sh` is a formatter (`.claude/settings.json:7-17`).
 - Boss's task list holds one task per implementation run, with subject `impl: <absolute repo path> | <task slug> | <subagent_type> "<name>"` (`agents/boss.md:61-63`). It is opt-in and lives only in the session (AGENTS.md "Task Tools Are Opt-In").
 
 ### 2.2 Hand-back formats parsed (first lines or line prefixes only)
 - Architect: first line `STATUS: DESIGN` or `STATUS: BLOCKED-AMBIGUOUS` (`pre-handback-architect-gate.sh:7-9,44-56`).
-- Test-lead: first line `TEST-STATUS: READY|GAPS|BLOCKED`. `BLOCKED:` and `GAP:` lines count only outside fenced blocks (`pre-handback-architect-gate.sh:10-12,58-79`).
+- Test-lead: first line `TEST-STATUS: READY|GAPS|BLOCKED`. `BLOCKED:` and `GAP:` lines count only outside fenced blocks (`pre-handback-architect-gate.sh:10-12,58-97`).
 - Coding-lead: one `BLOCKED: <slice>` line per stopped slice (`agents/coding-lead.md:57,77`).
 - Test-lead stopped slice: `BLOCKED:` followed by the slice ID (`agents/test-lead.md:198`).
 - Test specialists: first line `SLICE: <slice id> (<your agent name>)` (`agents/test-writer.md:74`, `agents/gherkin-writer.md:76`, `agents/parameter-tester.md:81`).

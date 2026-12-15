@@ -15,8 +15,8 @@
 # Denies at most once per architect run and at most twice per test-lead run, then
 # lets the hand-back through with a warning, so a report the agent cannot fix never
 # costs the whole run.
-# Fails open (silent exit 0) on any unexpected input: a broken gate must not
-# block valid reports.
+# Fails open (silent exit 0) on any unexpected input or state-file error: a broken
+# gate must not block valid reports or loop past its denial cap.
 set -uo pipefail
 
 MAX_DENIES=1
@@ -148,7 +148,7 @@ if [ "$denies" -ge "$max_denies" ]; then
   exit 0
 fi
 
-printf '%s' "$((denies + 1))" > "$state_file" 2>/dev/null
+printf '%s' "$((denies + 1))" > "$state_file" 2>/dev/null || exit 0   # fail open: no state, no gate
 
 jq -n --arg r "$reason" \
   '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'

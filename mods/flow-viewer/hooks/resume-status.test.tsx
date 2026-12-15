@@ -183,3 +183,49 @@ test('B-230: test-lead "x-1" reported "TEST-STATUS: GAPS" and was resumed; "x-1"
     )
   })
 })
+
+// ---- B-257 ----
+// Scenario Outline: A report that arrives before the resume is recorded wins
+// (rows 2 and 3). The report comes after the first report and before the spawn
+// that carries `resume`.
+test('B-257 row 2: architect "x-1" reported "STATUS: BLOCKED-AMBIGUOUS", its resumed run reported "STATUS: DESIGN" before the resume is recorded -> the bottom border reads "architect · completed" and the message "◀ STATUS: DESIGN"', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  await spawn($, h, 'x-1', { subagentType: 'architect', description: 'work', name: 'x-1' })
+  await report($, 'x-1', 'completed', 'STATUS: BLOCKED-AMBIGUOUS\nbody', { subagentType: 'architect' })
+  await report($, 'x-1', 'completed', 'STATUS: DESIGN\nbody', { subagentType: 'architect' })
+  await spawn($, h, 'x-1', { subagentType: 'architect', description: 'work', name: 'x-1', prompt: 'again', resume: { agentId: 'x-1' } })
+
+  await eachSurface($, (tree, surface) => {
+    const rows = cardRows(tree, 'x-1')
+    expect(show(surface, 'bottom border', rows[4])).toBe(
+      show(surface, 'bottom border', bottomBorder(40 - LANE, 'architect · completed')),
+    )
+    expect(show(surface, 'message row contains "◀ STATUS: DESIGN"', (rows[2] ?? '').includes('◀ STATUS: DESIGN'))).toBe(
+      show(surface, 'message row contains "◀ STATUS: DESIGN"', true),
+    )
+  })
+})
+
+test('B-257 row 3: coder "c-1" on "S3: parse" failed, its resumed run reported "SLICE: S3\\ndone" before the resume is recorded -> the pane has no node "slice-main|coding-lead#1|S3" and the c-1 card reads "coder · completed"', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  await spawn($, h, 'cl-1', { subagentType: 'coding-lead', description: 'implement', name: 'cl-1' })
+  await spawn($, h, 'c-1', { subagentType: 'coder', parentAgentId: 'cl-1', description: 'S3: parse' })
+  await report($, 'c-1', 'failed', 'error')
+  await report($, 'c-1', 'completed', 'SLICE: S3\ndone')
+  await spawn($, h, 'c-1', {
+    subagentType: 'coder',
+    parentAgentId: 'cl-1',
+    description: 'S3: parse',
+    prompt: 'again',
+    resume: { agentId: 'c-1' },
+  })
+
+  await eachSurface($, (tree, surface) => {
+    expect(show(surface, 'slice node', findKey(tree, SLICE_KEY))).toBe(show(surface, 'slice node', undefined))
+    expect(show(surface, 'bottom border starts', (cardRows(tree, 'c-1')[4] ?? '(no row)').startsWith('╰─ coder · completed '))).toBe(
+      show(surface, 'bottom border starts', true),
+    )
+  })
+})

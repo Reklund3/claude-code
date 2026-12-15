@@ -120,6 +120,10 @@ export function isSpecialistForLead(parentType: string, subagentType: string): b
   return false
 }
 
+function isSpecialistType(type: string): boolean {
+  return CODING_SPECIALISTS.has(type) || TEST_SPECIALISTS.has(type)
+}
+
 export function isTrackedTopLevelRole(type: string): boolean {
   return TRACKED_TOP_LEVEL_ROLES.has(type)
 }
@@ -433,6 +437,7 @@ function attachLeadToGraph(
       if (name !== undefined) role.latestName = name
       role.status = status
       delete role.statusText
+      delete role.reported
     }
     if (!plan.roleKeys.includes(roleKey)) plan.roleKeys.push(roleKey)
     return role
@@ -637,13 +642,35 @@ function settledFromGraph(graph: PipelineGraph, agentId: string): NodeSpawnMeta[
 export function recordAgentSpawn(raw: PipelineGraph, input: SpawnPipelineInput): { graph: PipelineGraph; nodeMeta: NodeSpawnMeta } {
   const graph = nextGraph(raw)
 
+  const takeEarly = (agentId: string, subagentType?: string): EarlyReport | undefined => {
+    const idx = graph.earlyReports.findIndex(e => e.agentId === agentId && (subagentType === undefined || e.subagentType === subagentType))
+    if (idx < 0) return undefined
+    return graph.earlyReports.splice(idx, 1)[0]
+  }
+
   if (input.resumeAgentId !== undefined) {
     const existingAttempt = graph.attempts[input.resumeAgentId]
     if (existingAttempt) {
-      existingAttempt.status = 'running'
+      const early = takeEarly(input.resumeAgentId)
       existingAttempt.runs += 1
       const resumedSlice = findSliceByAgentId(graph, input.resumeAgentId)
       if (resumedSlice) resumedSlice.blocked = false
+      if (early?.forResume) {
+        applyReport(graph, input.resumeAgentId, early)
+        return {
+          graph,
+          nodeMeta: {
+            isSpecialist: true,
+            sliceId: existingAttempt.sliceId,
+            assignment: existingAttempt.assignment,
+            attemptNumber: existingAttempt.number,
+            sliceMismatch: existingAttempt.sliceMismatch,
+            settled: { status: early.status, blocked: early.blocked.length > 0 },
+          },
+        }
+      }
+      existingAttempt.status = 'running'
+      delete existingAttempt.reported
       return {
         graph,
         nodeMeta: {
@@ -658,20 +685,34 @@ export function recordAgentSpawn(raw: PipelineGraph, input: SpawnPipelineInput):
 
     const existingRole = findRoleByAgentId(graph, input.resumeAgentId)
     if (existingRole) {
-      existingRole.status = 'running'
+      const early = takeEarly(input.resumeAgentId)
       delete existingRole.statusText
+      if (early?.forResume) {
+        const applied = applyReport(graph, input.resumeAgentId, early)
+        return {
+          graph,
+          nodeMeta: {
+            isSpecialist: false,
+            ...(applied.roleStatus !== undefined ? { roleStatus: applied.roleStatus } : {}),
+            settled: {
+              status: early.status,
+              ...(applied.roleStatus !== undefined ? { roleStatus: applied.roleStatus } : {}),
+              blocked: early.blocked.length > 0,
+            },
+          },
+        }
+      }
+      existingRole.status = 'running'
+      delete existingRole.reported
       return { graph, nodeMeta: { isSpecialist: false } }
     }
   }
-
-  const earlyIndex = graph.earlyReports.findIndex(e => e.agentId === input.agentId && e.subagentType === input.subagentType)
-  const early = earlyIndex >= 0 ? graph.earlyReports[earlyIndex] : undefined
-  if (earlyIndex >= 0) graph.earlyReports.splice(earlyIndex, 1)
 
   // Already known (a listing reconcile or an earlier spawn put it in): do not attach it again
   const knownAttempt = graph.attempts[input.agentId]
   const knownRole = knownAttempt ? undefined : findRoleByAgentId(graph, input.agentId)
   if (knownAttempt || knownRole) {
+    const early = takeEarly(input.agentId, input.subagentType)
     if (knownRole && input.name !== undefined) knownRole.latestName = input.name
     if (early) applyReport(graph, input.agentId, early)
     const settled = settledFromGraph(graph, input.agentId)
@@ -687,7 +728,7 @@ export function recordAgentSpawn(raw: PipelineGraph, input: SpawnPipelineInput):
     return { graph, nodeMeta: settled ? { ...nodeMeta, settled } : nodeMeta }
   }
 
-  const finish = (nodeMeta: NodeSpawnMeta): { graph: PipelineGraph; nodeMeta: NodeSpawnMeta } => {
+  const finish = (nodeMeta: NodeSpawnMeta, early: EarlyReport | undefined): { graph: PipelineGraph; nodeMeta: NodeSpawnMeta } => {
     if (!early) return { graph, nodeMeta }
     const applied = applyReport(graph, input.agentId, early)
     const settled = {
@@ -695,26 +736,39 @@ export function recordAgentSpawn(raw: PipelineGraph, input: SpawnPipelineInput):
       ...(applied.roleStatus !== undefined ? { roleStatus: applied.roleStatus } : {}),
       blocked: early.blocked.length > 0,
     }
-    return { graph, nodeMeta: { ...nodeMeta, settled } }
+    return {
+      graph,
+      nodeMeta: {
+        ...nodeMeta,
+        ...(applied.roleStatus !== undefined ? { roleStatus: applied.roleStatus } : {}),
+        settled,
+      },
+    }
   }
 
   // Top-level spawn
   if (input.parentAgentId === undefined) {
+    const early = takeEarly(input.agentId, input.subagentType)
     if (isLeadType(input.subagentType)) {
       attachLeadToGraph(graph, input.agentId, input.subagentType, input.name, 'running')
     } else if (isTrackedTopLevelRole(input.subagentType)) {
       attachTrackedRoleToGraph(graph, input.agentId, input.subagentType, input.name, 'running')
     }
 
-    return finish({ isSpecialist: false })
+    return finish({ isSpecialist: false }, early)
   }
 
   // Child spawn
   const parentRole = findRoleByAgentId(graph, input.parentAgentId)
-  if (!parentRole || !isSpecialistForLead(parentRole.subagentType, input.subagentType)) {
+  if (!parentRole) {
+    return { graph, nodeMeta: { isSpecialist: false } }
+  }
+  if (!isSpecialistForLead(parentRole.subagentType, input.subagentType)) {
+    takeEarly(input.agentId)
     return { graph, nodeMeta: { isSpecialist: false } }
   }
 
+  const early = takeEarly(input.agentId, input.subagentType)
   const nodeMeta = attachSpecialistAttempt(graph, parentRole, {
     agentId: input.agentId,
     subagentType: input.subagentType,
@@ -722,7 +776,7 @@ export function recordAgentSpawn(raw: PipelineGraph, input: SpawnPipelineInput):
     description: input.description,
     status: 'running',
   })
-  return finish(nodeMeta)
+  return finish(nodeMeta, early)
 }
 
 function applyReport(graph: PipelineGraph, agentId: string, parsed: ParsedReport): AppliedReport {
@@ -733,6 +787,7 @@ function applyReport(graph: PipelineGraph, agentId: string, parsed: ParsedReport
   const att = graph.attempts[agentId]
   if (att) {
     att.status = parsed.status
+    att.reported = true
     const oldSlice = findSliceByAgentId(graph, agentId)
     const reportSliceId = parsed.sliceLine
 
@@ -787,6 +842,7 @@ function applyReport(graph: PipelineGraph, agentId: string, parsed: ParsedReport
   const role = findRoleByAgentId(graph, agentId)
   if (role) {
     role.status = parsed.status
+    role.reported = true
     const firstLine = parseFirstLineStatus(role.subagentType, parsed.firstLine)
     if (firstLine !== undefined) {
       role.statusText = firstLine
@@ -821,34 +877,64 @@ function isTrackedReporter(graph: PipelineGraph, input: ReportPipelineInput): bo
     return isLeadType(input.subagentType) || isTrackedTopLevelRole(input.subagentType)
   }
   const parentRole = findRoleByAgentId(graph, input.parentAgentId)
-  return parentRole !== undefined
-    && isLeadType(parentRole.subagentType)
+  if (parentRole === undefined) {
+    return !graph.attempts[input.parentAgentId] && isSpecialistType(input.subagentType)
+  }
+  return isLeadType(parentRole.subagentType)
     && isSpecialistForLead(parentRole.subagentType, input.subagentType)
+}
+
+function bufferEarlyReport(graph: PipelineGraph, input: ReportPipelineInput, parsed: ParsedReport, forResume?: true): void {
+  graph.earlyReports = graph.earlyReports.filter(e => e.agentId !== input.agentId)
+  graph.earlyReports.push({
+    agentId: input.agentId,
+    subagentType: input.subagentType,
+    ...(input.parentAgentId !== undefined ? { parentAgentId: input.parentAgentId } : {}),
+    status: parsed.status,
+    firstLine: parsed.firstLine.slice(0, EARLY_FIRST_LINE_LIMIT),
+    blocked: parsed.blocked.slice(0, EARLY_BLOCKED_LIMIT),
+    ...(parsed.sliceLine !== undefined ? { sliceLine: parsed.sliceLine } : {}),
+    ...(input.at !== undefined ? { at: input.at } : {}),
+    ...(forResume ? { forResume: true } : {}),
+  })
+  while (graph.earlyReports.length > EARLY_REPORT_LIMIT) graph.earlyReports.shift()
 }
 
 export function recordAgentReport(raw: PipelineGraph, input: ReportPipelineInput): ReportPipelineOutcome {
   const graph = nextGraph(raw)
   const parsed = parseReportText(input.status, input.text)
 
-  if (!graph.attempts[input.agentId] && !findRoleByAgentId(graph, input.agentId)) {
+  const existingAttempt = graph.attempts[input.agentId]
+  const existingRole = findRoleByAgentId(graph, input.agentId)
+  if (!existingAttempt && !existingRole) {
     if (!isTrackedReporter(graph, input)) return { graph, supersededIds: [] }
 
-    graph.earlyReports = graph.earlyReports.filter(e => e.agentId !== input.agentId)
-    graph.earlyReports.push({
-      agentId: input.agentId,
-      subagentType: input.subagentType,
-      ...(input.parentAgentId !== undefined ? { parentAgentId: input.parentAgentId } : {}),
-      status: parsed.status,
-      firstLine: parsed.firstLine.slice(0, EARLY_FIRST_LINE_LIMIT),
-      blocked: parsed.blocked.slice(0, EARLY_BLOCKED_LIMIT),
-      ...(parsed.sliceLine !== undefined ? { sliceLine: parsed.sliceLine } : {}),
-      ...(input.at !== undefined ? { at: input.at } : {}),
-    })
-    while (graph.earlyReports.length > EARLY_REPORT_LIMIT) graph.earlyReports.shift()
+    if (input.parentAgentId === undefined && graph.earlyReports.some(e => e.agentId === input.agentId)) {
+      if (isLeadType(input.subagentType)) {
+        attachLeadToGraph(graph, input.agentId, input.subagentType, undefined, parsed.status)
+      } else if (isTrackedTopLevelRole(input.subagentType)) {
+        attachTrackedRoleToGraph(graph, input.agentId, input.subagentType, undefined, parsed.status)
+      }
+      const applied = applyReport(graph, input.agentId, parsed)
+      bufferEarlyReport(graph, input, parsed, true)
+      return {
+        graph,
+        buffered: true,
+        ...(applied.roleStatus !== undefined ? { roleStatus: applied.roleStatus } : {}),
+        supersededIds: [],
+      }
+    }
+
+    bufferEarlyReport(graph, input, parsed)
     return { graph, buffered: true, supersededIds: [] }
   }
 
+  const alreadyReported = (existingAttempt !== undefined && existingAttempt.reported === true)
+    || (existingRole !== undefined && existingRole.reported === true)
   const applied = applyReport(graph, input.agentId, parsed)
+  if (alreadyReported) {
+    bufferEarlyReport(graph, input, parsed, true)
+  }
   return {
     graph,
     ...(applied.roleStatus !== undefined ? { roleStatus: applied.roleStatus } : {}),
@@ -923,6 +1009,11 @@ export function reconcileGraphWithList(raw: PipelineGraph, listed: AgentInfo[]):
         description: agent.description,
         status: mapListedStatus(agent.status),
       })
+      const earlyIndex = graph.earlyReports.findIndex(e => e.agentId === agent.id && e.subagentType === agent.type)
+      if (earlyIndex >= 0) {
+        const [early] = graph.earlyReports.splice(earlyIndex, 1)
+        if (early) applyReport(graph, agent.id, early)
+      }
     }
   }
 

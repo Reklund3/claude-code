@@ -14,7 +14,7 @@
 // the rows below import), and each row prints its own name. A dynamic import() is not an alternative to the static
 // import: the runner refuses it.
 import { expect, test } from 'claude-code/testing'
-import { addMarkers, ensureAdvisor, isPersonPrompt, recordLeadReport, swapBound } from './advisor'
+import { addMarkers, ensureAdvisor, isPersonPrompt, recordLeadReport, restampLeadReport, swapBound } from './advisor'
 
 // Scenario Outline: B-119 Only a bound session.load result counts as a swap
 const ROWS: { result: any; shown: string; bound: boolean }[] = [
@@ -173,4 +173,16 @@ test('B-145 addMarkers: filling in the 200th stored marker keeps 200 markers and
   expect(next.markers.length).toBe(200)
   expect(next.markers[199]).toEqual(withEnded('last'))
   expect(next.markers[0]).toEqual(marker(1))
+})
+
+// B-258 (restampLeadReport): a held report is restamped to the current mainSpawnSeq only
+// when the spawn sequence the caller observed still equals the state's mainSpawnSeq.
+test('B-258 row 6: restampLeadReport with held {a1, blocked, seq 4}, state mainSpawnSeq 6 and spawnSeq 6 -> the state is unchanged', () => {
+  const s = heldState({ mainSpawnSeq: 6 })
+  expect(restampLeadReport(s, 'a1', 6)).toEqual(s)
+})
+
+test('B-258 row 7: restampLeadReport with held {a1, blocked, seq 4}, state mainSpawnSeq 5 and spawnSeq 5 -> lastLeadReport.mainSpawnSeq is 5', () => {
+  const next = restampLeadReport(heldState({ mainSpawnSeq: 5 }), 'a1', 5)
+  expect(next.lastLeadReport?.mainSpawnSeq).toBe(5)
 })

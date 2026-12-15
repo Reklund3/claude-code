@@ -984,9 +984,14 @@ export const register: Register = (on, options) => {
     const result = await next(e)
     const { agentId } = result
     const bossSpawn = agentId !== undefined && e.parentAgentId === undefined && e.isTeammate === undefined && e.workflow === undefined
+    let spawnSeq: number | undefined
     if (bossSpawn && e.fork !== true && str(e.subagentType) !== 'fork') {
       try {
-        await update($, advisor, s => recordMainSpawn(ensureAdvisor(s), str(e.subagentType)))
+        await update($, advisor, s => {
+          const nextAdvisor = recordMainSpawn(ensureAdvisor(s), str(e.subagentType))
+          spawnSeq = nextAdvisor.mainSpawnSeq
+          return nextAdvisor
+        })
       } catch {}
     }
 
@@ -1013,9 +1018,10 @@ export const register: Register = (on, options) => {
         return nextPipeline.graph
       })
 
-      if (bossSpawn && spawnMeta.settled !== undefined) {
+      if (bossSpawn && spawnSeq !== undefined && spawnMeta.settled !== undefined) {
+        const targetSeq = spawnSeq
         try {
-          await update($, advisor, s => restampLeadReport(ensureAdvisor(s), agentId))
+          await update($, advisor, s => restampLeadReport(ensureAdvisor(s), agentId, targetSeq))
         } catch {}
       }
 
@@ -1048,11 +1054,11 @@ export const register: Register = (on, options) => {
         }
 
         // A tracked agent that reads finished with no report applied has lost its report: it runs again.
-        spawnSettled = !resuming && (spawnMeta.settled !== undefined || (FINISHED_NODE_STATUSES.has(existing.status) && !spawnTracked))
+        spawnSettled = spawnMeta.settled !== undefined || (!resuming && FINISHED_NODE_STATUSES.has(existing.status) && !spawnTracked)
         return previous.map(node => {
           if (node.id !== agentId) return node
           if (spawnSettled) {
-            const { sliceMismatch: _prevMismatch, provisional: _provisional, ...rest } = node
+            const { roleStatus: _prevRoleStatus, sliceMismatch: _prevMismatch, provisional: _provisional, ...rest } = node
             return {
               ...rest,
               ...(typeof e.parentAgentId === 'string' ? { parentId: e.parentAgentId } : {}),

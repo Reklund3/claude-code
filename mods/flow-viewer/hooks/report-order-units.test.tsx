@@ -22,7 +22,7 @@
 //
 // Every row is its own test, named `B-237 ...` or `B-237 unit <n>: ...`.
 import { expect, test } from 'claude-code/testing'
-import { cloneGraph, emptyGraph, ensureGraph, recordAgentReport, recordAgentSpawn, restampLeadReport } from './pipeline'
+import { cloneGraph, emptyGraph, ensureGraph, reconcileGraphWithList, recordAgentReport, recordAgentSpawn, restampLeadReport } from './pipeline'
 import { syncNodeAttempt } from './register'
 
 const asJson = (value: unknown): string => JSON.stringify(value)
@@ -150,4 +150,126 @@ test('B-237 unit 5: cloneGraph keeps earlyReports and rev without sharing the ar
 // B-237 unit 6: restampLeadReport is a function of pipeline.ts.
 test('B-237 unit 6: restampLeadReport is a function exported from pipeline.ts', () => {
   expect(typeof restampLeadReport).toBe('function')
+})
+
+// B-256 (units): a specialist's report that arrives before its lead exists is kept.
+function coderReport(graph: any, agentId: string, parentAgentId: string, text = 'DONE: S1'): any {
+  return recordAgentReport(graph, { agentId, parentAgentId, subagentType: 'coder', status: 'completed', text }).graph
+}
+
+test('B-256 row 2: a coder report under an absent coding-lead is buffered with both ids', () => {
+  const outcome: any = recordAgentReport(emptyGraph(), {
+    agentId: 'c-1',
+    parentAgentId: 'cl-1',
+    subagentType: 'coder',
+    status: 'completed',
+    text: 'DONE: S1',
+  })
+  expect(outcome.buffered).toBe(true)
+  expect(outcome.graph.earlyReports.length).toBe(1)
+  const entry = asJson(outcome.graph.earlyReports[0])
+  expect(entry).toContain('c-1')
+  expect(entry).toContain('cl-1')
+})
+
+test('B-256 row 3: a buffered orphan coder report survives the coder spawn and no attempt is made', () => {
+  const buffered = coderReport(emptyGraph(), 'c-1', 'cl-1')
+  const spawned: any = recordAgentSpawn(buffered, {
+    agentId: 'c-1',
+    parentAgentId: 'cl-1',
+    subagentType: 'coder',
+    description: 'S1: x',
+  }).graph
+  expect(spawned.earlyReports.length).toBe(1)
+  expect(spawned.attempts['c-1']).toBe(undefined)
+})
+
+test('B-256 row 4: once the lead is spawned and the listing shows the coder, the buffered report is applied', () => {
+  const buffered = coderReport(emptyGraph(), 'c-1', 'cl-1')
+  let graph: any = recordAgentSpawn(buffered, {
+    agentId: 'c-1',
+    parentAgentId: 'cl-1',
+    subagentType: 'coder',
+    description: 'S1: x',
+  }).graph
+  graph = recordAgentSpawn(graph, { agentId: 'cl-1', subagentType: 'coding-lead', name: 'cl-1', description: 'implement' }).graph
+  graph = reconcileGraphWithList(graph, [
+    { id: 'cl-1', type: 'coding-lead', status: 'running', kind: 'local_agent', description: 'implement', startTime: 1 },
+    { id: 'c-1', type: 'coder', status: 'running', kind: 'local_agent', parentId: 'cl-1', description: 'S1: x', startTime: 2 },
+  ] as any)
+  expect(graph.attempts['c-1']?.status).toBe('completed')
+  expect(graph.earlyReports.length).toBe(0)
+})
+
+test('B-256 row 5: 17 orphan coder reports under an absent lead leave 16 entries and evict the oldest', () => {
+  let graph: any = emptyGraph()
+  for (let i = 1; i <= 17; i++) {
+    graph = coderReport(graph, `c-${String(i).padStart(2, '0')}`, 'cl-1')
+  }
+  expect(graph.earlyReports.length).toBe(16)
+  const all = asJson(graph.earlyReports)
+  expect(all).not.toContain('c-01')
+  expect(all).toContain('c-02')
+  expect(all).toContain('c-17')
+})
+
+test('B-256 row 6: a docs report under an absent architect is not buffered', () => {
+  const outcome: any = recordAgentReport(emptyGraph(), {
+    agentId: 'd-1',
+    parentAgentId: 'arch-1',
+    subagentType: 'docs',
+    status: 'completed',
+    text: 'done',
+  })
+  expect(outcome.buffered).toBe(undefined)
+  expect(outcome.graph.earlyReports.length).toBe(0)
+})
+
+test('B-256 row 7: a coder report under a known test-lead is not buffered', () => {
+  let graph: any = emptyGraph()
+  graph = recordAgentSpawn(graph, { agentId: 'tl-1', subagentType: 'test-lead', name: 'tl-1', description: 'tests' }).graph
+  graph = coderReport(graph, 'c-1', 'tl-1')
+  expect(graph.earlyReports.length).toBe(0)
+})
+
+test('B-256 row 8: an orphan coder report, then its parent spawned as a test-lead, leaves nothing buffered and no attempt', () => {
+  let graph: any = coderReport(emptyGraph(), 'c-1', 'x-1')
+  graph = recordAgentSpawn(graph, { agentId: 'x-1', subagentType: 'test-lead', name: 'x-1', description: 'tests' }).graph
+  graph = recordAgentSpawn(graph, { agentId: 'c-1', parentAgentId: 'x-1', subagentType: 'coder', description: 'S1: x' }).graph
+  expect(graph.earlyReports.length).toBe(0)
+  expect(graph.attempts['c-1']).toBe(undefined)
+})
+
+// B-257 (units): an early entry is dropped once a resumed or listed agent makes it stale.
+const architectListed = (status: string): any[] => [
+  { id: 'x-1', type: 'architect', status, kind: 'local_agent', description: 'work', startTime: 1 },
+]
+
+test('B-257 row 1: a resume spawn drops the early report of the same agent and the role runs with no status text', () => {
+  let graph: any = recordAgentReport(emptyGraph(), { agentId: 'x-1', subagentType: 'architect', status: 'completed', text: 'STATUS: DESIGN' }).graph
+  graph = reconcileGraphWithList(graph, architectListed('running') as any)
+  graph = recordAgentSpawn(graph, { agentId: 'x-1', subagentType: 'architect', description: 'work', resumeAgentId: 'x-1' }).graph
+  expect(graph.earlyReports.filter((e: any) => e.agentId === 'x-1').length).toBe(0)
+  expect(graph.roles['main|architect']?.status).toBe('running')
+  expect(graph.roles['main|architect']?.statusText).toBe(undefined)
+})
+
+test('B-257 row 4: a status set from the listing is not a report, so the resume still runs the role', () => {
+  let graph: any = recordAgentSpawn(emptyGraph(), { agentId: 'x-1', subagentType: 'architect', description: 'work' }).graph
+  graph = reconcileGraphWithList(graph, architectListed('completed') as any)
+  graph = recordAgentReport(graph, { agentId: 'x-1', subagentType: 'architect', status: 'completed', text: 'STATUS: DESIGN' }).graph
+  expect(graph.earlyReports.length).toBe(0)
+  graph = recordAgentSpawn(graph, { agentId: 'x-1', subagentType: 'architect', description: 'work', resumeAgentId: 'x-1' }).graph
+  expect(graph.roles['main|architect']?.status).toBe('running')
+})
+
+test('B-257 row 5: two reports from an unspawned architect keep one entry and the role carries the status text', () => {
+  let graph: any = emptyGraph()
+  graph = recordAgentReport(graph, { agentId: 'x-1', subagentType: 'architect', status: 'completed', text: 'STATUS: DESIGN' }).graph
+  graph = recordAgentReport(graph, { agentId: 'x-1', subagentType: 'architect', status: 'completed', text: 'STATUS: DESIGN' }).graph
+  expect(graph.roles['main|architect']?.statusText).toBe('STATUS: DESIGN')
+  expect(graph.earlyReports.length).toBe(1)
+  const entry = asJson(graph.earlyReports[0])
+  expect(entry).toContain('x-1')
+  expect(entry).toContain('STATUS: DESIGN')
 })

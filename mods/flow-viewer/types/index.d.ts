@@ -22,6 +22,7 @@ export type AttemptRecord = {
   sliceMismatch?: string
   status: AttemptStatus
   runs: number
+  reported?: true
 }
 
 export type SliceRecord = {
@@ -44,6 +45,7 @@ export type RoleRecord = {
   statusText?: string
   status?: 'running' | 'completed' | 'failed' | 'stopped'
   unmatchedBlocked?: string[]
+  reported?: true
 }
 
 export type PlanRecord = {
@@ -73,6 +75,7 @@ export type EarlyReport = {
   blocked: string[]
   sliceLine?: string
   at?: number
+  forResume?: true
 }
 
 export type PipelineGraph = {

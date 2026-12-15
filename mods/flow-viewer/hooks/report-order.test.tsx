@@ -375,3 +375,104 @@ test('CHAR-1: the listing names "cl-1" running, a session start rebuilt it, a pl
     expect(show(surface, 'cl-1 bottom border', bottomOf(tree, 'cl-1'))).toBe(show(surface, 'cl-1 bottom border', 'coding-lead · running'))
   })
 })
+
+// ---- B-256 ----
+// A slice's coder reports before its lead's spawn is recorded.
+test('B-256 row 1: main is boss, coder "c-1" under the not-yet-recorded "cl-1" reports "SLICE: S1", then cl-1\'s spawn, then c-1\'s spawn on "S1: x" -> the pane has no node "slice-main|coding-lead#1|S1" and the card reads "coder · completed" with "◀ SLICE: S1"', async ($, on) => {
+  const h = harness($, on)
+  h.agentType = 'boss'
+  await start($)
+  await report($, 'c-1', 'coder', 'completed', 'SLICE: S1', { parentAgentId: 'cl-1' })
+  await spawn($, h, 'cl-1', { subagentType: 'coding-lead', description: 'implement', name: 'cl-1' })
+  await spawn($, h, 'c-1', { subagentType: 'coder', description: 'S1: x', parentAgentId: 'cl-1' })
+
+  await eachSurface($, (tree, surface) => {
+    expect(show(surface, 'node slice-main|coding-lead#1|S1', findKey(tree, 'slice-main|coding-lead#1|S1') === undefined ? 'absent' : 'present')).toBe(
+      show(surface, 'node slice-main|coding-lead#1|S1', 'absent'),
+    )
+    expect(show(surface, 'c-1 bottom border', bottomOf(tree, 'c-1'))).toBe(show(surface, 'c-1 bottom border', 'coder · completed'))
+    expect(show(surface, 'c-1 message', messageOf(tree, 'c-1'))).toBe(show(surface, 'c-1 message', '◀ SLICE: S1'))
+  })
+})
+
+// ---- B-258 ----
+// Scenario Outline: the advisor marker after a blocked report and a later spawn
+const PANE_20 = { title: 'Pipeline flow', isFocused: false, bodyColumns: 120, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} }
+const LEAD = { subagentType: 'coding-lead', description: 'implement', name: 'cl-1' }
+
+async function expectMarkers($: any, want: string) {
+  await eachSurface($, (tree, surface) => {
+    expect(show(surface, 'advisor markers', markersIn(tree))).toBe(show(surface, 'advisor markers', [want]))
+  }, PANE_20)
+}
+
+test('B-258 row 1: main is boss, "cl-1" reported "BLOCKED: S9", main spawned architect "a-1", then a duplicate plain spawn of "cl-1", main calls the advisor -> the main marker reads "unclassified"', async ($, on) => {
+  const h = harness($, on)
+  h.agentType = 'boss'
+  await start($)
+  await spawn($, h, 'cl-1', LEAD)
+  await report($, 'cl-1', 'coding-lead', 'completed', 'BLOCKED: S9')
+  await spawn($, h, 'a-1', { subagentType: 'architect', description: 'design' })
+  await spawn($, h, 'cl-1', LEAD)
+
+  await advisorStep($, h)
+
+  await expectMarkers($, 'advisor · unclassified')
+})
+
+test('B-258 row 2: main is boss, "cl-1" reported "BLOCKED: S9" before its spawn, main spawned "a-1", then cl-1\'s spawn is recorded, main calls the advisor -> the main marker reads "unclassified"', async ($, on) => {
+  const h = harness($, on)
+  h.agentType = 'boss'
+  await start($)
+  await report($, 'cl-1', 'coding-lead', 'completed', 'BLOCKED: S9')
+  await spawn($, h, 'a-1', { subagentType: 'architect', description: 'design' })
+  await spawn($, h, 'cl-1', LEAD)
+
+  await advisorStep($, h)
+
+  await expectMarkers($, 'advisor · unclassified')
+})
+
+test('B-258 row 3: main is boss, "cl-1" spawned and reported "BLOCKED: S9", then a duplicate plain spawn of "cl-1" with nothing dispatched between, main calls the advisor -> the main marker reads "blocked-slice checkpoint (inferred)"', async ($, on) => {
+  const h = harness($, on)
+  h.agentType = 'boss'
+  await start($)
+  await spawn($, h, 'cl-1', LEAD)
+  await report($, 'cl-1', 'coding-lead', 'completed', 'BLOCKED: S9')
+  await spawn($, h, 'cl-1', LEAD)
+
+  await advisorStep($, h)
+
+  await expectMarkers($, 'advisor · blocked-slice checkpoint (inferred)')
+})
+
+test('B-258 row 4: main is boss, "cl-1" reported "BLOCKED: S9", main spawned "a-1", resumed "cl-1", and cl-1 reported "BLOCKED: S9" again, main calls the advisor -> the main marker reads "blocked-slice checkpoint (inferred)"', async ($, on) => {
+  const h = harness($, on)
+  h.agentType = 'boss'
+  await start($)
+  await spawn($, h, 'cl-1', LEAD)
+  await report($, 'cl-1', 'coding-lead', 'completed', 'BLOCKED: S9')
+  await spawn($, h, 'a-1', { subagentType: 'architect', description: 'design' })
+  await spawn($, h, 'cl-1', { ...LEAD, resume: { agentId: 'cl-1' } })
+  await report($, 'cl-1', 'coding-lead', 'completed', 'BLOCKED: S9')
+
+  await advisorStep($, h)
+
+  await expectMarkers($, 'advisor · blocked-slice checkpoint (inferred)')
+})
+
+test('B-258 row 5: main is boss, "cl-1" reported "BLOCKED: S9", main spawned "a-1", cl-1\'s resumed run reported "BLOCKED: S9" before the resume is recorded, then the resume is recorded -> the main marker reads "blocked-slice checkpoint (inferred)" and cl-1 reads "coding-lead · completed"', async ($, on) => {
+  const h = harness($, on)
+  h.agentType = 'boss'
+  await start($)
+  await spawn($, h, 'cl-1', LEAD)
+  await report($, 'cl-1', 'coding-lead', 'completed', 'BLOCKED: S9')
+  await spawn($, h, 'a-1', { subagentType: 'architect', description: 'design' })
+  await report($, 'cl-1', 'coding-lead', 'completed', 'BLOCKED: S9')
+  await spawn($, h, 'cl-1', { ...LEAD, resume: { agentId: 'cl-1' } })
+  await expectBottom($, 'cl-1', 'coding-lead · completed', 'after the resume is recorded')
+
+  await advisorStep($, h)
+
+  await expectMarkers($, 'advisor · blocked-slice checkpoint (inferred)')
+})

@@ -98,9 +98,10 @@ export function recordLeadReport(
   }
 }
 
-export function restampLeadReport(s: AdvisorState, agentId: string): AdvisorState {
+export function restampLeadReport(s: AdvisorState, agentId: string, spawnSeq: number): AdvisorState {
   const held = s.lastLeadReport
   if (held === undefined || held.agentId !== agentId) return s
+  if (s.mainSpawnSeq !== spawnSeq || held.mainSpawnSeq !== spawnSeq - 1) return s
   return { ...s, lastLeadReport: { ...held, mainSpawnSeq: s.mainSpawnSeq } }
 }
 

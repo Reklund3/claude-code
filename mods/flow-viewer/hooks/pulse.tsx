@@ -15,6 +15,13 @@ type Surface = ClientSurface<{ pulse: Pulse }>
 const FRAME_MS = 50
 const HEAVY: Record<string, string> = { '│': '┃', '└': '┗', '├': '┠' }
 
+export function shouldPostArrival(packetId: string, focused: boolean, notified: Set<string>): boolean {
+  if (!focused || notified.has(packetId)) return false
+
+  notified.add(packetId)
+  return true
+}
+
 function paint({ elements: { Text } }: Surface, frame: Frame): RenderElement {
   const rows = frame.resting.split('\n')
   const text = rows.flatMap((line, row) => [
@@ -71,8 +78,7 @@ export default function pulse(props: PulseProps, surface: Surface): RenderElemen
   for (const transit of props.transits) {
     const age = current.ages.get(transit.id) ?? transit.ageMs
     if (age >= transit.durationMs) {
-      if (transit.owner && !current.notified.has(transit.id)) {
-        current.notified.add(transit.id)
+      if (transit.owner && shouldPostArrival(transit.id, surface.isWindowFocused, current.notified)) {
         arrived.push(transit.id)
       }
       continue
@@ -86,7 +92,7 @@ export default function pulse(props: PulseProps, surface: Surface): RenderElemen
     const key = `${cell.row}:${cell.column}`
     if ((frame.lit.get(key)?.at ?? -Infinity) <= transit.at) frame.lit.set(key, transit)
   }
-  if (arrived.length && surface.isWindowFocused) surface.post({ arrivals: arrived })
+  if (arrived.length) surface.post({ arrivals: arrived })
   current.frame = frame
 
   return paint(surface, frame)

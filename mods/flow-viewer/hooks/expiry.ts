@@ -77,3 +77,10 @@ export function expireFinished(nodes: TimedNode[], now: number, ttl: number, fli
 
   return { nodes: removed.length ? [...remaining.values()] : nodes, removed, nextAt }
 }
+
+export const DROPPED_ID_LIMIT = 256
+
+export function boundDropped(ids: string[], listed?: ReadonlySet<string>): string[] {
+  const kept = listed === undefined ? ids : ids.filter(id => listed.has(id))
+  return [...new Set(kept)].slice(-DROPPED_ID_LIMIT)
+}

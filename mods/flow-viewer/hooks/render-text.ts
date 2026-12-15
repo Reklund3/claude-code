@@ -15,3 +15,8 @@ export function isCellText(text: string): boolean {
 export function isEstablishedCellText(text: string): boolean {
   return ESTABLISHED_CELL_TEXT.test(text)
 }
+
+export function fit(text: string, columns: number): string {
+  if (columns <= 0) return ''
+  return text.length <= columns ? text.padEnd(columns) : `${text.slice(0, columns - 1)}…`
+}

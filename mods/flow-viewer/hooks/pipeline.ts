@@ -409,7 +409,7 @@ function attachLeadToGraph(
 ): RoleRecord {
   const pending =
     graph.pendingTasks.find(t => !t.assignedAgentId && t.subagentType === subagentType && t.name !== undefined && t.name === name)
-    ?? graph.pendingTasks.find(t => !t.assignedAgentId && t.subagentType === subagentType && (t.name === undefined || name === undefined))
+    ?? graph.pendingTasks.find(t => !t.assignedAgentId && t.subagentType === subagentType && (t.name === undefined && name === undefined))
 
   if (pending) {
     pending.assignedAgentId = agentId
@@ -857,7 +857,7 @@ export function recordAgentReport(raw: PipelineGraph, input: ReportPipelineInput
   }
 }
 
-function mapListedStatus(status: string): 'running' | 'waiting' | 'idle' | 'completed' | 'failed' | 'stopped' {
+export function mapListedStatus(status: string): AgentNode['status'] {
   switch (status) {
     case 'waiting':
       return 'waiting'
@@ -1002,6 +1002,67 @@ export function rolesSliceAnswers(role: RoleRecord, graph: PipelineGraph, marked
 export function planShown(plan: PlanRecord, graph: PipelineGraph, marked: ReadonlySet<string>): boolean {
   if (plan.roleKeys.length === 0) return true
   return plan.roleKeys.some(k => { const r = graph.roles[k]; return r !== undefined && roleShown(r, rolesSliceAnswers(r, graph, marked), marked) })
+}
+
+const FINISHED_PLAN_KEEP = 4
+const FINISHED_MAIN_ROLE_KEEP = 4
+const ROLE_AGENT_ID_KEEP = 16
+const SETTLED_TASK_KEEP = 16
+
+export function pruneGraph(raw: PipelineGraph, marked: ReadonlySet<string>): PipelineGraph {
+  const isLive = (t: PipelineGraph['pendingTasks'][number]): boolean => !t.assignedAgentId && isLeadType(t.subagentType)
+  const livePlans = new Set(raw.pendingTasks.filter(isLive).map(t => t.planKey))
+
+  const planCandidates = raw.planOrder.filter(k => {
+    const plan = raw.plans[k]
+    return plan !== undefined && plan.roleKeys.length > 0 && !livePlans.has(k) && !planShown(plan, raw, marked)
+  })
+  const plansOut = new Set(planCandidates.slice(0, Math.max(0, planCandidates.length - FINISHED_PLAN_KEEP)))
+
+  const mainCandidates = raw.roleOrder.filter(k => {
+    const role = raw.roles[k]
+    return role !== undefined
+      && role.planKey === 'main'
+      && role.noSlug === true
+      && !roleShown(role, rolesSliceAnswers(role, raw, marked), marked)
+  })
+  const rolesOut = new Set(mainCandidates.slice(0, Math.max(0, mainCandidates.length - FINISHED_MAIN_ROLE_KEEP)))
+  for (const k of plansOut) for (const roleKey of raw.plans[k]!.roleKeys) rolesOut.add(roleKey)
+
+  const trimmedRoles = Object.values(raw.roles).filter(
+    r => !rolesOut.has(r.key) && r.agentIds.length > ROLE_AGENT_ID_KEEP,
+  )
+
+  const settled = raw.pendingTasks.filter(t => !isLive(t) && !plansOut.has(t.planKey))
+  const settledDrop = Math.max(0, settled.length - SETTLED_TASK_KEEP)
+
+  if (plansOut.size === 0 && rolesOut.size === 0 && trimmedRoles.length === 0 && settledDrop === 0) return raw
+
+  const graph = cloneGraph(raw)
+
+  for (const k of plansOut) delete graph.plans[k]
+  graph.planOrder = graph.planOrder.filter(k => !plansOut.has(k))
+  for (const k of rolesOut) delete graph.roles[k]
+  graph.roleOrder = graph.roleOrder.filter(k => !rolesOut.has(k))
+  for (const k of Object.keys(graph.slices)) {
+    const slice = graph.slices[k]!
+    if (!rolesOut.has(slice.roleKey)) continue
+    for (const id of slice.attemptIds) delete graph.attempts[id]
+    delete graph.slices[k]
+  }
+  graph.sliceOrder = graph.sliceOrder.filter(k => graph.slices[k] !== undefined)
+
+  for (const r of trimmedRoles) {
+    const role = graph.roles[r.key]!
+    const len = role.agentIds.length
+    role.agentIds = role.agentIds.filter((id, i) => i >= len - ROLE_AGENT_ID_KEEP || marked.has(id))
+  }
+
+  const tasks = graph.pendingTasks.filter(t => !plansOut.has(t.planKey))
+  const keepSettled = new Set(tasks.filter(t => !isLive(t)).slice(-SETTLED_TASK_KEEP))
+  graph.pendingTasks = tasks.filter(t => isLive(t) || keepSettled.has(t))
+
+  return graph
 }
 
 export function hasPipelineData(raw: PipelineGraph | undefined): boolean {

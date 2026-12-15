@@ -1,5 +1,5 @@
 import type { AgentInfo, Hook, VcsListedCopy, VcsWorkingCopy } from 'claude-code'
-import { isEstablishedCellText } from './render-text'
+import { fit, isEstablishedCellText } from './render-text'
 
 type Dollar = Parameters<Hook<'session.start'>>[0]
 
@@ -50,11 +50,6 @@ const WINDOWS_DRIVE = /^([A-Za-z]):([\\/])(.*)$/
 const BRANCH_TOKEN = /^[A-Za-z0-9._/@#:+-]{1,100}$/
 const HEX_REVISION = /^[0-9a-fA-F]{7,64}$/
 const ASCII_REVISION = /^[A-Za-z0-9._/@#:+-]{1,40}$/
-
-function fit(text: string, columns: number): string {
-  if (columns <= 0) return ''
-  return text.length <= columns ? text.padEnd(columns) : `${text.slice(0, columns - 1)}…`
-}
 
 async function readOptional<T>(read: () => Promise<T>): Promise<T | undefined> {
   try {

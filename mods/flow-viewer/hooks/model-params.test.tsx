@@ -1,10 +1,10 @@
 // Input-space tests for the model label on a flow-viewer card's bottom border:
 // B-197 (the name rule: which raw model names become which label), B-209 (the
-// model drops before the effort shortens) and B-210 (the effort tiers are
+// model drops before the type and the level) and B-210 (the level labels are
 // unchanged when a model is listed).
 // Written against the card layout of the card-layout-groups design: the model
-// label sits in the bottom border's right group, before the effort label
-// ('sonnet 5.5 · effort high'), and the left group holds the type and the status.
+// label sits in the bottom border's right group, before the level label
+// ('sonnet 5.5 · high'), and the left group holds the type and the status.
 //
 // This file imports nothing of the mod (no ./model module; the runner rejects
 // dynamic import()). It drives the real pane through `register`, with doubles
@@ -15,13 +15,14 @@
 //
 // Layout rule (the design's): the bottom border is '╰─ L ─…─ R ─╯'; both groups fit
 // when inside >= L + R + 7 (inside = card width - 2), the left group alone when
-// L <= inside - 4. L is 'architect · running'; R is the model and the effort label
-// joined by ' · ' ('sonnet 5.5 · effort high'), or either alone. The drop order,
-// until it fits: the model goes from the full name to its family ('sonnet 5.5',
-// 'sonnet'), then drops (R is the effort alone), then the type drops (L is
-// 'running'), then the effort shortens ('effort high', 'high'), then drops, then
-// the status drops (a plain border). A model never sits beside a shortened effort
-// label, and a model with no effort label drops before the type does.
+// L <= inside - 4. L is 'architect · running'; R is the model and the level label
+// joined by ' · ' ('sonnet 5.5 · high'), or either alone. The level label is one
+// string ('high' for a level that ran, 'set high' for a configured-only level); the
+// word "effort" never appears. The drop order, until it fits: the model goes from
+// the full name to its family ('sonnet 5.5', 'sonnet'), then drops (R is the level
+// alone), then the type drops (L is 'running'), then the level drops, then the
+// status drops (a plain border). The model never comes back after it drops, and a
+// model with no level label drops before the type does.
 //
 // Row labels: every Examples row is its own test, named `B-nn row <n>: <row>`,
 // so a failing row names itself in the runner's output.
@@ -137,34 +138,36 @@ B197_ROWS.forEach(({ raw, shown, label }, at) => {
 })
 
 // ---- B-209 ----
-// Scenario Outline: The model drops before the effort shortens
+// Scenario Outline: The model drops before the type and the level
 // Each row names the left and the right group of the whole border (no left group:
 // a plain border; no right group: the left group alone). With 'architect ·
-// running' (19) on the left, 'sonnet 5.5 · effort high' (24) needs width 52,
-// 'sonnet · effort high' width 48, 'effort high' width 39; with the type dropped
-// 'effort high' needs width 27, 'high' width 20, and 'running' alone width 13.
+// running' (19) on the left, 'sonnet 5.5 · high' (17) needs width 45, 'sonnet ·
+// high' (13) width 41 and 'high' alone width 32; with the type dropped 'high'
+// needs width 20 and 'running' alone width 13. The set-level rows: 'sonnet 5.5 ·
+// set high' (21) needs width 49, 'sonnet · set high' (17) width 45, 'set high'
+// alone (8) width 36, and beside 'running' width 24.
 const SONNET = 'claude-sonnet-5-5'
 const HIGH_RAN = { model: SONNET, lastRequest: { effort: 'high' } }
 const HIGH_SET = { model: SONNET, effort: 'high' }
 const NO_EFFORT = { model: SONNET }
 
 const B209_ROWS: { listing: any; says: string; width: number; left?: string; right?: string }[] = [
-  { listing: HIGH_RAN, says: 'sonnet-5-5, effort high', width: 52, left: TYPE_LEFT, right: 'sonnet 5.5 · effort high' },
-  { listing: HIGH_RAN, says: 'sonnet-5-5, effort high', width: 51, left: TYPE_LEFT, right: 'sonnet · effort high' },
-  { listing: HIGH_RAN, says: 'sonnet-5-5, effort high', width: 48, left: TYPE_LEFT, right: 'sonnet · effort high' },
-  { listing: HIGH_RAN, says: 'sonnet-5-5, effort high', width: 47, left: TYPE_LEFT, right: 'effort high' },
-  { listing: HIGH_RAN, says: 'sonnet-5-5, effort high', width: 39, left: TYPE_LEFT, right: 'effort high' },
-  { listing: HIGH_RAN, says: 'sonnet-5-5, effort high', width: 38, left: 'running', right: 'effort high' },
-  { listing: HIGH_RAN, says: 'sonnet-5-5, effort high', width: 27, left: 'running', right: 'effort high' },
-  { listing: HIGH_RAN, says: 'sonnet-5-5, effort high', width: 26, left: 'running', right: 'high' },
-  { listing: HIGH_RAN, says: 'sonnet-5-5, effort high', width: 20, left: 'running', right: 'high' },
-  { listing: HIGH_RAN, says: 'sonnet-5-5, effort high', width: 19, left: 'running' },
-  { listing: HIGH_RAN, says: 'sonnet-5-5, effort high', width: 13, left: 'running' },
-  { listing: HIGH_RAN, says: 'sonnet-5-5, effort high', width: 12 },
-  { listing: HIGH_SET, says: 'sonnet-5-5, set high, no request', width: 56, left: TYPE_LEFT, right: 'sonnet 5.5 · effort set high' },
-  { listing: HIGH_SET, says: 'sonnet-5-5, set high, no request', width: 55, left: TYPE_LEFT, right: 'sonnet · effort set high' },
-  { listing: HIGH_SET, says: 'sonnet-5-5, set high, no request', width: 51, left: TYPE_LEFT, right: 'effort set high' },
-  { listing: HIGH_SET, says: 'sonnet-5-5, set high, no request', width: 42, left: 'running', right: 'effort set high' },
+  { listing: HIGH_RAN, says: 'sonnet-5-5, high', width: 52, left: TYPE_LEFT, right: 'sonnet 5.5 · high' },
+  { listing: HIGH_RAN, says: 'sonnet-5-5, high', width: 51, left: TYPE_LEFT, right: 'sonnet 5.5 · high' },
+  { listing: HIGH_RAN, says: 'sonnet-5-5, high', width: 48, left: TYPE_LEFT, right: 'sonnet 5.5 · high' },
+  { listing: HIGH_RAN, says: 'sonnet-5-5, high', width: 47, left: TYPE_LEFT, right: 'sonnet 5.5 · high' },
+  { listing: HIGH_RAN, says: 'sonnet-5-5, high', width: 39, left: TYPE_LEFT, right: 'high' },
+  { listing: HIGH_RAN, says: 'sonnet-5-5, high', width: 38, left: TYPE_LEFT, right: 'high' },
+  { listing: HIGH_RAN, says: 'sonnet-5-5, high', width: 27, left: 'running', right: 'high' },
+  { listing: HIGH_RAN, says: 'sonnet-5-5, high', width: 26, left: 'running', right: 'high' },
+  { listing: HIGH_RAN, says: 'sonnet-5-5, high', width: 20, left: 'running', right: 'high' },
+  { listing: HIGH_RAN, says: 'sonnet-5-5, high', width: 19, left: 'running' },
+  { listing: HIGH_RAN, says: 'sonnet-5-5, high', width: 13, left: 'running' },
+  { listing: HIGH_RAN, says: 'sonnet-5-5, high', width: 12 },
+  { listing: HIGH_SET, says: 'sonnet-5-5, set high, no request', width: 56, left: TYPE_LEFT, right: 'sonnet 5.5 · set high' },
+  { listing: HIGH_SET, says: 'sonnet-5-5, set high, no request', width: 55, left: TYPE_LEFT, right: 'sonnet 5.5 · set high' },
+  { listing: HIGH_SET, says: 'sonnet-5-5, set high, no request', width: 51, left: TYPE_LEFT, right: 'sonnet 5.5 · set high' },
+  { listing: HIGH_SET, says: 'sonnet-5-5, set high, no request', width: 42, left: TYPE_LEFT, right: 'set high' },
   { listing: HIGH_SET, says: 'sonnet-5-5, set high, no request', width: 30, left: 'running', right: 'set high' },
   { listing: HIGH_SET, says: 'sonnet-5-5, set high, no request', width: 23, left: 'running' },
   { listing: NO_EFFORT, says: 'sonnet-5-5, no effort', width: 38, left: TYPE_LEFT, right: 'sonnet 5.5' },
@@ -181,6 +184,23 @@ const B209_ROWS: { listing: any; says: string; width: number; left?: string; rig
   { listing: { model: 'claude-haiku-5-5' }, says: 'haiku-5-5, no effort', width: 32, left: TYPE_LEFT },
   { listing: { model: 'test-model' }, says: 'test-model, no effort', width: 38, left: TYPE_LEFT, right: 'test-model' },
   { listing: { model: 'test-model' }, says: 'test-model, no effort', width: 37, left: TYPE_LEFT },
+  // Boundaries of the model tiers beside the level (rows 33 to 45), each at its
+  // exact fit and one short: full model 45, family 41, the level beside the type 32;
+  // with the set level: full 49, family 45, 'set high' beside the type 36, beside
+  // 'running' 24.
+  { listing: HIGH_RAN, says: 'sonnet-5-5, high', width: 45, left: TYPE_LEFT, right: 'sonnet 5.5 · high' },
+  { listing: HIGH_RAN, says: 'sonnet-5-5, high', width: 44, left: TYPE_LEFT, right: 'sonnet · high' },
+  { listing: HIGH_RAN, says: 'sonnet-5-5, high', width: 41, left: TYPE_LEFT, right: 'sonnet · high' },
+  { listing: HIGH_RAN, says: 'sonnet-5-5, high', width: 40, left: TYPE_LEFT, right: 'high' },
+  { listing: HIGH_RAN, says: 'sonnet-5-5, high', width: 32, left: TYPE_LEFT, right: 'high' },
+  { listing: HIGH_RAN, says: 'sonnet-5-5, high', width: 31, left: 'running', right: 'high' },
+  { listing: HIGH_SET, says: 'sonnet-5-5, set high, no request', width: 49, left: TYPE_LEFT, right: 'sonnet 5.5 · set high' },
+  { listing: HIGH_SET, says: 'sonnet-5-5, set high, no request', width: 48, left: TYPE_LEFT, right: 'sonnet · set high' },
+  { listing: HIGH_SET, says: 'sonnet-5-5, set high, no request', width: 45, left: TYPE_LEFT, right: 'sonnet · set high' },
+  { listing: HIGH_SET, says: 'sonnet-5-5, set high, no request', width: 44, left: TYPE_LEFT, right: 'set high' },
+  { listing: HIGH_SET, says: 'sonnet-5-5, set high, no request', width: 36, left: TYPE_LEFT, right: 'set high' },
+  { listing: HIGH_SET, says: 'sonnet-5-5, set high, no request', width: 35, left: 'running', right: 'set high' },
+  { listing: HIGH_SET, says: 'sonnet-5-5, set high, no request', width: 24, left: 'running', right: 'set high' },
 ]
 
 B209_ROWS.forEach(({ listing, says, width, left, right }, at) => {
@@ -196,7 +216,7 @@ B209_ROWS.forEach(({ listing, says, width, left, right }, at) => {
 })
 
 // ---- B-210 ----
-// Scenario: The effort tiers are unchanged when a model is listed
+// Scenario: The level labels are unchanged when a model is listed
 // Each row of B-178 (hooks/effort-params.test.tsx), with "model" "claude-sonnet-5-5"
 // added to the listing. The last row is included as given (architect's ruling: an
 // effort label exists though it does not fit, so the border is plain).
@@ -205,7 +225,7 @@ const RAN_ONLY = (level: string) => ({ lastRequest: { effort: level } })
 const CONFIGURED_ONLY = { effort: 'high' }
 
 const B210_ROWS: { listing: any; says: string; width: number; tail: string }[] = [
-  { listing: CONFIGURED_AND_RAN, says: '"effort" "xhigh", "lastRequest" "high"', width: 37, tail: ' effort high ─╯' },
+  { listing: CONFIGURED_AND_RAN, says: '"effort" "xhigh", "lastRequest" "high"', width: 37, tail: borderOf(37, TYPE_LEFT, 'high') },
   { listing: CONFIGURED_AND_RAN, says: '"effort" "xhigh", "lastRequest" "high"', width: 17, tail: borderOf(17, 'running') },
   { listing: CONFIGURED_AND_RAN, says: '"effort" "xhigh", "lastRequest" "high"', width: 16, tail: borderOf(16, 'running') },
   { listing: CONFIGURED_AND_RAN, says: '"effort" "xhigh", "lastRequest" "high"', width: 15, tail: borderOf(15, 'running') },
@@ -236,15 +256,15 @@ B210_ROWS.forEach(({ listing, says, width, tail }, at) => {
   })
 })
 
-// Row 19 (negative): a model never sits beside a SHORTENED effort label.
+// Row 19 (negative): the model never comes back after the type drops.
 // The model 'max' is a plain name (tier ['max'], length 3), effort 'high' was the
-// last request, the card is 26 wide (inside 24). The model drops first, then the
-// type, so the left group is 'running' (7); 'effort high' (11) would need inside
-// >= 25, so the effort shortens to 'high' (4), which fits (needs inside >= 18). A
-// model beside the shortened label would put 'max · high' (10) on the right, and
-// 7 + 10 + 7 = 24 <= 24 fits at exactly this width (a border like
-// '╰─ running ─ max · high ─╯'), so an implementation that placed the model next
-// to the shortened label would show it here. The design says the model must not
+// last request, the card is 26 wide. The model drops first (the full 'max · high'
+// (10) beside the type needs width 38, 'high' beside the type needs 32), then the
+// type drops, so the left group is 'running' (7) and 'high' (4) fits beside it
+// (7 + 4 + 9 = 20 <= 26). A model beside the level after the type dropped would put
+// 'max · high' (10) on the right, and 7 + 10 + 9 = 26 <= 26 fits at exactly this
+// width (a border like '╰─ running ─ max · high ─╯'), so an implementation that
+// brought the model back would show it here. The design says the model must not
 // appear: the border is '╰─ running ' + 7 '─' + ' high ─╯' and contains no 'max'.
 test('B-210 row 19: model "max" with "lastRequest" "high" at 26 columns -> the bottom border is 26 wide, holds "running" and "high" and no model', async ($, on) => {
   const h = harness($, on)

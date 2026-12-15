@@ -335,6 +335,7 @@ const RELOAD_ROWS = [
   { listing: 'bg-2 running, no parent, bg-1 absent', agents: [agentInfo('bg-2')], boss: 'working' },
   { listing: 'n-1 running under bg-1, bg-1 absent', agents: [agentInfo('n-1', { parentId: 'bg-1' })], boss: 'idle' },
   { listing: 'tm-1 teammate running, no parent', agents: [agentInfo('tm-1', { kind: 'in_process_teammate' })], boss: 'idle' },
+  { listing: 'bg-1 idle, no parent', agents: [agentInfo('bg-1', { status: 'idle' })], boss: 'idle' },
 ] as const
 
 for (const row of RELOAD_ROWS) {
@@ -361,6 +362,7 @@ const TURN_END_ROWS = [
     boss: 'idle',
   },
   { listing: 'bg-1 running, no parent', agents: [agentInfo('bg-1')], boss: 'working' },
+  { listing: 'bg-1 idle', agents: [agentInfo('bg-1', { status: 'idle' })], boss: 'idle' },
 ] as const
 
 for (const row of TURN_END_ROWS) {
@@ -431,4 +433,39 @@ test('An idle child reads idle, and so does the Boss card', async ($, on) => {
     expect(`(${surface}): child card bottom border reads "general-purpose · idle" = ${reads}`)
       .toBe(`(${surface}): child card bottom border reads "general-purpose · idle" = true`)
   })
+})
+
+// Scenario Outline: The Boss card counts idle children as open but not busy (B-254)
+// Rows 1 and 2 are the "bg-1 idle" rows of RELOAD_ROWS (B-34) and TURN_END_ROWS (B-36).
+
+// bg-1 is spawned, the listing shows it idle, and the main turn starts and ends.
+async function bossWithIdleChildAtTurnEnd($: any, h: any) {
+  await start($)
+  await spawnAs(h, $, 'bg-1')
+  h.agents = [agentInfo('bg-1', { status: 'idle' })]
+  await mainStart($)
+  await turnEnd($, { reason: 'answer' })
+}
+
+test('B-254 row 3: bg-1 idle at a main turn end, then the listing is refused at draw -> the Boss card reads working', async ($, on) => {
+  const h = harness($, on)
+  await bossWithIdleChildAtTurnEnd($, h)
+
+  // The listing is refused while the pane is drawn: the tracked ids are the
+  // fallback, and the idle child is still tracked (idle is open work).
+  h.agentListDeny = 'the listing is unavailable'
+
+  await expectBoss($, 'working', 'after the listing is refused with bg-1 idle and tracked')
+})
+
+test('B-254 row 4: bg-1 idle at a main turn end, then bg-1 reports completed and the listing is refused -> the Boss card reads idle', async ($, on) => {
+  const h = harness($, on)
+  await bossWithIdleChildAtTurnEnd($, h)
+
+  // The report removes bg-1 from the tracked set.
+  h.agents = [agentInfo('bg-1', { status: 'completed', taskStatus: 'completed' })]
+  await report($, 'bg-1', 'completed')
+  h.agentListDeny = 'the listing is unavailable'
+
+  await expectBoss($, 'idle', 'after bg-1 reported completed and the listing is refused')
 })

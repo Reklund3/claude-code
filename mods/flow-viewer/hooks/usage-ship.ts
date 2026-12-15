@@ -135,5 +135,14 @@ export function shipImage(percent: number, elapsed: number, impact?: Impact): Im
     }
   }
 
-  return { rgba: btoa(String.fromCharCode(...pixels)), width: WIDTH, height: HEIGHT }
+  return { rgba: encodeBase64(pixels), width: WIDTH, height: HEIGHT }
+}
+
+export function encodeBase64(bytes: Uint8Array | Uint8ClampedArray): string {
+  const CHUNK = 8192
+  const pieces: string[] = []
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    pieces.push(String.fromCharCode(...bytes.subarray(i, i + CHUNK)))
+  }
+  return btoa(pieces.join(''))
 }

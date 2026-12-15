@@ -97,14 +97,27 @@ test('A taken command name does not stop the status line', async ($, on) => {
   const h = harness($, on)
   h.registerDeny = true
 
-  // The refused registration may throw out of session.start or be caught by
-  // the mod; either way the contract asks only that the status line was set.
-  await start($).catch(() => undefined)
+  // The refused registration must not stop session.start: the call resolves
+  // with the engine's answer from beneath.
+  const result = await start($)
 
+  expect(result).toEqual({ cwd: '/' })
   const text = `agent (no agent) · session id ${SHORT_ID}`
   expect(h.registers).toHaveLength(1)
   expect(h.statusesAtRegister).toContain(text)
   expect(h.statuses).toContain(text)
+})
+
+// Scenario Outline: session.start forwards to next exactly once when the mod's own work fails
+// (kit row of B-241; the registered-hook rows live in startup-forwarding.test.tsx)
+test('B-241 kit: a refused status line still registers the command', async ($, on) => {
+  const h = harness($, on)
+  h.statusDeny = true
+
+  await start($)
+
+  expect(h.registers).toHaveLength(1)
+  expect(h.registers[0]).toMatchObject({ name: COMMAND })
 })
 
 // Scenario: /agentflow-kenobi opens the pane when it is not open     (B-05)

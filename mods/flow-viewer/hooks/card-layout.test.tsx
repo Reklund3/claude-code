@@ -230,7 +230,7 @@ test('B-216 The unnamed coder block is exactly five lines at 50 columns', async 
       '│ S2 · #2 · Add dot to border                    │',
       '│ ▶ Implement slice S2: move the type and status │',
       '│   to the bottom border                         │',
-      '╰─ coder · running ─── sonnet 5.5 · effort high ─╯',
+      '╰─ coder · running ────────── sonnet 5.5 · high ─╯',
     ].map(line => `(${surface}) ${line}`))
   }, NESTED_50)
 })
@@ -267,7 +267,7 @@ test('B-217 The named test-writer block is exactly five lines at 50 columns', as
       '│ T3 · #1 · Border tiers                         │',
       '│ ◀ Wrote 12 tests; all EXPECTED-RED             │',
       '│                                                │',
-      '╰─ test-writer · completed ────── effort medium ─╯',
+      '╰─ test-writer · completed ─ haiku 5.5 · medium ─╯',
     ].map(line => `(${surface}) ${line}`))
   }, NESTED_50)
 })
@@ -379,7 +379,7 @@ test('B-222 The Boss card with a branch is exactly two lines at 50 columns', asy
     const boss = bossOf(tree)
     expect(linesOf(boss).map(line => `${at} ${line}`)).toEqual([
       '╭──────────────── Boss · feat/x ─────────────────╮',
-      '╰─ boss · idle ───────── opus 5.5 · effort high ─╯',
+      '╰─ boss · idle ──────────────── opus 5.5 · high ─╯',
     ].map(line => `${at} ${line}`))
 
     const top = cellsOf(boss)[0] ?? []
@@ -397,7 +397,8 @@ test('B-223 A Boss card with no agent type and no model has the status and the e
     const at = `(${surface})`
     const bottom = bottomOf(bossOf(tree))
     expectStarts(at, bottom, '╰─ idle ─')
-    expectEnds(at, bottom, ' effort high ─╯')
+    expectEnds(at, bottom, ' high ─╯')
+    expect(`${at} border has "effort" = ${bottom.includes('effort')}`).toBe(`${at} border has "effort" = false`)
     expect(`${at} border has "boss" = ${bottom.includes('boss')}`).toBe(`${at} border has "boss" = false`)
   }, paneProps(50))
 })
@@ -424,7 +425,7 @@ test('B-224 The fallback card keeps its first row and its description row', asyn
     const card = cardOf(tree, 'a-1')
     expect(`${at} borderStyle = ${card.props?.borderStyle}`).toBe(`${at} borderStyle = round`)
     const rows = fallbackRows(card)
-    expect(`${at} ${rows[0]}`).toBe(`${at} Résumé · coder · #1 · running · sonnet 5.5 · effort high`)
+    expect(`${at} ${rows[0]}`).toBe(`${at} Résumé · coder · #1 · running · sonnet 5.5 · high`)
     expect(`${at} ${rows[1]}`).toBe(`${at} S2 · Add dot to border 😀`)
     expect(`${at} row 2 has "#1" = ${(rows[1] ?? '').includes('#1')}`).toBe(`${at} row 2 has "#1" = false`)
   }, paneProps(70))
@@ -481,7 +482,7 @@ test('B-225 An expiring card\'s bottom text is inside its dimmed text', async ($
     const card = cardOf(tree, 'a-1')
     const bottom = bottomOf(card)
     expectStarts(at, bottom, '╰─ architect · completed ─')
-    expectEnds(at, bottom, ' sonnet 5.5 · effort high ─╯')
+    expectEnds(at, bottom, ' sonnet 5.5 · high ─╯')
 
     const rows = cellsOf(card)
     const last = rows[rows.length - 1] ?? []

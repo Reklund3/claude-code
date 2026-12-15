@@ -53,12 +53,13 @@ function harness($: any, on: any) {
   h.agents = [] as any[]
   h.spawnAnswer = { model: 'test-model', agentId: 'bg-1' } as any
   h.taskCounter = 0
+  h.agentListDeny = undefined as string | undefined
 
   on('ui.status', (_: any, e: any) => {
     h.statuses.push(e.text)
     return { value: undefined }
   })
-  on('agent.list', () => ({ value: h.agents.slice() }))
+  on('agent.list', () => (h.agentListDeny ? { deny: h.agentListDeny } : { value: h.agents.slice() }))
   on('agent.spawn', () => h.spawnAnswer)
   on('agent.report', (_: any, e: any) => ({ text: e.text }))
   on('turn.start', (_: any, e: any) => ({ turnId: e.turnId }))
@@ -440,8 +441,8 @@ const B187_ROWS: B187Row[] = [
   { history: 'reported completed', listing: 'none', outcome: 'hidden' },
   { history: 'reported failed', listing: 'none', outcome: 'coding-lead "cl-1" (no slug) · failed' },
   { history: 'has not reported', listing: 'running', outcome: 'coding-lead "cl-1" (no slug) · running' },
-  { history: 'has not reported', listing: 'waiting', outcome: 'coding-lead "cl-1" (no slug) · running' },
-  { history: 'has not reported', listing: 'idle', outcome: 'coding-lead "cl-1" (no slug) · running' },
+  { history: 'has not reported', listing: 'waiting', outcome: 'coding-lead "cl-1" (no slug) · waiting' },
+  { history: 'has not reported', listing: 'idle', outcome: 'coding-lead "cl-1" (no slug) · idle' },
   { history: 'has not reported', listing: 'completed', outcome: 'hidden' },
   { history: 'has not reported', listing: 'killed', outcome: 'coding-lead "cl-1" (no slug) · stopped' },
 ]
@@ -516,6 +517,81 @@ B190_ROWS.forEach(({ state, shown, setup }, at) => {
     await eachSurface($, (tree, surface) => {
       expect(show(surface, 'node plan-/r|flow-viewer present', findKey(tree, 'plan-/r|flow-viewer') !== undefined))
         .toBe(show(surface, 'node plan-/r|flow-viewer present', shown))
+    })
+  })
+})
+
+// ---- B-252 ----
+// Scenario Outline: A running role's line shows its latest agent's listed state.
+// TaskCreate ran with subject 'impl: /r | flow-viewer | coding-lead "cl-1"', the
+// lead "cl-1" was spawned named "cl-1", the listing is set, then a main-loop turn
+// completes.
+const PLAN_ROLE_KEY = 'role-/r|flow-viewer|coding-lead'
+
+const B252_ROWS: { listing: string; key: string; line: string; setup: ($: any, h: any) => Promise<void>; afterEnd?: (h: any) => void }[] = [
+  {
+    listing: 'cl-1 idle',
+    key: PLAN_ROLE_KEY,
+    line: 'coding-lead "cl-1" · idle',
+    setup: async ($, h) => {
+      await spawn($, h, 'cl-1', { subagentType: 'coding-lead', description: 'implement', name: 'cl-1' })
+      h.agents = [listedLead('idle')]
+    },
+  },
+  {
+    listing: 'cl-1 pending',
+    key: PLAN_ROLE_KEY,
+    line: 'coding-lead "cl-1" · running',
+    setup: async ($, h) => {
+      await spawn($, h, 'cl-1', { subagentType: 'coding-lead', description: 'implement', name: 'cl-1' })
+      h.agents = [listedLead('pending')]
+    },
+  },
+  {
+    listing: 'cl-1 idle at the turn end, then refused at draw',
+    key: PLAN_ROLE_KEY,
+    line: 'coding-lead "cl-1" · running',
+    setup: async ($, h) => {
+      await spawn($, h, 'cl-1', { subagentType: 'coding-lead', description: 'implement', name: 'cl-1' })
+      h.agents = [listedLead('idle')]
+    },
+    afterEnd: h => {
+      h.agentListDeny = 'the listing is unavailable'
+    },
+  },
+  {
+    listing: 'architect "arch-1" (no TaskCreate) waiting',
+    key: 'role-main|architect',
+    line: 'architect · waiting',
+    setup: async ($, h) => {
+      await spawn($, h, 'arch-1', { subagentType: 'architect', description: 'design' })
+      h.agents = [agentInfo('arch-1', { type: 'architect', description: 'design', label: 'design', status: 'waiting' })]
+    },
+  },
+  {
+    listing: 'cl-1 idle and a later cl-2 (same name) running',
+    key: PLAN_ROLE_KEY,
+    line: 'coding-lead "cl-1" · running',
+    setup: async ($, h) => {
+      await spawn($, h, 'cl-1', { subagentType: 'coding-lead', description: 'implement', name: 'cl-1' })
+      await spawn($, h, 'cl-2', { subagentType: 'coding-lead', description: 'implement', name: 'cl-1' })
+      h.agents = [listedLead('idle'), { ...listedLead('running'), id: 'cl-2', startTime: 3 }]
+    },
+  },
+]
+
+B252_ROWS.forEach(({ listing, key, line, setup, afterEnd }, at) => {
+  test(`B-252 row ${at + 1}: the listing names ${listing}, a main-loop turn completes -> the role line of ${key} reads '${line}'`, async ($, on) => {
+    const h = harness($, on)
+    await start($)
+    if (key === PLAN_ROLE_KEY) await taskCreate($, PLAN_SUBJECT)
+    await setup($, h)
+
+    await mainEnd($)
+    if (afterEnd !== undefined) afterEnd(h)
+
+    await eachSurface($, (tree, surface) => {
+      expect(show(surface, `role line of ${key}`, lineOf(findKey(tree, key)))).toBe(show(surface, `role line of ${key}`, line))
     })
   })
 })

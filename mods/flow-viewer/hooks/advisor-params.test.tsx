@@ -760,3 +760,82 @@ B107_ROWS.forEach(({ row, colors, marker }, at) => {
     }, WIDE)
   })
 })
+
+// ---- B-253 ----
+// Scenario Outline: An idle or waiting main dispatch is open work for the before-done checkpoint
+// Each row: given the setup, the main loop's turn ends with the listing below,
+// then a main-loop step lists an `advisor` server tool use; the main marker is
+// read from the pane.
+const listed = (id: string, over: any = {}) => ({
+  id,
+  description: 'a child',
+  type: 'general-purpose',
+  status: 'running',
+  kind: 'local_agent',
+  taskStatus: 'running',
+  label: 'a child',
+  startTime: 0,
+  cwd: '/',
+  tokenCount: 0,
+  tokenSamples: [],
+  hasRow: true,
+  ...over,
+})
+
+const mainTurnEnd = ($: any) =>
+  $.turn.complete({ answer: 'a', durationMs: 5, isAborted: false, turnId: MAIN_TURN, reason: 'answer' })
+
+// architect reported "STATUS: DESIGN", then general-purpose "bg-1" was spawned.
+const backgroundOpen: Scene = async ($, h) => {
+  await architectReported()($, h)
+  await spawn($, h, 'bg-1', { subagentType: 'general-purpose', description: 'background work' })
+}
+
+const B253_ROWS: { row: string; setup: Scene; agents: any[]; label: string }[] = [
+  {
+    row: 'architect reported "STATUS: DESIGN", general-purpose "bg-1" spawned, the listing names bg-1 idle',
+    setup: backgroundOpen,
+    agents: [listed('bg-1', { status: 'idle' })],
+    label: UNCLASSIFIED,
+  },
+  {
+    row: 'architect reported "STATUS: DESIGN", general-purpose "bg-1" spawned, the listing names bg-1 waiting',
+    setup: backgroundOpen,
+    agents: [listed('bg-1', { status: 'waiting' })],
+    label: UNCLASSIFIED,
+  },
+  {
+    row: 'architect reported "STATUS: DESIGN", general-purpose "bg-1" spawned, the listing names bg-1 completed',
+    setup: backgroundOpen,
+    agents: [listed('bg-1', { status: 'completed', taskStatus: 'completed' })],
+    label: BEFORE_DONE,
+  },
+  {
+    row: 'coding-lead "cl-1" with coder "c-1" on "S1: work" completed, cl-1 has not reported and the listing names cl-1 idle',
+    setup: async ($, h) => {
+      await spawn($, h, 'cl-1', { subagentType: 'coding-lead', description: 'implement', name: 'cl-1' })
+      await spawn($, h, 'c-1', { subagentType: 'coder', parentAgentId: 'cl-1', description: 'S1: work' })
+      await report($, 'c-1', 'coder', 'completed', 'done', { parentAgentId: 'cl-1' })
+    },
+    agents: [
+      listed('cl-1', { type: 'coding-lead', status: 'idle' }),
+      listed('c-1', { type: 'coder', status: 'completed', taskStatus: 'completed', parentId: 'cl-1' }),
+    ],
+    label: UNCLASSIFIED,
+  },
+]
+
+B253_ROWS.forEach(({ row, setup, agents, label }, at) => {
+  test(`B-253 row ${at + 1}: ${row} -> ${label}`, async ($, on) => {
+    const h = harness($, on)
+    h.agentType = 'boss'
+    await start($)
+    await setup($, h)
+    h.agents = agents
+    await mainTurnEnd($)
+
+    await advisorStep($, h)
+
+    await expectMarkers($, [`advisor · ${label}`])
+  })
+})

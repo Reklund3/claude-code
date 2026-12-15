@@ -355,7 +355,7 @@ test('W-03 Multi-worktree session in main vs linked checkout: Branch row, double
   expect(wtBranchLines[1]).not.toContain('feat/wt-slice')
   expect(hasDimmedText(wtBranchCard, ' · feat/wt-slice')).toBe(true)
   expect(wtBranchLines[4]).toContain('sonnet')
-  expect(wtBranchLines[4]).toContain('effort high')
+  expect(wtBranchLines[4]).toContain('sonnet 5.5 · high')
 
   expect(hasDoubleBorders(wtDetachedCard)).toBe(true)
   expect(textOf(wtDetachedCard)).toContain(' · @cafebab')
@@ -630,7 +630,10 @@ test('W-07 Monospaced and fallback truncation tiers, exact-fit boundaries, unest
   expect(hasDimmedText(fullCard, ' · feat/long-branch-name')).toBe(true)
   // The status moved to the bottom border; the second row no longer carries the ref.
   expect(fullLines[1]).not.toContain('feat/long-branch-name')
-  expect(fullLines[4]).toContain('effort high')
+  // The type stays; the level drops last of the right group (no model fits here).
+  expect(fullLines[4]).toContain('coder · running')
+  expect(fullLines[4]).not.toContain('effort')
+  expect(fullLines[4]).toContain(' high ═╯')
   await uiFull.unmount()
 
   // Tier 2: 1 column short truncates with ellipsis (34 + LANE bodyColumns -> 34-wide card)
@@ -640,7 +643,9 @@ test('W-07 Monospaced and fallback truncation tiers, exact-fit boundaries, unest
   expect(hasDoubleBorders(truncMaxCard)).toBe(true)
   expect(truncMaxLines[0]).toBe('╭═ coder · feat/long-branch-na… ═╮')
   expect(hasDimmedText(truncMaxCard, ' · feat/long-branch-na…')).toBe(true)
-  expect(truncMaxLines[4]).toContain('effort high')
+  expect(truncMaxLines[4]).toContain('coder · running')
+  expect(truncMaxLines[4]).not.toContain('effort')
+  expect(truncMaxLines[4]).toContain(' high ═╯')
   await uiTruncMax.unmount()
 
   // Tier 2 minimum boundary: 8 ref chars + ellipsis = 12 cells -> 19-cell title block -> 23-wide card -> 23 + LANE bodyColumns
@@ -667,12 +672,12 @@ test('W-07 Monospaced and fallback truncation tiers, exact-fit boundaries, unest
   expect(h.listCalls.length).toBe(listAfterStart)
   expect(h.detectCalls.length).toBe(detectAfterStart)
 
-  // Bordered fallback card: "Résumé" (6) + " · coder · running" (18) + " · sonnet 5.5" (13) + " · effort high" (14) = 51 inside;
-  // avail = bodyColumns - LANE - 53 (the card is bodyColumns - LANE wide, 2 border cells and 51 text cells). With branch "feat/long-branch" (16):
-  // - Tier 1 full " · wt:feat/long-branch" (22) -> bodyColumns 75 + LANE
-  // - Tier 2 min " · wt:feat/lon…" (15) -> bodyColumns 68 + LANE
-  // - Tier 3 bare " · wt" (5..14) -> bodyColumns 67 + LANE down to 58 + LANE
-  // - Tier 4 omitted (<5) -> bodyColumns 57 + LANE
+  // Bordered fallback card: "Résumé" (6) + " · coder · running" (18) + " · sonnet 5.5" (13) + " · high" (7) = 44 inside;
+  // avail = bodyColumns - LANE - 46 (the card is bodyColumns - LANE wide, 2 border cells and 44 text cells). With branch "feat/long-branch" (16):
+  // - Tier 1 full " · wt:feat/long-branch" (22) -> bodyColumns 68 + LANE
+  // - Tier 2 min " · wt:feat/lon…" (15) -> bodyColumns 61 + LANE
+  // - Tier 3 bare " · wt" (5..14) -> bodyColumns 60 + LANE down to 51 + LANE
+  // - Tier 4 omitted (<5) -> bodyColumns 50 + LANE
   wtBranch = 'feat/long-branch'
   h.agents = [
     makeAgent('fb-1', '/repo-wt/src', {
@@ -690,36 +695,36 @@ test('W-07 Monospaced and fallback truncation tiers, exact-fit boundaries, unest
   ]
   await start($)
 
-  const fbFull = await drawPane($, 'terminal', paneProps(75 + LANE))
+  const fbFull = await drawPane($, 'terminal', paneProps(68 + LANE))
   const fbFullTree = await fbFull.drawn()
   const fbFullCard = findKey(fbFullTree, 'card-fb-1')
-  expect(textOf(elems(fbFullCard)[0])).toBe('Résumé · coder · running · wt:feat/long-branch · sonnet 5.5 · effort high')
+  expect(textOf(elems(fbFullCard)[0])).toBe('Résumé · coder · running · wt:feat/long-branch · sonnet 5.5 · high')
   expect(hasDimmedText(fbFullCard, ' · wt:feat/long-branch')).toBe(true)
   // Unestablishable wide CJK title omits suffix even at wide width.
   expect(textOf(findKey(fbFullTree, 'card-fb-wide'))).not.toContain('wt')
   await fbFull.unmount()
 
-  const fbTruncMin = await drawPane($, 'terminal', paneProps(68 + LANE))
+  const fbTruncMin = await drawPane($, 'terminal', paneProps(61 + LANE))
   const fbTruncMinCard = findKey(await fbTruncMin.drawn(), 'card-fb-1')
-  expect(textOf(elems(fbTruncMinCard)[0])).toBe('Résumé · coder · running · wt:feat/lon… · sonnet 5.5 · effort high')
+  expect(textOf(elems(fbTruncMinCard)[0])).toBe('Résumé · coder · running · wt:feat/lon… · sonnet 5.5 · high')
   expect(hasDimmedText(fbTruncMinCard, ' · wt:feat/lon…')).toBe(true)
   await fbTruncMin.unmount()
 
-  const fbShortUpper = await drawPane($, 'terminal', paneProps(67 + LANE))
+  const fbShortUpper = await drawPane($, 'terminal', paneProps(60 + LANE))
   const fbShortUpperCard = findKey(await fbShortUpper.drawn(), 'card-fb-1')
-  expect(textOf(elems(fbShortUpperCard)[0])).toBe('Résumé · coder · running · wt · sonnet 5.5 · effort high')
+  expect(textOf(elems(fbShortUpperCard)[0])).toBe('Résumé · coder · running · wt · sonnet 5.5 · high')
   expect(hasDimmedText(fbShortUpperCard, WORKTREE_SHORT_SUFFIX)).toBe(true)
   await fbShortUpper.unmount()
 
-  const fbShortLower = await drawPane($, 'terminal', paneProps(58 + LANE))
+  const fbShortLower = await drawPane($, 'terminal', paneProps(51 + LANE))
   expect(textOf(elems(findKey(await fbShortLower.drawn(), 'card-fb-1'))[0])).toBe(
-    'Résumé · coder · running · wt · sonnet 5.5 · effort high',
+    'Résumé · coder · running · wt · sonnet 5.5 · high',
   )
   await fbShortLower.unmount()
 
-  const fbOmitted = await drawPane($, 'terminal', paneProps(57 + LANE))
+  const fbOmitted = await drawPane($, 'terminal', paneProps(50 + LANE))
   expect(textOf(elems(findKey(await fbOmitted.drawn(), 'card-fb-1'))[0])).toBe(
-    'Résumé · coder · running · sonnet 5.5 · effort high',
+    'Résumé · coder · running · sonnet 5.5 · high',
   )
   await fbOmitted.unmount()
 
@@ -739,17 +744,17 @@ test('W-07 Monospaced and fallback truncation tiers, exact-fit boundaries, unest
     pad: '',
   })
   expect(
-    fallbackWorktreeSuffix(68, ['Résumé', ' · coder · running', ' · sonnet 5.5', ' · effort high'], {
+    fallbackWorktreeSuffix(61, ['Résumé', ' · coder · running', ' · sonnet 5.5', ' · high'], {
       ref: 'feat/long-branch',
     }),
   ).toBe(' · wt:feat/lon…')
   expect(
-    fallbackWorktreeSuffix(58, ['Résumé', ' · coder · running', ' · sonnet 5.5', ' · effort high'], {
+    fallbackWorktreeSuffix(51, ['Résumé', ' · coder · running', ' · sonnet 5.5', ' · high'], {
       ref: 'feat/long-branch',
     }),
   ).toBe(WORKTREE_SHORT_SUFFIX)
   expect(
-    fallbackWorktreeSuffix(57, ['Résumé', ' · coder · running', ' · sonnet 5.5', ' · effort high'], {
+    fallbackWorktreeSuffix(50, ['Résumé', ' · coder · running', ' · sonnet 5.5', ' · high'], {
       ref: 'feat/long-branch',
     }),
   ).toBe('')

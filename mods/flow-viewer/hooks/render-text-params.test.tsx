@@ -507,7 +507,7 @@ test(`B4 delivered report [bordered form, pane ${BOSS_NARROW} columns]`, async (
   await topLevelReport($, h)
 
   await eachSurface($, tree => {
-    expect(textOf(bossOf(tree))).toBe(`Boss idle${PLAIN}`)
+    expect(textOf(bossOf(tree))).toBe(`Boss idle · ${PLAIN}`)
     expect(bossOf(tree)?.props?.borderStyle).toBe('round')
   }, BOSS_NARROW)
 })
@@ -518,7 +518,7 @@ test('B4 delivered report [bordered form, a character outside the allowed set in
   await topLevelReport($, h)
 
   await eachSurface($, tree => {
-    expect(textOf(bossOf(tree))).toBe(`RésuméΩ idle${PLAIN}`)
+    expect(textOf(bossOf(tree))).toBe(`RésuméΩ idle · ${PLAIN}`)
     expect(bossOf(tree)?.props?.borderStyle).toBe('round')
   })
 })

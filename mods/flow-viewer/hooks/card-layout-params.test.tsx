@@ -20,8 +20,10 @@
 //   - neither: `╰─…─╯`, a plain run of dashes.
 // Drop order, applied in turn until the border fits: 1 model full -> family;
 // 2 model drops; 3 role status shortens to the text after the last `: ` (role
-// cards only); 4 type drops (L = status alone); 5 effort shortens; 6 effort drops;
-// 7 status drops. Every table row is its own test, so a failing row names itself.
+// cards only); 4 type drops (L = status alone); 5 the level drops; 6 status drops.
+// The level label is one string ('high', 'set high'); there is no shortened label,
+// the word "effort" never appears, and the model never comes back after it drops.
+// Every table row is its own test, so a failing row names itself.
 import { expect, mock, test } from 'claude-code/testing'
 import { baseHarness, cardLine, eachSurface, findKey, paneProps, start, textOf } from './harness'
 import { LANE } from './packetRoutes'
@@ -119,7 +121,7 @@ function dimmedStates(node: any, target: string, inheritedDim = false): boolean[
 
 // ---- B-220 ----
 // Scenario Outline: the bottom border drops its parts in order as the card narrows
-// The unnamed coder: slice S2, running, model claude-sonnet-5-5, effort high.
+// The unnamed coder: slice S2, running, model claude-sonnet-5-5, level high.
 // A coder under a lead is two gutters deep.
 async function drawCoder($: any, h: any, width: number, check: (card: any, surface: string) => void) {
   await start($)
@@ -144,25 +146,33 @@ async function drawCoder($: any, h: any, width: number, check: (card: any, surfa
   await drawn($, 'card-c-1', width, 2, check)
 }
 
+// Full model at 41 and wider, family 37 to 40, `high` beside the type 28 to 36,
+// `running` beside `high` 20 to 27 (L = 'coder · running' (15), R = 'sonnet 5.5 ·
+// high' (17), 'sonnet · high' (13), 'high' (4); both groups fit at cp(L) + cp(R) + 9).
 const B220_ROWS: { width: number; left?: string; right?: string; drops: string }[] = [
-  { width: 48, left: 'coder · running', right: 'sonnet 5.5 · effort high', drops: 'nothing dropped' },
-  { width: 47, left: 'coder · running', right: 'sonnet · effort high', drops: 'step 1: model to family' },
-  { width: 44, left: 'coder · running', right: 'sonnet · effort high', drops: 'step 1 fits exactly' },
-  { width: 43, left: 'coder · running', right: 'effort high', drops: 'step 2: model drops' },
-  { width: 35, left: 'coder · running', right: 'effort high', drops: 'step 2 fits exactly' },
-  { width: 34, left: 'running', right: 'effort high', drops: 'step 4: type drops' },
-  { width: 27, left: 'running', right: 'effort high', drops: 'step 4 fits exactly' },
-  { width: 26, left: 'running', right: 'high', drops: 'step 5: effort shortens' },
-  { width: 20, left: 'running', right: 'high', drops: 'step 5 fits exactly' },
-  { width: 19, left: 'running', drops: 'step 6: effort drops' },
-  { width: 13, left: 'running', drops: 'step 6 fits exactly' },
-  { width: 12, drops: 'step 7: status drops, plain border' },
+  { width: 48, left: 'coder · running', right: 'sonnet 5.5 · high', drops: 'nothing dropped' },
+  { width: 47, left: 'coder · running', right: 'sonnet 5.5 · high', drops: 'nothing dropped' },
+  { width: 44, left: 'coder · running', right: 'sonnet 5.5 · high', drops: 'nothing dropped' },
+  { width: 43, left: 'coder · running', right: 'sonnet 5.5 · high', drops: 'nothing dropped' },
+  { width: 35, left: 'coder · running', right: 'high', drops: 'step 2: model dropped' },
+  { width: 34, left: 'coder · running', right: 'high', drops: 'step 2: model dropped' },
+  { width: 27, left: 'running', right: 'high', drops: 'step 4: type drops' },
+  { width: 26, left: 'running', right: 'high', drops: 'step 4: type dropped' },
+  { width: 20, left: 'running', right: 'high', drops: 'step 4 fits exactly' },
+  { width: 19, left: 'running', drops: 'step 5: the level drops' },
+  { width: 13, left: 'running', drops: 'step 5 fits exactly' },
+  { width: 12, drops: 'step 6: status drops, plain border' },
+  { width: 41, left: 'coder · running', right: 'sonnet 5.5 · high', drops: 'nothing dropped, exact fit' },
+  { width: 40, left: 'coder · running', right: 'sonnet · high', drops: 'step 1: model to family' },
+  { width: 37, left: 'coder · running', right: 'sonnet · high', drops: 'step 1 fits exactly' },
+  { width: 36, left: 'coder · running', right: 'high', drops: 'step 2: model drops' },
+  { width: 28, left: 'coder · running', right: 'high', drops: 'step 2 fits exactly, the type kept' },
 ]
 
 B220_ROWS.forEach(({ width, left, right, drops }, at) => {
   const expected = border(width, left, right)
 
-  test(`B-220 row ${at + 1}: unnamed coder (S2, running, claude-sonnet-5-5, effort high) at ${width} columns (${drops}) -> the bottom border is "${expected}"`, async ($, on) => {
+  test(`B-220 row ${at + 1}: unnamed coder (S2, running, claude-sonnet-5-5, level high) at ${width} columns (${drops}) -> the bottom border is "${expected}"`, async ($, on) => {
     const h = harness($, on)
 
     await drawCoder($, h, width, (card, surface) => {
@@ -174,10 +184,12 @@ B220_ROWS.forEach(({ width, left, right, drops }, at) => {
 // ---- B-226: the drop-order steps on a role card ----
 // Scenario Outline: the drop-order steps, with a role's first-line text
 // A test-lead whose hand-back began `TEST-STATUS: GAPS`, model claude-sonnet-5-5,
-// effort high. The left text starts as `test-lead · TEST-STATUS: GAPS` (29); step 3
+// level high. The left text starts as `test-lead · TEST-STATUS: GAPS` (29); step 3
 // shortens it to `test-lead · GAPS` (16); step 4 to `GAPS` (4). A card spawned from
 // the main loop is one gutter deep. Each step is given at the width where it just
-// fits (inside = L + R + 7) and one column short of that (the next step).
+// fits (cp(L) + cp(R) + 9) and one column short of that (the next step): the full
+// model at 55 and wider, the family 51 to 54, `GAPS` with `high` 42 to 50,
+// `test-lead · GAPS` with `high` 29 to 41, `GAPS` with `high` 17 to 28.
 async function drawRole($: any, h: any, type: string, firstLine: string, listing: any, width: number, check: (card: any, surface: string) => void) {
   await start($)
   await spawn($, h, 'r-1', { subagentType: type })
@@ -192,25 +204,33 @@ const GAPS = 'test-lead · TEST-STATUS: GAPS'
 const GAPS_SHORT = 'test-lead · GAPS'
 
 const B226_ROLE_ROWS: { width: number; left?: string; right?: string; step: string }[] = [
-  { width: 62, left: GAPS, right: 'sonnet 5.5 · effort high', step: 'start: full status, full model (exact fit)' },
-  { width: 61, left: GAPS, right: 'sonnet · effort high', step: 'step 1: model to family (one short of the start)' },
-  { width: 58, left: GAPS, right: 'sonnet · effort high', step: 'step 1 exact fit' },
-  { width: 57, left: GAPS, right: 'effort high', step: 'step 2: model drops (one short of step 1)' },
-  { width: 49, left: GAPS, right: 'effort high', step: 'step 2 exact fit' },
-  { width: 48, left: GAPS_SHORT, right: 'effort high', step: 'step 3: status shortens to the text after the last ": " (one short of step 2)' },
-  { width: 36, left: GAPS_SHORT, right: 'effort high', step: 'step 3 exact fit' },
-  { width: 35, left: 'GAPS', right: 'effort high', step: 'step 4: type drops (one short of step 3)' },
-  { width: 24, left: 'GAPS', right: 'effort high', step: 'step 4 exact fit' },
-  { width: 23, left: 'GAPS', right: 'high', step: 'step 5: effort shortens (one short of step 4)' },
-  { width: 17, left: 'GAPS', right: 'high', step: 'step 5 exact fit' },
-  { width: 16, left: 'GAPS', step: 'step 6: effort drops (one short of step 5)' },
-  { width: 11, left: 'GAPS', step: 'step 6 at the narrowest drawable card' },
+  { width: 62, left: GAPS, right: 'sonnet 5.5 · high', step: 'full status, full model (wider than the exact fit)' },
+  { width: 61, left: GAPS, right: 'sonnet 5.5 · high', step: 'full status, full model (wider than the exact fit)' },
+  { width: 58, left: GAPS, right: 'sonnet 5.5 · high', step: 'full status, full model (wider than the exact fit)' },
+  { width: 57, left: GAPS, right: 'sonnet 5.5 · high', step: 'full status, full model (wider than the exact fit)' },
+  { width: 49, left: GAPS, right: 'high', step: 'step 2: model dropped, status full' },
+  { width: 48, left: GAPS, right: 'high', step: 'step 2: model dropped, status full' },
+  { width: 36, left: GAPS_SHORT, right: 'high', step: 'step 3: status shortened to the text after the last ": "' },
+  { width: 35, left: GAPS_SHORT, right: 'high', step: 'step 3: status shortened to the text after the last ": "' },
+  { width: 24, left: 'GAPS', right: 'high', step: 'step 4: type dropped' },
+  { width: 23, left: 'GAPS', right: 'high', step: 'step 4: type dropped' },
+  { width: 17, left: 'GAPS', right: 'high', step: 'step 4 exact fit' },
+  { width: 16, left: 'GAPS', step: 'step 5: the level drops (one short of step 4)' },
+  { width: 11, left: 'GAPS', step: 'step 5 at the narrowest drawable card' },
+  { width: 55, left: GAPS, right: 'sonnet 5.5 · high', step: 'start: full status, full model (exact fit)' },
+  { width: 54, left: GAPS, right: 'sonnet · high', step: 'step 1: model to family (one short of the start)' },
+  { width: 51, left: GAPS, right: 'sonnet · high', step: 'step 1 exact fit' },
+  { width: 50, left: GAPS, right: 'high', step: 'step 2: model drops (one short of step 1)' },
+  { width: 42, left: GAPS, right: 'high', step: 'step 2 exact fit' },
+  { width: 41, left: GAPS_SHORT, right: 'high', step: 'step 3: status shortens to the text after the last ": " (one short of step 2)' },
+  { width: 29, left: GAPS_SHORT, right: 'high', step: 'step 3 exact fit' },
+  { width: 28, left: 'GAPS', right: 'high', step: 'step 4: type drops (one short of step 3)' },
 ]
 
 B226_ROLE_ROWS.forEach(({ width, left, right, step }, at) => {
   const expected = border(width, left, right)
 
-  test(`B-226 role card row ${at + 1}: test-lead "TEST-STATUS: GAPS", claude-sonnet-5-5, effort high at ${width} columns (${step}) -> the bottom border is "${expected}"`, async ($, on) => {
+  test(`B-226 role card row ${at + 1}: test-lead "TEST-STATUS: GAPS", claude-sonnet-5-5, level high at ${width} columns (${step}) -> the bottom border is "${expected}"`, async ($, on) => {
     const h = harness($, on)
 
     await drawRole($, h, 'test-lead', 'TEST-STATUS: GAPS', GAPS_LISTING, width, (card, surface) => {
@@ -220,7 +240,7 @@ B226_ROLE_ROWS.forEach(({ width, left, right, step }, at) => {
 })
 
 // The same tiers with no model and no effort listed, for the role status alone, so
-// that step 7 (the status drops) is reached on a card at least 11 wide. An
+// that step 6 (the status drops) is reached on a card at least 11 wide. An
 // architect whose hand-back began `STATUS: BLOCKED-AMBIGUOUS`: full text
 // `architect · STATUS: BLOCKED-AMBIGUOUS` (37), step 3 `architect · BLOCKED-AMBIGUOUS`
 // (29), step 4 `BLOCKED-AMBIGUOUS` (17); the left group alone fits when L <= inside - 4.
@@ -233,8 +253,8 @@ const B226_STATUS_ROWS: { width: number; left?: string; step: string }[] = [
   { width: 35, left: AMBIGUOUS_SHORT, step: 'step 3 exact fit' },
   { width: 34, left: 'BLOCKED-AMBIGUOUS', step: 'step 4: type drops (one short)' },
   { width: 23, left: 'BLOCKED-AMBIGUOUS', step: 'step 4 exact fit' },
-  { width: 22, step: 'step 7: status drops, plain border (one short)' },
-  { width: 11, step: 'step 7 at the narrowest drawable card' },
+  { width: 22, step: 'step 6: status drops, plain border (one short)' },
+  { width: 11, step: 'step 6 at the narrowest drawable card' },
 ]
 
 B226_STATUS_ROWS.forEach(({ width, left, step }, at) => {
@@ -249,10 +269,12 @@ B226_STATUS_ROWS.forEach(({ width, left, step }, at) => {
   })
 })
 
-// ---- B-226: the effort labels ----
-// Scenario Outline: `effort X` then `X` for a level the agent ran with; `effort set X`
-// then `set X`, dimmed, for a level that was configured and never requested. No
-// model is listed, so the right group is the effort label alone. An architect that
+// ---- B-226: the level labels ----
+// Scenario Outline: the label is `X` for a level the agent ran with and `set X`,
+// dimmed, for a level that was configured and never requested; one string, no
+// shortened form, and the word "effort" never appears. No model is listed, so the
+// right group is the level label alone: `high` beside the type at 32 and wider,
+// `set high` beside the type at 36 and wider. An architect that
 // has had no hand-back: left text `architect · running` (19), then `running` (7).
 async function drawEffort($: any, h: any, listing: any, width: number, check: (card: any, surface: string) => void) {
   await start($)
@@ -266,18 +288,22 @@ const RAN_HIGH = { lastRequest: { effort: 'high' } }
 const SET_HIGH = { effort: 'high' }
 
 const B226_EFFORT_ROWS: { says: string; listing: any; width: number; left?: string; right?: string; dim: boolean; step: string }[] = [
-  { says: 'lastRequest "high"', listing: RAN_HIGH, width: 39, left: 'architect · running', right: 'effort high', dim: false, step: 'full label, type kept (exact fit)' },
-  { says: 'lastRequest "high"', listing: RAN_HIGH, width: 38, left: 'running', right: 'effort high', dim: false, step: 'type drops (one short)' },
-  { says: 'lastRequest "high"', listing: RAN_HIGH, width: 27, left: 'running', right: 'effort high', dim: false, step: 'full label exact fit' },
-  { says: 'lastRequest "high"', listing: RAN_HIGH, width: 26, left: 'running', right: 'high', dim: false, step: 'label shortens (one short)' },
-  { says: 'lastRequest "high"', listing: RAN_HIGH, width: 20, left: 'running', right: 'high', dim: false, step: 'short label exact fit' },
+  { says: 'lastRequest "high"', listing: RAN_HIGH, width: 39, left: 'architect · running', right: 'high', dim: false, step: 'label, type kept (wider than the exact fit)' },
+  { says: 'lastRequest "high"', listing: RAN_HIGH, width: 38, left: 'architect · running', right: 'high', dim: false, step: 'label, type kept (wider than the exact fit)' },
+  { says: 'lastRequest "high"', listing: RAN_HIGH, width: 27, left: 'running', right: 'high', dim: false, step: 'type dropped, label kept' },
+  { says: 'lastRequest "high"', listing: RAN_HIGH, width: 26, left: 'running', right: 'high', dim: false, step: 'type dropped, label kept' },
+  { says: 'lastRequest "high"', listing: RAN_HIGH, width: 20, left: 'running', right: 'high', dim: false, step: 'label exact fit beside the type-less status' },
   { says: 'lastRequest "high"', listing: RAN_HIGH, width: 19, left: 'running', dim: false, step: 'label drops (one short)' },
-  { says: 'effort "high", no lastRequest', listing: SET_HIGH, width: 43, left: 'architect · running', right: 'effort set high', dim: true, step: 'full label, type kept (exact fit)' },
-  { says: 'effort "high", no lastRequest', listing: SET_HIGH, width: 42, left: 'running', right: 'effort set high', dim: true, step: 'type drops (one short)' },
-  { says: 'effort "high", no lastRequest', listing: SET_HIGH, width: 31, left: 'running', right: 'effort set high', dim: true, step: 'full label exact fit' },
-  { says: 'effort "high", no lastRequest', listing: SET_HIGH, width: 30, left: 'running', right: 'set high', dim: true, step: 'label shortens (one short)' },
-  { says: 'effort "high", no lastRequest', listing: SET_HIGH, width: 24, left: 'running', right: 'set high', dim: true, step: 'short label exact fit' },
+  { says: 'effort "high", no lastRequest', listing: SET_HIGH, width: 43, left: 'architect · running', right: 'set high', dim: true, step: 'label, type kept (wider than the exact fit)' },
+  { says: 'effort "high", no lastRequest', listing: SET_HIGH, width: 42, left: 'architect · running', right: 'set high', dim: true, step: 'label, type kept (wider than the exact fit)' },
+  { says: 'effort "high", no lastRequest', listing: SET_HIGH, width: 31, left: 'running', right: 'set high', dim: true, step: 'type dropped, label kept' },
+  { says: 'effort "high", no lastRequest', listing: SET_HIGH, width: 30, left: 'running', right: 'set high', dim: true, step: 'type dropped, label kept' },
+  { says: 'effort "high", no lastRequest', listing: SET_HIGH, width: 24, left: 'running', right: 'set high', dim: true, step: 'label exact fit beside the type-less status' },
   { says: 'effort "high", no lastRequest', listing: SET_HIGH, width: 23, left: 'running', dim: true, step: 'label drops (one short)' },
+  { says: 'lastRequest "high"', listing: RAN_HIGH, width: 32, left: 'architect · running', right: 'high', dim: false, step: 'type kept, exact fit' },
+  { says: 'lastRequest "high"', listing: RAN_HIGH, width: 31, left: 'running', right: 'high', dim: false, step: 'type drops (one short)' },
+  { says: 'effort "high", no lastRequest', listing: SET_HIGH, width: 36, left: 'architect · running', right: 'set high', dim: true, step: 'type kept, exact fit' },
+  { says: 'effort "high", no lastRequest', listing: SET_HIGH, width: 35, left: 'running', right: 'set high', dim: true, step: 'type drops (one short)' },
 ]
 
 B226_EFFORT_ROWS.forEach(({ says, listing, width, left, right, dim, step }, at) => {
@@ -523,9 +549,9 @@ B226_WORKTREE_ROWS.forEach(({ ref, width, tier, step }, at) => {
 })
 
 // The bottom border of a worktree card: its dashes are `═` too.
-test('B-226 worktree bottom border: unnamed coder with model and effort at 48 columns -> the bottom border is the full border with ═ dashes', async ($, on) => {
+test('B-226 worktree bottom border: unnamed coder with model and level at 48 columns -> the bottom border is the full border with ═ dashes', async ($, on) => {
   const h = worktreeHarness($, on, 'feat/x')
-  const expected = border(48, 'coder · running', 'sonnet 5.5 · effort high', '═')
+  const expected = border(48, 'coder · running', 'sonnet 5.5 · high', '═')
 
   await drawWorktree($, h, 48, (card, surface) => {
     expect(show(surface, 'bottom border', bottomOf(card))).toBe(show(surface, 'bottom border', expected))

@@ -1,9 +1,10 @@
 // Tests for the model label on the flow-viewer cards: B-196, B-198 to B-208 and
-// B-211 to B-215 of the "Model on the Flow Viewer cards" contract. Every card on
+// B-211 to B-215, B-239 and B-240 of the "Model on the Flow Viewer cards" contract. Every card on
 // the Pipeline flow pane shows the model its agent runs on in the right group of
-// the card's bottom border ("╰─ L ─ ... ─ sonnet 5.5 · effort high ─╯", the model
-// before the effort), and in a bordered fallback
-// row as " · sonnet 5.5" before the effort segment. An agent card shows the
+// the card's bottom border ("╰─ L ─ ... ─ sonnet 5.5 · high ─╯", the model
+// before the effort label), and in a bordered fallback
+// row as " · sonnet 5.5" before the label segment; when the level does not fit
+// there but the model does, the fallback row shows the model alone (B-239, B-240). An agent card shows the
 // listing's `AgentInfo.model` (not the spawn answer, not the lastRequest model);
 // the Boss card shows `$.session.model()`, read on each draw (not boss.md).
 // B-197, B-209 and B-210 (the width tables) belong to model-params.
@@ -30,7 +31,7 @@
 // the card's, as an expiring card dims whole). At 40 columns an agent card is 37
 // wide (35 inside), the Boss card 38 inside.
 import { expect, mock, test } from 'claude-code/testing'
-import { baseHarness, eachSurface, elems, findKey, paneProps, start, textOf } from './harness'
+import { baseHarness, drawPane, eachSurface, elems, findKey, paneProps, start, textOf } from './harness'
 import { LANE } from './packetRoutes'
 
 const PROVIDER = { plugin: 'engine', tier: 'core' }
@@ -223,7 +224,7 @@ function expectHas(at: string, text: string, part: string, has: boolean) {
 test('B-196 A card with no known model draws its border as the effort contract gives it', async ($, on) => {
   // No agent is listed with a "model" and "session.model" is refused (h.mainModel
   // stays unset). Each card carries the effort the effort contract gives it, so a
-  // border that changed in any way shows: plain, "effort set", "effort R", and the
+  // border that changed in any way shows: plain, "set C", "R", and the
   // Boss card with a main step's effort.
   const h = harness($, on)
   expect(h.mainModel).toBeUndefined()
@@ -237,12 +238,11 @@ test('B-196 A card with no known model draws its border as the effort contract g
   await eachSurface($, (tree, surface) => {
     const at = `(${surface})`
     expect(`${at} a-1 ${bottomOf(cardOf(tree, 'a-1'))}`).toBe(`${at} a-1 ${bottomBorder(AGENT_WIDTH, 'architect · running')}`)
-    // At 37 wide `architect · running` and `effort high` do not fit together: the
-    // type drops, the status stays (it outranks the effort).
-    expect(`${at} a-2 ${bottomOf(cardOf(tree, 'a-2'))}`).toBe(`${at} a-2 ${bottomBorder(AGENT_WIDTH, 'running', 'effort high')}`)
-    expect(`${at} a-3 ${bottomOf(cardOf(tree, 'a-3'))}`).toBe(`${at} a-3 ${bottomBorder(AGENT_WIDTH, 'running', 'effort set high')}`)
+    // At 37 wide `architect · running` and the label (`high`, `set high`) fit together.
+    expect(`${at} a-2 ${bottomOf(cardOf(tree, 'a-2'))}`).toBe(`${at} a-2 ${bottomBorder(AGENT_WIDTH, 'architect · running', 'high')}`)
+    expect(`${at} a-3 ${bottomOf(cardOf(tree, 'a-3'))}`).toBe(`${at} a-3 ${bottomBorder(AGENT_WIDTH, 'architect · running', 'set high')}`)
     // The unnamed Boss is working while its children run, and retains its effort.
-    expect(`${at} Boss ${bottomOf(bossOf(tree))}`).toBe(`${at} Boss ${bottomBorder(BOSS_WIDTH, 'working', 'effort medium')}`)
+    expect(`${at} Boss ${bottomOf(bossOf(tree))}`).toBe(`${at} Boss ${bottomBorder(BOSS_WIDTH, 'working', 'medium')}`)
   }, PANE)
 })
 
@@ -259,8 +259,8 @@ test('B-198 A subagent card shows its listed model on the right', async ($, on) 
     const at = `(${surface})`
     const bottom = bottomOf(cardOf(tree, 'a-1'))
     expect(`${at} bottom border is ${Array.from(bottom).length} columns wide`).toBe(`${at} bottom border is ${AGENT_WIDE} columns wide`)
-    // The model sits on the right, before the effort.
-    expect(`${at} ${bottom}`).toBe(`${at} ${bottomBorder(AGENT_WIDE, 'architect · running', 'sonnet 5.5 · effort high')}`)
+    // The model sits on the right, before the effort label.
+    expect(`${at} ${bottom}`).toBe(`${at} ${bottomBorder(AGENT_WIDE, 'architect · running', 'sonnet 5.5 · high')}`)
   }, WIDE)
 })
 
@@ -523,25 +523,26 @@ test('B-212 A fallback agent card puts the model before the effort, only when it
   await spawn($, h, 'a-1', { name: 'Résumé', description: '\u{1F600}' })
 
   // Wide enough for the first row ("Résumé · architect · running", 28 characters),
-  // " · sonnet 5.5" (13) and " · effort high" (14): 67 columns of card.
+  // " · sonnet 5.5" (13) and " · high" (7): 50 columns of card (room 20); this
+  // card is 67 wide.
   await eachSurface($, (tree, surface) => {
     const at = `(${surface}) wide`
     const card = cardOf(tree, 'a-1')
     expect(`${at} borderStyle = ${card.props?.borderStyle}`).toBe(`${at} borderStyle = round`)
     const rows = fallbackRows(card)
     expect(`${at} text rows = ${rows.length}`).toBe(`${at} text rows = 3`)
-    expectEnds(at, rows[0] ?? '', ' · sonnet 5.5 · effort high')
+    expectEnds(at, rows[0] ?? '', ' · sonnet 5.5 · high')
   }, paneProps(70))
 
-  // Wide enough only for the effort segment (the 44-column card of B-181's
-  // boundary: 14 columns left after the first row, and 27 are needed for both).
+  // Wide enough only for the level segment (the 44-column card: 14 columns left
+  // after the first row; the model and the level both need 20, a 50-column card).
   await eachSurface($, (tree, surface) => {
     const at = `(${surface}) effort only`
     const card = cardOf(tree, 'a-1')
     expect(`${at} borderStyle = ${card.props?.borderStyle}`).toBe(`${at} borderStyle = round`)
     const rows = fallbackRows(card)
     expect(`${at} text rows = ${rows.length}`).toBe(`${at} text rows = 3`)
-    expectEnds(at, rows[0] ?? '', ' · effort high')
+    expectEnds(at, rows[0] ?? '', ' · high')
     expectHas(at, rows[0] ?? '', 'sonnet', false)
   }, paneProps(44 + LANE))
 })
@@ -562,9 +563,9 @@ test('B-213 The Boss fallback reads name, status, model, effort, then message', 
     const at = `(${surface})`
     const boss = bossOf(tree)
     expect(`${at} borderStyle = ${boss.props?.borderStyle}`).toBe(`${at} borderStyle = round`)
-    // The name, the status, " · haiku 5.5", " · effort high", then the message.
+    // The name, the status, " · haiku 5.5", " · high", then " · " and the message.
     const text = textOf(boss)
-    const inOrder = /^RésuméΩ \S+ · haiku 5\.5 · effort high.*done text/.test(text)
+    const inOrder = /^RésuméΩ \S+ · haiku 5\.5 · high · done text/.test(text)
     expect(`${at} ${inOrder ? 'name, status, model, effort, message' : text}`).toBe(`${at} name, status, model, effort, message`)
   }, paneProps(60))
 })
@@ -604,8 +605,122 @@ test('B-215 A dimmed "set" effort does not dim the model', async ($, on) => {
     const at = `(${surface})`
     const card = cardOf(tree, 'a-1')
     const bottom = bottomOf(card)
-    expectEnds(at, bottom, ' sonnet 5.5 · effort set high ─╯')
-    expectStyle(at, card, 'effort set high', 'dimmed')
+    expectEnds(at, bottom, ' sonnet 5.5 · set high ─╯')
+    expectStyle(at, card, 'set high', 'dimmed')
     expectStyle(at, card, 'sonnet 5.5', 'plain')
   }, WIDE)
+})
+
+// ---- The model alone when the level does not fit ----
+
+const fallbackRowNodes = (card: any): any[] =>
+  elems(card).filter(k => k.type === 'Text' && k.props?.wrap === 'truncate-end')
+
+const FALLBACK_LEAD = 'Résumé · architect · running'
+
+// A fallback agent card: the title "Résumé" with a description the card cannot
+// draw plainly (an emoji) makes it a bordered Box. The first row is 28 columns
+// wide, so the room left for the segments is the card's width less 2 less 28
+// (the card is `width` columns wide: `width + LANE` pane columns, depth 1).
+// The agent has the model "claude-haiku-5-5" (" · haiku 5.5": 12 columns) and the
+// configured level "medium" (" · set medium": 13 columns), and no lastRequest.
+async function modelAloneCard($: any, on: any, width: number, check: (first: any, row: string, at: string) => void) {
+  const h = harness($, on)
+  await start($)
+  h.agents = [agentInfo('a-1', { name: 'Résumé', description: '\u{1F600}', model: HAIKU, effort: 'medium' })]
+  await spawn($, h, 'a-1', { name: 'Résumé', description: '\u{1F600}' })
+
+  await eachSurface($, (tree, surface) => {
+    const at = `(${surface}) ${width} columns`
+    const card = cardOf(tree, 'a-1')
+    expect(`${at} borderStyle = ${card.props?.borderStyle}`).toBe(`${at} borderStyle = round`)
+    const rows = fallbackRows(card)
+    expect(`${at} text rows = ${rows.length}`).toBe(`${at} text rows = 3`)
+    check(fallbackRowNodes(card)[0], rows[0] ?? '', at)
+  }, paneProps(width + LANE))
+}
+
+// Scenario Outline: A fallback agent card shows the model alone when the level does not fit  (B-239)
+test('B-239 A fallback agent card shows model and level when both fit whole (55 columns)', async ($, on) => {
+  await modelAloneCard($, on, 55, (_first, row, at) => {
+    expect(`${at} ${row}`).toBe(`${at} ${FALLBACK_LEAD} · haiku 5.5 · set medium`)
+  })
+})
+
+test('B-239 A fallback agent card keeps the level, not the model, when both do not fit (54 columns)', async ($, on) => {
+  await modelAloneCard($, on, 54, (first, row, at) => {
+    expect(`${at} ${row}`).toBe(`${at} ${FALLBACK_LEAD} · set medium`)
+    expectStyle(at, first, 'set medium', 'dimmed')
+  })
+})
+
+test('B-239 A fallback agent card shows the level alone when it just fits (43 columns)', async ($, on) => {
+  await modelAloneCard($, on, 43, (first, row, at) => {
+    expect(`${at} ${row}`).toBe(`${at} ${FALLBACK_LEAD} · set medium`)
+    expectStyle(at, first, 'set medium', 'dimmed')
+  })
+})
+
+test('B-239 A fallback agent card shows the model alone when the level does not fit (42 columns)', async ($, on) => {
+  await modelAloneCard($, on, 42, (first, row, at) => {
+    expect(`${at} ${row}`).toBe(`${at} ${FALLBACK_LEAD} · haiku 5.5`)
+    expectStyle(at, first, 'haiku 5.5', 'plain')
+    expectHas(at, row, 'medium', false)
+  })
+})
+
+test('B-239 A fallback agent card shows neither when neither fits (41 columns)', async ($, on) => {
+  await modelAloneCard($, on, 41, (_first, row, at) => {
+    expect(`${at} ${row}`).toBe(`${at} ${FALLBACK_LEAD}`)
+  })
+})
+
+// The Boss fallback: the session runs as agent "boss" with "effort: medium" in
+// boss.md and no main step; the session's model is "claude-haiku-5-5". A report
+// from a top-level agent whose text the card cannot draw plainly (an emoji) is the
+// Boss card's message, so the card is a bordered Box. The room for the segments is
+// the card's columns less 2 less the name less the status less 1.
+async function bossModelAlone($: any, on: any, room: number, check: (boss: any, text: string, at: string, nameAndStatus: string) => void) {
+  const h = harness($, on, 'boss')
+  h.files[BOSS_FILE] = bossFile('effort: medium')
+  h.mainModel = HAIKU
+  await start($)
+  await spawn($, h, 'a-1')
+  await report($, 'a-1', 'completed', '\u{1F680} shipped')
+
+  // The name is the agent type as the card writes it ("Boss"); the status is
+  // whatever the card shows. Read both where they surely fit.
+  const ui = await drawPane($, 'terminal', paneProps(70))
+  const wide = textOf(bossOf(await ui.drawn()))
+  await ui.unmount()
+  const [, name, status] = /^(\S+) (\S+)/.exec(wide) ?? []
+  expect(`Boss row at 70 columns starts with the name "Boss" and a status: ${name === 'Boss' && status !== undefined ? 'yes' : wide}`).toBe('Boss row at 70 columns starts with the name "Boss" and a status: yes')
+  const columns = room + 2 + Array.from(name as string).length + Array.from(status as string).length + 1
+
+  await eachSurface($, (tree, surface) => {
+    const at = `(${surface}) room ${room} (${columns} columns)`
+    const boss = bossOf(tree)
+    expect(`${at} borderStyle = ${boss.props?.borderStyle}`).toBe(`${at} borderStyle = round`)
+    check(boss, textOf(boss), at, `${name} ${status}`)
+  }, paneProps(columns))
+}
+
+// Scenario: The Boss fallback shows the model alone when the level does not fit  (B-240)
+test('B-240 The Boss fallback shows the model alone when the level does not fit (room 12)', async ($, on) => {
+  await bossModelAlone($, on, 12, (boss, text, at, nameAndStatus) => {
+    // The row: name, status, the model, then " · " and the message.
+    const want = `${nameAndStatus} · haiku 5.5 · \u{1F680} shipped`
+    expect(`${at} ${text.startsWith(want) ? want : text}`).toBe(`${at} ${want}`)
+    expectHas(at, text, 'medium', false)
+    expectStyle(at, boss, 'haiku 5.5', 'plain')
+  })
+})
+
+test('B-240 The Boss fallback shows the level alone when it just fits (room 13)', async ($, on) => {
+  await bossModelAlone($, on, 13, (boss, text, at, nameAndStatus) => {
+    const want = `${nameAndStatus} · set medium · \u{1F680} shipped`
+    expect(`${at} ${text.startsWith(want) ? want : text}`).toBe(`${at} ${want}`)
+    expectHas(at, text, 'haiku', false)
+    expectStyle(at, boss, 'set medium', 'dimmed')
+  })
 })

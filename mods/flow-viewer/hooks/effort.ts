@@ -19,22 +19,9 @@ export function effortWord(v: EffortValue): string {
 }
 
 export function effortLabels(view: EffortView): EffortLabel[] {
-  if (view.ran !== undefined) {
-    const r = effortWord(view.ran)
-    return [{ text: `effort ${r}`, dim: false }, { text: r, dim: false }]
-  }
-  if (view.set !== undefined) {
-    const c = effortWord(view.set)
-    return [{ text: `effort set ${c}`, dim: true }, { text: `set ${c}`, dim: true }]
-  }
+  if (view.ran !== undefined) return [{ text: effortWord(view.ran), dim: false }]
+  if (view.set !== undefined) return [{ text: `set ${effortWord(view.set)}`, dim: true }]
   return []
-}
-
-export function bottomBorder(inside: number, labels: EffortLabel[]): string {
-  const width = Math.max(0, inside)
-  const label = labels.find((l) => l.text.length <= width - 4)
-  if (!label) return '╰' + '─'.repeat(width) + '╯'
-  return '╰' + '─'.repeat(width - label.text.length - 3) + ' ' + label.text + ' ─╯'
 }
 
 export function fallbackSegment(view: EffortView, room: number): string {

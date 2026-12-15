@@ -1,8 +1,8 @@
-// Input-space tests for the flow-viewer effort label on a card's bottom border:
+// Input-space tests for the flow-viewer level label on a card's bottom border:
 // B-176 (only known levels and whole-number budgets count as effort, read from
-// the Boss's agent file), B-178 (the label shortens by whole words as the card
-// narrows) and B-179 (a label that cannot fit whole is left out, never cut).
-// Written against the card layout of the card-layout-groups design: the effort
+// the Boss's agent file), B-178 (the label drops whole as the card narrows) and
+// B-179 (a label that cannot fit whole is left out, never cut).
+// Written against the card layout of the card-layout-groups design: the level
 // label sits in the bottom border's right group, after the left group (the type
 // and the status).
 //
@@ -23,13 +23,13 @@
 // Layout rule (the design's): the bottom border is '╰─ L ─…─ R ─╯' with L the left
 // group and R the right group; both groups fit when inside >= L + R + 7 (inside =
 // width - 2), the left group alone when L <= inside - 4. The left group is
-// 'architect · running'; the right group is the effort label: 'effort R' then 'R'
-// for a level the agent ran with, 'effort set C' then 'set C' for a configured-only
-// level. The drop order, until it fits: the model, the role status text (role
-// cards only), the type (L = 'running'), the effort shortens, the effort drops,
-// the status drops (a plain border '╰' + '─' x inside + '╯'). The status outranks
-// the effort, so a narrow card shows 'running' and not its effort label. The width
-// is always the card's width.
+// 'architect · running'; the right group is the level label, one string: 'R' for a
+// level the agent ran with, 'set C' for a configured-only level. The word "effort"
+// never appears and there is no shortened label. The drop order, until it fits:
+// the model, the role status text (role cards only), the type (L = 'running'), the
+// level, the status drops (a plain border '╰' + '─' x inside + '╯'). The status
+// outranks the level, so a narrow card shows 'running' and not its level label. The
+// width is always the card's width.
 //
 // Row labels: every Examples row is its own test, named `B-nn row <n>: <row>`,
 // so a failing row names itself in the runner's output.
@@ -120,10 +120,10 @@ const bossBottomOf = (node: any): string => textOf(node).split('\n')[1] ?? ''
 const agentFile = (raw: string) => `---\nname: boss\neffort: ${raw}\n---\nYou are boss.\n`
 
 const B176_ROWS: { raw: string; label?: string }[] = [
-  { raw: 'low', label: 'effort set low' },
-  { raw: '"max"', label: 'effort set max' },
-  { raw: "'xhigh'", label: 'effort set xhigh' },
-  { raw: '2048', label: 'effort set 2048' },
+  { raw: 'low', label: 'set low' },
+  { raw: '"max"', label: 'set max' },
+  { raw: "'xhigh'", label: 'set xhigh' },
+  { raw: '2048', label: 'set 2048' },
   { raw: 'turbo' },
   { raw: 'High' },
   { raw: '0' },
@@ -140,7 +140,7 @@ B176_ROWS.forEach(({ raw, label }, at) => {
     await eachSurface($, (tree, surface) => {
       const border = bossBottomOf(findKey(tree, 'root-agent'))
       expect(show(surface, 'Boss card bottom border', border)).toBe(show(surface, 'Boss card bottom border', borderOf(BOSS_COLUMNS, BOSS_LEFT, label)))
-      if (label === undefined) expect(show(surface, 'Boss card border names effort', border.includes('effort'))).toBe(show(surface, 'Boss card border names effort', false))
+      expect(show(surface, 'Boss card border names effort', border.includes('effort'))).toBe(show(surface, 'Boss card border names effort', false))
     }, paneProps(BOSS_COLUMNS))
   })
 })
@@ -159,13 +159,13 @@ async function drawCard($: any, h: any, listing: any, width: number, check: (bor
 }
 
 // ---- B-178 ----
-// Scenario Outline: The label shortens by whole words as the card narrows
+// Scenario Outline: The label drops whole as the card narrows
 const CONFIGURED_AND_RAN = { effort: 'xhigh', lastRequest: { effort: 'high' } }
 const RAN_ONLY = (level: string) => ({ lastRequest: { effort: level } })
 const CONFIGURED_ONLY = { effort: 'high' }
 
 const B178_ROWS: { listing: any; says: string; width: number; tail: string }[] = [
-  { listing: CONFIGURED_AND_RAN, says: '"effort" "xhigh", "lastRequest" "high"', width: 37, tail: ' effort high ─╯' },
+  { listing: CONFIGURED_AND_RAN, says: '"effort" "xhigh", "lastRequest" "high"', width: 37, tail: borderOf(37, 'architect · running', 'high') },
   { listing: CONFIGURED_AND_RAN, says: '"effort" "xhigh", "lastRequest" "high"', width: 17, tail: borderOf(17, 'running') },
   { listing: CONFIGURED_AND_RAN, says: '"effort" "xhigh", "lastRequest" "high"', width: 16, tail: borderOf(16, 'running') },
   { listing: CONFIGURED_AND_RAN, says: '"effort" "xhigh", "lastRequest" "high"', width: 15, tail: borderOf(15, 'running') },
@@ -185,16 +185,19 @@ const B178_ROWS: { listing: any; says: string; width: number; tail: string }[] =
   { listing: CONFIGURED_ONLY, says: '"effort" "high", no "lastRequest"', width: 20, tail: borderOf(20, 'running') },
   { listing: CONFIGURED_ONLY, says: '"effort" "high", no "lastRequest"', width: 14, tail: borderOf(14, 'running') },
   { listing: CONFIGURED_ONLY, says: '"effort" "high", no "lastRequest"', width: 13, tail: borderOf(13, 'running') },
-  // Boundaries the new drop order adds (rows 19 to 24): 'architect · running' with
-  // 'effort high' needs inside >= 37 (width 39); with the type dropped, 'running'
-  // with 'effort high' needs width 27 and with 'high' width 20; below that only
-  // 'running' is left (width 13 and up).
-  { listing: CONFIGURED_AND_RAN, says: '"effort" "xhigh", "lastRequest" "high"', width: 39, tail: borderOf(39, 'architect · running', 'effort high') },
-  { listing: CONFIGURED_AND_RAN, says: '"effort" "xhigh", "lastRequest" "high"', width: 38, tail: borderOf(38, 'running', 'effort high') },
-  { listing: CONFIGURED_AND_RAN, says: '"effort" "xhigh", "lastRequest" "high"', width: 27, tail: borderOf(27, 'running', 'effort high') },
+  // Boundaries of the drop order (rows 19 to 26): 'architect · running' with 'high'
+  // needs width 32 (cp(L) + cp(R) + 9), so 'high' stays beside the type at 32 and
+  // wider; with the type dropped, 'running' with 'high' needs width 20; below that
+  // only 'running' is left (width 13 and up). There is no longer label to shorten
+  // from: the level is 'high' or nothing.
+  { listing: CONFIGURED_AND_RAN, says: '"effort" "xhigh", "lastRequest" "high"', width: 39, tail: borderOf(39, 'architect · running', 'high') },
+  { listing: CONFIGURED_AND_RAN, says: '"effort" "xhigh", "lastRequest" "high"', width: 38, tail: borderOf(38, 'architect · running', 'high') },
+  { listing: CONFIGURED_AND_RAN, says: '"effort" "xhigh", "lastRequest" "high"', width: 27, tail: borderOf(27, 'running', 'high') },
   { listing: CONFIGURED_AND_RAN, says: '"effort" "xhigh", "lastRequest" "high"', width: 26, tail: borderOf(26, 'running', 'high') },
   { listing: CONFIGURED_AND_RAN, says: '"effort" "xhigh", "lastRequest" "high"', width: 20, tail: borderOf(20, 'running', 'high') },
   { listing: CONFIGURED_AND_RAN, says: '"effort" "xhigh", "lastRequest" "high"', width: 19, tail: borderOf(19, 'running') },
+  { listing: CONFIGURED_AND_RAN, says: '"effort" "xhigh", "lastRequest" "high"', width: 32, tail: borderOf(32, 'architect · running', 'high') },
+  { listing: CONFIGURED_AND_RAN, says: '"effort" "xhigh", "lastRequest" "high"', width: 31, tail: borderOf(31, 'running', 'high') },
 ]
 
 B178_ROWS.forEach(({ listing, says, width, tail }, at) => {
@@ -211,13 +214,12 @@ B178_ROWS.forEach(({ listing, says, width, tail }, at) => {
 // ---- B-179 ----
 // Scenario: A label that cannot fit whole is left out, never cut
 // Row 1 is the contract's. The other rows are the boundaries the layout rule
-// puts around the 'set medium' (length 10) and 'effort set medium' (length 17)
-// tiers, now that the status outranks the effort: beside 'running' (7) they need
-// inside >= 24 (width 26) and inside >= 31 (width 33); beside 'architect ·
-// running' (19) the whole label needs inside >= 43 (width 45). Rows 2 to 5 are the
-// old widths 15, 16, 22 and 23, where no effort label fits any more and the border
-// holds the status alone; rows 6 to 11 are one step short of each boundary and
-// exactly at it.
+// puts around the 'set medium' (length 10) label, now that the status outranks the
+// level: beside 'running' (7) it needs width 26 (cp(L) + cp(R) + 9); beside
+// 'architect · running' (19) it needs width 38. Rows 2 to 5 are the old widths 15,
+// 16, 22 and 23, where no level label fits and the border holds the status alone;
+// row 6 is one short of 26, rows 7 to 9 are 26, 32 and 33 beside 'running', and rows
+// 10 to 13 are 44, 45, 38 beside the type and 37, one short of it, beside 'running'.
 const B179_ROWS: { width: number; left?: string; right?: string }[] = [
   { width: 11 },
   { width: 15, left: 'running' },
@@ -227,13 +229,15 @@ const B179_ROWS: { width: number; left?: string; right?: string }[] = [
   { width: 25, left: 'running' },
   { width: 26, left: 'running', right: 'set medium' },
   { width: 32, left: 'running', right: 'set medium' },
-  { width: 33, left: 'running', right: 'effort set medium' },
-  { width: 44, left: 'running', right: 'effort set medium' },
-  { width: 45, left: 'architect · running', right: 'effort set medium' },
+  { width: 33, left: 'running', right: 'set medium' },
+  { width: 44, left: 'architect · running', right: 'set medium' },
+  { width: 45, left: 'architect · running', right: 'set medium' },
+  { width: 38, left: 'architect · running', right: 'set medium' },
+  { width: 37, left: 'running', right: 'set medium' },
 ]
 
 B179_ROWS.forEach(({ width, left, right }, at) => {
-  const says = left === undefined ? 'a plain border' : `the left group "${left}" and ${right === undefined ? 'no effort label' : `the label "${right}"`}`
+  const says = left === undefined ? 'a plain border' : `the left group "${left}" and ${right === undefined ? 'no level label' : `the label "${right}"`}`
   test(`B-179 row ${at + 1}: "effort" "medium", no "lastRequest", at ${width} columns -> ${says}`, async ($, on) => {
     const h = harness($, on)
 

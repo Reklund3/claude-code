@@ -10,10 +10,6 @@
 //       a family-and-version form gives { full: 'sonnet 4.5', family: 'sonnet' };
 //       a plain name with no family gives { full: 'haiku' } or { full: 'test-model' }
 //       with NO family key; undefined means no label
-//   modelTexts(name: ModelName | undefined): string[]
-//       tiers longest first: [full, family] when there is a family, else [full];
-//       undefined -> []
-// borderPick and modelSegment are deliberately not tested.
 // No contract behavior is asserted here; B-197 belongs to T-03.
 //
 // Covered:
@@ -22,9 +18,8 @@
 //                family-only merging (no family key); pass-through of an unrecognised
 //                plain name (no family key); the empty string, non-ASCII and over-long
 //                strings; non-string inputs.
-//   modelTexts - tiers longest first; one tier without a family; [] for no name.
 import { expect, test } from 'claude-code/testing'
-import { modelName, modelTexts } from './model'
+import { modelName } from './model'
 
 type ModelName = { full: string; family?: string }
 
@@ -125,26 +120,5 @@ const NO_NAME: { raw: unknown; shown: string }[] = [
 NO_NAME.forEach((row) => {
   test(`modelName rejects ${row.shown} -> undefined`, () => {
     expect(modelName(row.raw)).toBeUndefined()
-  })
-})
-
-// ---------------------------------------------------------------------------
-// modelTexts
-// ---------------------------------------------------------------------------
-
-const TEXTS: { name: ModelName | undefined; shown: string; tiers: string[] }[] = [
-  {
-    name: { full: 'sonnet 5.5', family: 'sonnet' },
-    shown: "{ full: 'sonnet 5.5', family: 'sonnet' } (longest first)",
-    tiers: ['sonnet 5.5', 'sonnet'],
-  },
-  { name: { full: 'haiku' }, shown: "{ full: 'haiku' } (no family, one tier)", tiers: ['haiku'] },
-  { name: { full: 'test-model' }, shown: "{ full: 'test-model' } (no family, one tier)", tiers: ['test-model'] },
-  { name: undefined, shown: 'undefined (no name)', tiers: [] },
-]
-
-TEXTS.forEach((row) => {
-  test(`modelTexts(${row.shown}) -> ${JSON.stringify(row.tiers)}`, () => {
-    expect(modelTexts(row.name)).toEqual(row.tiers)
   })
 })

@@ -11,7 +11,7 @@
 //
 // A `Then` that finds nothing drawn (the mod draws no card yet) fails on a
 // readable "<thing> drawn = false" line, which is EXPECTED-RED, never a crash.
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 import { PANE_ID, SESSION_ID, SHORT_ID, baseHarness, start, drawPane, eachSurface, textOf, elems, findKey, cardLine } from './harness'
 import { LANE } from './packetRoutes'
 
@@ -566,6 +566,36 @@ test('An idle child after a reload reads idle', async ($, on) => {
 
   await eachSurface($, (tree, surface) => {
     expectBottom(surface, tree, 'a-1', 'architect · idle')
+  })
+})
+
+// Scenario: A dropped card whose agent is listed idle again is drawn after a hot
+// reload                                                                 (B-255)
+test('B-255 row 1: A dropped card whose agent is listed idle again is drawn after a hot reload', async ($, on) => {
+  const h = harness($, on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  await spawn($, h, 'bg-1', { subagentType: 'general-purpose', prompt: 'go' })
+
+  // The main turn ends with a listing that leaves bg-1 out: it is stopped.
+  h.agents = []
+  await mainEnd($)
+  await eachSurface($, (tree, surface) => {
+    expectBottom(surface, tree, 'bg-1', 'general-purpose · stopped')
+  })
+
+  // The finished lifetime (10 s) passes: the card expires and bg-1 is dropped.
+  await clock.advance(10_000)
+  await eachSurface($, (tree, surface) => {
+    expect(`(${surface}) card-bg-1 drawn = ${findKey(tree, 'card-bg-1') !== undefined}`).toBe(`(${surface}) card-bg-1 drawn = false`)
+  })
+
+  // A hot reload: the listing names bg-1 idle.
+  h.agents = [agentInfo('bg-1', { status: 'idle' })]
+  await start($)
+
+  await eachSurface($, (tree, surface) => {
+    expectBottom(surface, tree, 'bg-1', 'general-purpose · idle')
   })
 })
 

@@ -52,12 +52,14 @@ function renderFlatCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, view:
     const suffix = fallbackBossBranchSuffix(width, [title, ` ${status}`, fallback.model, fallback.effort], branch)
     return (
       <Box key={key} flexDirection="row" borderStyle="round" borderColor={arrivalColor ?? borderColor}>
-        <Text bold>{title}</Text>
-        <Text> {status}</Text>
-        {suffix ? <Text dimColor>{suffix}</Text> : null}
-        {fallback.model ? <Text>{fallback.model}</Text> : null}
-        <Text {...(fallback.effort && effortLabels(effort)[0]?.dim ? { dimColor: true } : {})}>{fallback.effort}</Text>
-        {message !== undefined ? <Text wrap="truncate-end">{` · ${message.text}`}</Text> : null}
+        <Text wrap="truncate-end">
+          <Text bold>{title}</Text>
+          <Text> {status}</Text>
+          {suffix ? <Text dimColor>{suffix}</Text> : null}
+          {fallback.model ? <Text>{fallback.model}</Text> : null}
+          <Text {...(fallback.effort && effortLabels(effort)[0]?.dim ? { dimColor: true } : {})}>{fallback.effort}</Text>
+          {message !== undefined && message.text !== '' ? <Text>{` · ${message.text}`}</Text> : null}
+        </Text>
       </Box>
     )
   }

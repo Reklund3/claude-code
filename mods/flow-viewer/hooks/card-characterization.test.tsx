@@ -16,8 +16,14 @@
 // through `register` with doubles beneath it, as hooks/model-cards.test.tsx does.
 //
 // Tests:
-//   CC-01 Boss fallback structure (CC-01b: a "ran" level is not dimmed; CC-01c:
-//         the " · " before the message; CC-01d: a "set" level is dimmed)
+//   CC-01 Boss fallback structure: the Box holds one Text (wrap truncate-end)
+//         whose children are the runs (CC-01b: a "ran" level is not dimmed;
+//         CC-01c: the " · " before the message; CC-01d: a "set" level is dimmed)
+//   B-262 Boss fallback row is one Text with wrap truncate-end; its text at
+//         widths 96, 45, 40, 23 and 8
+//   B-263 the runs inside that one Text, in order, with their props
+//   B-264 a report cut at 120 code points (ending with U+2026) stays on the grid;
+//         any other disallowed character still falls back (rows 1-5)
 //   CC-02 Boss at 9 and 10 columns is on the grid; at 8 it falls back
 //   CC-03 Boss with an empty report
 //   CC-04 Boss with a CJK report (D2: falls back to the bordered box;
@@ -182,6 +188,11 @@ function textsOf(node: any, text: string, out: any[] = []): any[] {
 // message. The coder has not fixed whether the separator is its own Text or is
 // the prefix of the message Text, so the message part is asserted on the full
 // flattened text and on the kids after the effort taken together.
+//
+// Fix A (B-262, B-263): the fallback Box holds exactly one Text with
+// wrap 'truncate-end'; the parts are that Text's nested Text runs (the name
+// bold, the status, the branch dim, the model, the effort, the message), and the
+// runs carry no wrap prop.
 test('CC-01 Boss fallback structure: row Box, round border, Texts in order, " · " before the message', async ($, on) => {
   const h = harness($, on, { branch: 'feat/x' })
   h.mainModel = HAIKU
@@ -194,7 +205,10 @@ test('CC-01 Boss fallback structure: row Box, round border, Texts in order, " ·
   expect(grid[grid.length - 1]).toBe('╰─ boss · idle ── set xhigh ─╯')
   const narrow = bossOf(await drawTree($, 8))
   expect(narrow.props.borderStyle).toBe('round')
-  const narrowKids = elems(narrow)
+  // Fix A: the Box holds one Text (wrap truncate-end) whose children are the runs.
+  expect(elems(narrow)).toHaveLength(1)
+  expect(propsOf(elems(narrow)[0])).toEqual({ wrap: 'truncate-end' })
+  const narrowKids = elems(elems(narrow)[0])
   expect(narrowKids).toHaveLength(3)
   expect(textOf(narrowKids[0])).toBe('Boss')
   expect(propsOf(narrowKids[0])).toEqual({ bold: true })
@@ -215,7 +229,10 @@ test('CC-01 Boss fallback structure: row Box, round border, Texts in order, " ·
   // The Boss fallback sets no borderDimColor (the nested fallback does).
   expect(boss.props.borderDimColor).toBeUndefined()
 
-  const kids = elems(boss)
+  // Fix A: one Text (wrap truncate-end) holds every run.
+  expect(elems(boss)).toHaveLength(1)
+  expect(propsOf(elems(boss)[0])).toEqual({ wrap: 'truncate-end' })
+  const kids = elems(elems(boss)[0])
   kids.forEach((kid: any) => expect(kid.type).toBe('Text'))
   // D4 (changed): the whole row reads with " · " before the message.
   expect(textOf(boss)).toBe('Bo·ss idle · feat/x · haiku 5.5 · high · done text')
@@ -242,7 +259,8 @@ test('CC-01 Boss fallback structure: row Box, round border, Texts in order, " ·
   expect(kids.slice(5).map((kid: any) => textOf(kid)).join('')).toBe(' · done text')
   const last = kids[kids.length - 1]
   expect(textOf(last).endsWith('done text')).toBe(true)
-  expect(propsOf(last)).toEqual({ wrap: 'truncate-end' })
+  // The wrap prop moved to the one outer Text (Fix A); the run itself has none.
+  expect(propsOf(last)).toEqual({})
 })
 
 // Scenario: A "ran" effort in the Boss fallback is not dimmed (only a "set"
@@ -297,6 +315,208 @@ test('CC-01d Boss fallback with a "set" effort draws it with dimColor true (depe
   const efforts = textsOf(boss, ' · set xhigh')
   expect(`effort Texts drawn = ${efforts.length}`).toBe('effort Texts drawn = 1')
   expect(propsOf(efforts[0]).dimColor).toBe(true)
+})
+
+// Fix A, B-262: the fallback Box holds one Text, wrap 'truncate-end', whose
+// text is the row. Fixture F1: branch flow-viewer-mod, model haiku, effort xhigh
+// ran (one step), an emoji message (not cell text, so the Boss falls back).
+// Each row is its own test; the structural checks come first.
+const MSG = '\u{1F680} I inserted the comment at line 1 of /repo/hooks/agent-card.tsx'
+
+test('B-262 row 1: width 96 draws one truncate-end Text with the whole row', async ($, on) => {
+  const h = harness($, on, { branch: 'flow-viewer-mod' })
+  h.mainModel = HAIKU
+  await start($)
+  await $.classic.SessionStart({ source: 'startup', agent_type: 'boss' })
+  await bossMessage($, h, MSG)
+  await step($, h, { effort: 'xhigh' })
+
+  const boss = bossOf(await drawTree($, 96))
+  expect(elems(boss)).toHaveLength(1)
+  expect(elems(boss)[0].type).toBe('Text')
+  expect(propsOf(elems(boss)[0])).toEqual({ wrap: 'truncate-end' })
+  expect(textOf(elems(boss)[0])).toBe(`Boss idle · flow-viewer-mod · haiku 5.5 · xhigh · ${MSG}`)
+})
+
+test('B-262 row 2: width 45 draws one truncate-end Text with the branch shortened', async ($, on) => {
+  const h = harness($, on, { branch: 'flow-viewer-mod' })
+  h.mainModel = HAIKU
+  await start($)
+  await $.classic.SessionStart({ source: 'startup', agent_type: 'boss' })
+  await bossMessage($, h, MSG)
+  await step($, h, { effort: 'xhigh' })
+
+  const boss = bossOf(await drawTree($, 45))
+  expect(elems(boss)).toHaveLength(1)
+  expect(elems(boss)[0].type).toBe('Text')
+  expect(propsOf(elems(boss)[0])).toEqual({ wrap: 'truncate-end' })
+  expect(textOf(elems(boss)[0])).toBe(`Boss idle · flow-viewe… · haiku 5.5 · xhigh · ${MSG}`)
+})
+
+test('B-262 row 3: width 40 draws one truncate-end Text without the branch', async ($, on) => {
+  const h = harness($, on, { branch: 'flow-viewer-mod' })
+  h.mainModel = HAIKU
+  await start($)
+  await $.classic.SessionStart({ source: 'startup', agent_type: 'boss' })
+  await bossMessage($, h, MSG)
+  await step($, h, { effort: 'xhigh' })
+
+  const boss = bossOf(await drawTree($, 40))
+  expect(elems(boss)).toHaveLength(1)
+  expect(elems(boss)[0].type).toBe('Text')
+  expect(propsOf(elems(boss)[0])).toEqual({ wrap: 'truncate-end' })
+  expect(textOf(elems(boss)[0])).toBe(`Boss idle · haiku 5.5 · xhigh · ${MSG}`)
+})
+
+test('B-262 row 4: width 23 draws one truncate-end Text with the effort only', async ($, on) => {
+  const h = harness($, on, { branch: 'flow-viewer-mod' })
+  h.mainModel = HAIKU
+  await start($)
+  await $.classic.SessionStart({ source: 'startup', agent_type: 'boss' })
+  await bossMessage($, h, MSG)
+  await step($, h, { effort: 'xhigh' })
+
+  const boss = bossOf(await drawTree($, 23))
+  expect(elems(boss)).toHaveLength(1)
+  expect(elems(boss)[0].type).toBe('Text')
+  expect(propsOf(elems(boss)[0])).toEqual({ wrap: 'truncate-end' })
+  expect(textOf(elems(boss)[0])).toBe(`Boss idle · xhigh · ${MSG}`)
+})
+
+test('B-262 row 5: width 8 draws one truncate-end Text with the status only', async ($, on) => {
+  const h = harness($, on, { branch: 'flow-viewer-mod' })
+  h.mainModel = HAIKU
+  await start($)
+  await $.classic.SessionStart({ source: 'startup', agent_type: 'boss' })
+  await bossMessage($, h, MSG)
+  await step($, h, { effort: 'xhigh' })
+
+  const boss = bossOf(await drawTree($, 8))
+  expect(elems(boss)).toHaveLength(1)
+  expect(elems(boss)[0].type).toBe('Text')
+  expect(propsOf(elems(boss)[0])).toEqual({ wrap: 'truncate-end' })
+  expect(textOf(elems(boss)[0])).toBe(`Boss idle · ${MSG}`)
+})
+
+// Fix A, B-263: the runs inside that one Text, in order, with their props.
+test('B-263 row 1: width 45 with a ran effort draws six runs inside the one Text', async ($, on) => {
+  const h = harness($, on, { branch: 'flow-viewer-mod' })
+  h.mainModel = HAIKU
+  await start($)
+  await $.classic.SessionStart({ source: 'startup', agent_type: 'boss' })
+  await bossMessage($, h, MSG)
+  await step($, h, { effort: 'xhigh' })
+
+  const boss = bossOf(await drawTree($, 45))
+  expect(elems(boss)).toHaveLength(1)
+  const kids = elems(elems(boss)[0])
+  expect(kids.map(textOf)).toEqual(['Boss', ' idle', ' · flow-viewe…', ' · haiku 5.5', ' · xhigh', ` · ${MSG}`])
+  expect(kids.map(propsOf)).toEqual([{ bold: true }, {}, { dimColor: true }, {}, {}, {}])
+})
+
+test('B-263 row 2: width 23 with a set effort draws four runs inside the one Text', async ($, on) => {
+  const h = harness($, on, { branch: 'flow-viewer-mod' })
+  h.mainModel = HAIKU
+  h.files['/repo/.claude/agents/boss.md'] = '---\nname: boss\ndescription: Orchestrator\neffort: xhigh\n---\nYou are the Boss.\n'
+  await start($)
+  await $.classic.SessionStart({ source: 'startup', agent_type: 'boss' })
+  await bossMessage($, h, MSG)
+
+  const boss = bossOf(await drawTree($, 23))
+  expect(elems(boss)).toHaveLength(1)
+  const kids = elems(elems(boss)[0])
+  expect(kids.map(textOf)).toEqual(['Boss', ' idle', ' · set xhigh', ` · ${MSG}`])
+  expect(kids.map(propsOf)).toEqual([{ bold: true }, {}, { dimColor: true }, {}])
+})
+
+// B-264: a top-level agent's report whose first line the snippet function cuts
+// at 120 code points (ending with U+2026) keeps the Boss card on the grid; a
+// report with any other disallowed character still falls back (D2). Each row is
+// its own test; mono is asserted first so the first failure is the fallback.
+test('B-264 row 1: width 96, a 121-character report is cut with U+2026 and stays on the grid', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  await bossMessage($, h, 'x'.repeat(121))
+
+  const boss = bossOf(await drawTree($, 96))
+  expect(boss.props.mono).toBe(true)
+  expect(boss.props.borderStyle).toBeUndefined()
+  expect(linesOf(boss)[1]).toBe(cardLine(`${'x'.repeat(91)}…`, 96))
+})
+
+test('B-264 row 2: width 40, a 121-character report is cut with U+2026 and stays on the grid', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  await bossMessage($, h, 'x'.repeat(121))
+
+  const boss = bossOf(await drawTree($, 40))
+  expect(boss.props.mono).toBe(true)
+  expect(boss.props.borderStyle).toBeUndefined()
+  expect(linesOf(boss)[1]).toBe(cardLine(`${'x'.repeat(35)}…`, 40))
+})
+
+test('B-264 row 3: width 96, a 120-character report is not cut and stays on the grid', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  await bossMessage($, h, 'x'.repeat(120))
+
+  const boss = bossOf(await drawTree($, 96))
+  expect(boss.props.mono).toBe(true)
+  expect(linesOf(boss)[1]).toBe(cardLine(`${'x'.repeat(91)}…`, 96))
+})
+
+test('B-264 row 4: width 96, an emoji first in a long report still falls back to the bordered box', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  await bossMessage($, h, '\u{1F680}' + 'x'.repeat(130))
+
+  const boss = bossOf(await drawTree($, 96))
+  expect(boss.props.borderStyle).toBe('round')
+})
+
+test('B-264 row 5: width 96, a report with an ellipsis of its own ("wait… done") still falls back', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  await bossMessage($, h, 'wait… done')
+
+  const boss = bossOf(await drawTree($, 96))
+  expect(boss.props.borderStyle).toBe('round')
+})
+
+// B-285: the trailing U+2026 is exempt from the cell-text check only when the
+// snippet function cut the report at 120 code points. A short report that ends
+// with its own "…" is not exempt and falls back to the bordered box.
+test('B-285 row 1: width 96, a short report ending in an ellipsis ("wait…") falls back to the bordered box', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  await bossMessage($, h, 'wait…')
+
+  const boss = bossOf(await drawTree($, 96))
+  expect(boss.props.borderStyle).toBe('round')
+  expect(boss.props.mono).toBeUndefined()
+})
+
+test('B-285 row 2: width 96, a report cut by the snippet at 120 code points (ends in U+2026) stays on the grid', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  await bossMessage($, h, 'x'.repeat(200))
+
+  const boss = bossOf(await drawTree($, 96))
+  expect(boss.props.mono).toBe(true)
+  expect(boss.props.borderStyle).toBeUndefined()
+  expect(linesOf(boss)[1]).toBe(cardLine(`${'x'.repeat(91)}…`, 96))
+})
+
+// B-286: a Boss report with empty text, drawn in the fallback (8 columns), has
+// no " · " separator after the status.
+test('B-286 row 1: width 8, an empty report in the fallback draws no dangling " · "', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  await bossMessage($, h, '')
+
+  const boss = bossOf(await drawTree($, 8))
+  expect(boss.props.borderStyle).toBe('round')
+  expect(textOf(boss)).toBe('Boss idle')
 })
 
 // Scenario: The Boss card is on the grid from 9 columns; at 8 it falls back.

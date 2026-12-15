@@ -234,7 +234,7 @@ function bossCardView(columns: number, card: AgentCard): CardView {
     fallbackLead: status,
     description: { grid: '', fallback: '' },
     message: messageText === undefined ? undefined : { dir: message?.dir ?? 'down', text: messageText },
-    cellFields: messageText === undefined ? [name] : [name, messageText],
+    cellFields: messageText === undefined ? [name] : [name, Array.from(messageText).length === SNIPPET && messageText.endsWith('…') ? messageText.slice(0, -1) : messageText],
   }
 }
 
@@ -721,7 +721,7 @@ export const register: Register = (on, options) => {
   // Track counts only for the current millisecond so memory stays bounded while
   // keeping true clock timestamps on messages, finishedAt, and delivery timers.
   let lastStampAt = -Infinity
-  let backwardSeq = 0
+  let nextSeq = 0
   const sameMsCounts = new Map<string, number>()
   const nextMessageSeq = (key: string, at: number | undefined): number | undefined => {
     if (at === undefined) return undefined
@@ -729,45 +729,47 @@ export const register: Register = (on, options) => {
       lastStampAt = at
       sameMsCounts.clear()
     } else if (at < lastStampAt) {
-      backwardSeq += 1
-      return backwardSeq
+      nextSeq += 1
+      return nextSeq
     }
     const count = sameMsCounts.get(key) ?? 0
     sameMsCounts.set(key, count + 1)
-    return count === 0 ? undefined : count
+    if (count === 0) return undefined
+    nextSeq += 1
+    return nextSeq
   }
   const flashes = new Map<RenderSurface, Map<string, string>>()
 
   on('session.measure', async ($, e, next) => {
-    await usage.measure({
+    await optional(() => usage.measure({
       now: () => $.clock.now(),
       every: (ms, fn) => $.clock.every(ms, fn),
       invalidate: () => $.ui.invalidate('ui.render'),
       usage: () => $.session.usage(),
       resolve: input => $.ui.resolve(input),
-    }, e)
+    }, e))
     return next(e)
   })
 
   on('ui.message', { component: 'Pane', element: 'usage-motion' }, async ($, e, next) => {
-    await usage.message({
+    await optional(async () => usage.message({
       now: () => $.clock.now(),
       every: (ms, fn) => $.clock.every(ms, fn),
       invalidate: () => $.ui.invalidate('ui.render'),
       usage: () => $.session.usage(),
       resolve: input => $.ui.resolve(input),
-    }, e)
+    }, e))
     return next(e)
   })
 
-  on('ui.fault', { component: 'Pane', element: 'usage-motion' }, ($, e, next) => {
-    usage.fault({
+  on('ui.fault', { component: 'Pane', element: 'usage-motion' }, async ($, e, next) => {
+    await optional(async () => usage.fault({
       now: () => $.clock.now(),
       every: (ms, fn) => $.clock.every(ms, fn),
       invalidate: () => $.ui.invalidate('ui.render'),
       usage: () => $.session.usage(),
       resolve: input => $.ui.resolve(input),
-    }, e)
+    }, e))
     return next(e)
   })
 
@@ -866,13 +868,13 @@ export const register: Register = (on, options) => {
   })
 
   on('classic.CwdChanged', async ($, e, next) => {
-    await worktree.cwdChanged({
+    await optional(async () => worktree.cwdChanged({
       cwd: () => $.session.cwd(),
       agents: () => $.agent.list(),
       list: input => $.vcs.list(input),
       detect: input => $.vcs.detect(input),
       invalidate: () => $.ui.invalidate('ui.render'),
-    }, e)
+    }, e))
     return next(e)
   })
 
@@ -940,7 +942,7 @@ export const register: Register = (on, options) => {
   })
 
   on('turn.start', async ($, e, next) => {
-    if (e.agentId === undefined) await update($, bossWorking, (): boolean => true)
+    if (e.agentId === undefined) await optional(() => update($, bossWorking, (): boolean => true))
 
     const result = await next(e)
     try {
@@ -991,97 +993,146 @@ export const register: Register = (on, options) => {
 
   on('tool.call', { tool: 'TaskCreate' }, async ($, e, next) => {
     const result = await next(e)
-    if (e.agentId === undefined && !('deny' in result) && !result.isError) {
-      const task = typeof result.result === 'object' && result.result !== null && 'task' in result.result
-        ? (result.result as { task?: { subject?: unknown } }).task
-        : undefined
-      const subject = typeof task?.subject === 'string' && task.subject.trim()
-        ? task.subject
-        : str(e.subject)
-      if (subject) {
-        let updatedGraph: PipelineGraph | undefined
-        await update($, pipeline, current => {
-          updatedGraph = recordTaskCreate(current, subject)
-          return updatedGraph
-        })
-        if (updatedGraph) {
-          const synced = updatedGraph
-          await changeNodes($, nodes => nodes.map(node => syncNodeAttempt(node, synced)))
+    await optional(async () => {
+      if (e.agentId === undefined && !('deny' in result) && !result.isError) {
+        const task = typeof result.result === 'object' && result.result !== null && 'task' in result.result
+          ? (result.result as { task?: { subject?: unknown } }).task
+          : undefined
+        const subject = typeof task?.subject === 'string' && task.subject.trim()
+          ? task.subject
+          : str(e.subject)
+        if (subject) {
+          let updatedGraph: PipelineGraph | undefined
+          await update($, pipeline, current => {
+            updatedGraph = recordTaskCreate(current, subject)
+            return updatedGraph
+          })
+          if (updatedGraph) {
+            const synced = updatedGraph
+            await changeNodes($, nodes => nodes.map(node => syncNodeAttempt(node, synced)))
+          }
+          $.ui.invalidate('ui.render')
         }
-        $.ui.invalidate('ui.render')
       }
-    }
+    })
 
     return result
   })
 
   on('agent.spawn', async ($, e, next) => {
     const result = await next(e)
-    const { agentId } = result
-    const bossSpawn = agentId !== undefined && e.parentAgentId === undefined && e.isTeammate === undefined && e.workflow === undefined
-    let spawnSeq: number | undefined
-    if (bossSpawn && e.fork !== true && str(e.subagentType) !== 'fork') {
-      try {
-        await update($, advisor, s => {
-          const nextAdvisor = recordMainSpawn(ensureAdvisor(s), str(e.subagentType))
-          spawnSeq = nextAdvisor.mainSpawnSeq
-          return nextAdvisor
-        })
-      } catch {}
-    }
-
-    if (typeof agentId === 'string' && e.isTeammate === undefined && e.workflow === undefined) {
-      const text = snippet(str(e.prompt))
-      const at = await optional(() => $.clock.now())
-      const seq = nextMessageSeq(`${agentId}:down`, at)
-      const message: AgentMessage = {
-        dir: 'down',
-        text,
-        ...(at === undefined ? {} : { at }),
-        ...(seq === undefined ? {} : { seq }),
-      }
-
-      let spawnMeta: NodeSpawnMeta = { isSpecialist: false }
-      let spawnRev = 0
-      let spawnTracked = false
-      await update($, pipeline, current => {
-        const nextPipeline = recordAgentSpawn(current, {
-          agentId,
-          ...(typeof e.parentAgentId === 'string' ? { parentAgentId: e.parentAgentId } : {}),
-          subagentType: str(e.subagentType),
-          ...(typeof e.name === 'string' ? { name: e.name } : {}),
-          description: str(e.description),
-          ...(typeof e.resume?.agentId === 'string' ? { resumeAgentId: e.resume.agentId } : {}),
-        })
-        spawnMeta = nextPipeline.nodeMeta
-        spawnRev = nextPipeline.graph.rev
-        spawnTracked = nextPipeline.graph.attempts[agentId] !== undefined || findRoleByAgentId(nextPipeline.graph, agentId) !== undefined
-        return nextPipeline.graph
-      })
-
-      if (bossSpawn && spawnSeq !== undefined && spawnMeta.settled !== undefined) {
-        const targetSeq = spawnSeq
+    await optional(async () => {
+      const { agentId } = result
+      const bossSpawn = agentId !== undefined && e.parentAgentId === undefined && e.isTeammate === undefined && e.workflow === undefined
+      let spawnSeq: number | undefined
+      if (bossSpawn && e.fork !== true && str(e.subagentType) !== 'fork') {
         try {
-          await update($, advisor, s => restampLeadReport(ensureAdvisor(s), agentId, targetSeq))
+          await update($, advisor, s => {
+            const nextAdvisor = recordMainSpawn(ensureAdvisor(s), str(e.subagentType))
+            spawnSeq = nextAdvisor.mainSpawnSeq
+            return nextAdvisor
+          })
         } catch {}
       }
 
-      const resuming = typeof e.resume?.agentId === 'string'
-      let spawnSettled = false
-      await changeNodes($, previous => {
-        const existing = previous.find(node => node.id === agentId)
-        if (existing === undefined) {
-          spawnSettled = spawnMeta.settled !== undefined
-          return [
-            ...previous,
-            {
-              id: agentId,
-              ...(typeof e.parentAgentId === 'string' ? { parentId: e.parentAgentId } : {}),
-              type: str(e.subagentType),
-              ...(typeof e.name === 'string' ? { name: e.name } : {}),
-              label: str(e.description),
-              status: spawnMeta.settled?.status ?? 'running',
-              message,
+      if (typeof agentId === 'string' && e.isTeammate === undefined && e.workflow === undefined) {
+        const text = snippet(str(e.prompt))
+        const at = await optional(() => $.clock.now())
+        const seq = nextMessageSeq(`${agentId}:down`, at)
+        const message: AgentMessage = {
+          dir: 'down',
+          text,
+          ...(at === undefined ? {} : { at }),
+          ...(seq === undefined ? {} : { seq }),
+        }
+
+        let spawnMeta: NodeSpawnMeta = { isSpecialist: false }
+        let spawnRev = 0
+        let spawnTracked = false
+        await update($, pipeline, current => {
+          const nextPipeline = recordAgentSpawn(current, {
+            agentId,
+            ...(typeof e.parentAgentId === 'string' ? { parentAgentId: e.parentAgentId } : {}),
+            subagentType: str(e.subagentType),
+            ...(typeof e.name === 'string' ? { name: e.name } : {}),
+            description: str(e.description),
+            ...(typeof e.resume?.agentId === 'string' ? { resumeAgentId: e.resume.agentId } : {}),
+          })
+          spawnMeta = nextPipeline.nodeMeta
+          spawnRev = nextPipeline.graph.rev
+          spawnTracked = nextPipeline.graph.attempts[agentId] !== undefined || findRoleByAgentId(nextPipeline.graph, agentId) !== undefined
+          return nextPipeline.graph
+        })
+
+        if (bossSpawn && spawnSeq !== undefined && spawnMeta.settled !== undefined) {
+          const targetSeq = spawnSeq
+          try {
+            await update($, advisor, s => restampLeadReport(ensureAdvisor(s), agentId, targetSeq))
+          } catch {}
+        }
+
+        const resuming = typeof e.resume?.agentId === 'string'
+        let spawnSettled = false
+        await changeNodes($, previous => {
+          const existing = previous.find(node => node.id === agentId)
+          if (existing === undefined) {
+            spawnSettled = spawnMeta.settled !== undefined
+            return [
+              ...previous,
+              {
+                id: agentId,
+                ...(typeof e.parentAgentId === 'string' ? { parentId: e.parentAgentId } : {}),
+                type: str(e.subagentType),
+                ...(typeof e.name === 'string' ? { name: e.name } : {}),
+                label: str(e.description),
+                status: spawnMeta.settled?.status ?? 'running',
+                message,
+                ...(at === undefined ? { received: message } : {}),
+                isSpecialist: spawnMeta.isSpecialist,
+                ...(spawnMeta.sliceId !== undefined ? { sliceId: spawnMeta.sliceId } : {}),
+                ...(spawnMeta.assignment !== undefined ? { assignment: spawnMeta.assignment } : {}),
+                ...(spawnMeta.attemptNumber !== undefined ? { attemptNumber: spawnMeta.attemptNumber } : {}),
+                ...(spawnMeta.sliceMismatch !== undefined ? { sliceMismatch: spawnMeta.sliceMismatch } : {}),
+                ...(spawnMeta.roleStatus !== undefined ? { roleStatus: spawnMeta.roleStatus } : {}),
+                graphRev: spawnRev,
+              },
+            ]
+          }
+
+          // A tracked agent that reads finished with no report applied has lost its report: it runs again.
+          spawnSettled = spawnMeta.settled !== undefined || (!resuming && FINISHED_NODE_STATUSES.has(existing.status) && !spawnTracked)
+          return previous.map(node => {
+            if (node.id !== agentId) return node
+            if (spawnSettled) {
+              const { roleStatus: _prevRoleStatus, sliceMismatch: _prevMismatch, provisional: _provisional, ...rest } = node
+              return {
+                ...rest,
+                ...(typeof e.parentAgentId === 'string' ? { parentId: e.parentAgentId } : {}),
+                type: str(e.subagentType),
+                ...(typeof e.name === 'string' ? { name: e.name } : {}),
+                label: str(e.description),
+                status: FINISHED_NODE_STATUSES.has(node.status) ? node.status : spawnMeta.settled?.status ?? node.status,
+                isSpecialist: spawnMeta.isSpecialist,
+                ...(spawnMeta.sliceId !== undefined ? { sliceId: spawnMeta.sliceId } : {}),
+                ...(spawnMeta.assignment !== undefined ? { assignment: spawnMeta.assignment } : {}),
+                ...(spawnMeta.attemptNumber !== undefined ? { attemptNumber: spawnMeta.attemptNumber } : {}),
+                ...(spawnMeta.sliceMismatch !== undefined ? { sliceMismatch: spawnMeta.sliceMismatch } : {}),
+                graphRev: spawnRev,
+              }
+            }
+            const { roleStatus: _prevRoleStatus, sliceMismatch: _prevMismatch, provisional: _provisional, ...rest } = node
+            return {
+              ...rest,
+              ...(node.provisional === true
+                ? {
+                  ...(typeof e.parentAgentId === 'string' ? { parentId: e.parentAgentId } : {}),
+                  type: str(e.subagentType),
+                  ...(typeof e.name === 'string' ? { name: e.name } : {}),
+                  label: str(e.description),
+                }
+                : {}),
+              status: 'running',
+              ...(text ? { message } : {}),
               ...(at === undefined ? { received: message } : {}),
               isSpecialist: spawnMeta.isSpecialist,
               ...(spawnMeta.sliceId !== undefined ? { sliceId: spawnMeta.sliceId } : {}),
@@ -1090,71 +1141,26 @@ export const register: Register = (on, options) => {
               ...(spawnMeta.sliceMismatch !== undefined ? { sliceMismatch: spawnMeta.sliceMismatch } : {}),
               ...(spawnMeta.roleStatus !== undefined ? { roleStatus: spawnMeta.roleStatus } : {}),
               graphRev: spawnRev,
-            },
-          ]
-        }
-
-        // A tracked agent that reads finished with no report applied has lost its report: it runs again.
-        spawnSettled = spawnMeta.settled !== undefined || (!resuming && FINISHED_NODE_STATUSES.has(existing.status) && !spawnTracked)
-        return previous.map(node => {
-          if (node.id !== agentId) return node
-          if (spawnSettled) {
-            const { roleStatus: _prevRoleStatus, sliceMismatch: _prevMismatch, provisional: _provisional, ...rest } = node
-            return {
-              ...rest,
-              ...(typeof e.parentAgentId === 'string' ? { parentId: e.parentAgentId } : {}),
-              type: str(e.subagentType),
-              ...(typeof e.name === 'string' ? { name: e.name } : {}),
-              label: str(e.description),
-              status: FINISHED_NODE_STATUSES.has(node.status) ? node.status : spawnMeta.settled?.status ?? node.status,
-              isSpecialist: spawnMeta.isSpecialist,
-              ...(spawnMeta.sliceId !== undefined ? { sliceId: spawnMeta.sliceId } : {}),
-              ...(spawnMeta.assignment !== undefined ? { assignment: spawnMeta.assignment } : {}),
-              ...(spawnMeta.attemptNumber !== undefined ? { attemptNumber: spawnMeta.attemptNumber } : {}),
-              ...(spawnMeta.sliceMismatch !== undefined ? { sliceMismatch: spawnMeta.sliceMismatch } : {}),
-              graphRev: spawnRev,
             }
-          }
-          const { roleStatus: _prevRoleStatus, sliceMismatch: _prevMismatch, provisional: _provisional, ...rest } = node
-          return {
-            ...rest,
-            ...(node.provisional === true
-              ? {
-                ...(typeof e.parentAgentId === 'string' ? { parentId: e.parentAgentId } : {}),
-                type: str(e.subagentType),
-                ...(typeof e.name === 'string' ? { name: e.name } : {}),
-                label: str(e.description),
-              }
-              : {}),
-            status: 'running',
-            ...(text ? { message } : {}),
-            ...(at === undefined ? { received: message } : {}),
-            isSpecialist: spawnMeta.isSpecialist,
-            ...(spawnMeta.sliceId !== undefined ? { sliceId: spawnMeta.sliceId } : {}),
-            ...(spawnMeta.assignment !== undefined ? { assignment: spawnMeta.assignment } : {}),
-            ...(spawnMeta.attemptNumber !== undefined ? { attemptNumber: spawnMeta.attemptNumber } : {}),
-            ...(spawnMeta.sliceMismatch !== undefined ? { sliceMismatch: spawnMeta.sliceMismatch } : {}),
-            ...(spawnMeta.roleStatus !== undefined ? { roleStatus: spawnMeta.roleStatus } : {}),
-            graphRev: spawnRev,
-          }
+          })
+        }, at)
+        if (bossSpawn && !spawnSettled) {
+          await update($, bossAgents, tracked => (tracked.includes(agentId) ? tracked : [...tracked, agentId]))
+        }
+        await update($, droppedIds, ids => (ids.includes(agentId) ? ids.filter(id => id !== agentId) : ids))
+        await queueDeliveries($, flow)
+        await refreshExpiry($, flow)
+        await worktree.refresh({
+          cwd: () => $.session.cwd(),
+          agents: () => $.agent.list(),
+          list: input => $.vcs.list(input),
+          detect: input => $.vcs.detect(input),
+          invalidate: () => $.ui.invalidate('ui.render'),
         })
-      }, at)
-      if (bossSpawn && !spawnSettled) {
-        await update($, bossAgents, tracked => (tracked.includes(agentId) ? tracked : [...tracked, agentId]))
       }
-      await update($, droppedIds, ids => (ids.includes(agentId) ? ids.filter(id => id !== agentId) : ids))
-      await queueDeliveries($, flow)
-      await refreshExpiry($, flow)
-      await worktree.refresh({
-        cwd: () => $.session.cwd(),
-        agents: () => $.agent.list(),
-        list: input => $.vcs.list(input),
-        detect: input => $.vcs.detect(input),
-        invalidate: () => $.ui.invalidate('ui.render'),
-      })
-    }
 
-    $.ui.invalidate('ui.render')
+      $.ui.invalidate('ui.render')
+    })
     return result
   })
 

@@ -99,6 +99,9 @@ test('M9: promoteNoSlugRole merges unmatchedBlocked onto an existing plan role w
     text: 'BLOCKED: S99\nBLOCKED: S77',
   }).graph
 
+  // The takeover only applies to an active no-slug role, so re-mark cl-2's role running.
+  graph.roles['main|coding-lead#1']!.status = 'running'
+
   // TaskCreate promotes cl-2 onto the existing /r|slug|coding-lead role.
   graph = recordTaskCreate(graph, 'impl: /r | slug | coding-lead "cl-2"')
 

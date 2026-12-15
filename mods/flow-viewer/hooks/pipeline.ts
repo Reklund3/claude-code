@@ -105,6 +105,8 @@ export function ensureGraph(raw: PipelineGraph | undefined): PipelineGraph {
 
 export function sanitizeText(text: string): string {
   return text
+    .replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, '')
+    .replace(/\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g, '')
     .replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\u200b-\u200d\u2060-\u2064\ufeff]/g, '')
     .replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, ' ')
     .trim()
@@ -161,7 +163,7 @@ export function parseSlicePrefix(description: string): { sliceId: string; assign
 }
 
 export function parseFirstLineStatus(subagentType: string, text: string): string | undefined {
-  const rawFirst = (text.split('\n')[0] ?? '').replace(/^\uFEFF/, '').replace(/\r$/, '').trim()
+  const rawFirst = sanitizeText((text.split('\n')[0] ?? '').replace(/^\uFEFF/, '').replace(/\r$/, ''))
   if (!rawFirst) return undefined
 
   if (subagentType === 'architect' && /^STATUS:\s*\S/.test(rawFirst)) return rawFirst
@@ -170,7 +172,7 @@ export function parseFirstLineStatus(subagentType: string, text: string): string
 }
 
 export function parseSpecialistSliceLine(text: string): string | undefined {
-  const rawFirst = (text.split('\n')[0] ?? '').replace(/^\uFEFF/, '').replace(/\r$/, '').trim()
+  const rawFirst = sanitizeText((text.split('\n')[0] ?? '').replace(/^\uFEFF/, '').replace(/\r$/, ''))
   if (!rawFirst) return undefined
 
   const match = /^SLICE:\s*([^\s(]+)(?:\s*\([^)]*\))?(?:\s.*)?$/.exec(rawFirst)
@@ -215,7 +217,7 @@ export function parseUnfencedBlockedLines(text: string): string[] {
       }
     }
 
-    const match = /^[ \t]*(?:[-*]\s+)?BLOCKED:[ \t]*(.+)$/.exec(line)
+    const match = /^[ \t]*(?:[-*]\s+)?BLOCKED:[ \t]*(.+)$/.exec(sanitizeText(line))
     if (!match) continue
 
     const token = match[1]!.trim().match(/^([^\s,:;]+)/)?.[1]
@@ -450,7 +452,13 @@ function attachLeadToGraph(
       role.status = status
       delete role.statusText
       delete role.reported
-      if (status === 'running') delete role.unmatchedBlocked
+      if (status === 'running') {
+        delete role.unmatchedBlocked
+        for (const sliceKey of graph.sliceOrder) {
+          const slice = graph.slices[sliceKey]
+          if (slice && slice.roleKey === roleKey) slice.blocked = false
+        }
+      }
     }
     if (!plan.roleKeys.includes(roleKey)) plan.roleKeys.push(roleKey)
     return role
@@ -569,13 +577,14 @@ export function recordTaskCreate(raw: PipelineGraph, subject: string): PipelineG
   if (!parsed) return ensureGraph(raw)
 
   const graph = nextGraph(raw)
-  ensurePlan(graph, parsed.repo, parsed.slug)
+  if (isLeadType(parsed.subagentType)) ensurePlan(graph, parsed.repo, parsed.slug)
 
   // Check if a matching no-slug role was already spawned before TaskCreate (prefer exact name match)
   let matchedNoSlug: RoleRecord | undefined
   for (let i = graph.roleOrder.length - 1; i >= 0; i--) {
     const role = graph.roles[graph.roleOrder[i]!]
     if (!role || !role.noSlug || role.subagentType !== parsed.subagentType) continue
+    if (role.status !== undefined && role.status !== 'running') continue
     if (parsed.name && role.latestName === parsed.name) {
       matchedNoSlug = role
       break
@@ -585,6 +594,7 @@ export function recordTaskCreate(raw: PipelineGraph, subject: string): PipelineG
     for (let i = graph.roleOrder.length - 1; i >= 0; i--) {
       const role = graph.roles[graph.roleOrder[i]!]
       if (!role || !role.noSlug || role.subagentType !== parsed.subagentType) continue
+      if (role.status !== undefined && role.status !== 'running') continue
       if (parsed.name && role.latestName && role.latestName !== parsed.name) continue
       matchedNoSlug = role
       break

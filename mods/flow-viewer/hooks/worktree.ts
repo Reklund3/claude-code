@@ -37,6 +37,7 @@ type InternalState = {
   sessionListedRoot: string | undefined
   sessionMainRoot: string | undefined
   worktreeEntries: ReadonlyMap<string, { rawCwd: string; listedRoot: string }>
+  transientFailure?: boolean
 }
 
 // Single-cell characters whose terminal column width equals their UTF-16 length
@@ -190,7 +191,7 @@ async function resolveWorktreesInternal(
   if (normSessionCwd === undefined || sessionCwd === undefined) return empty
 
   const listed = await readOptional(() => ports.list({ path: sessionCwd }))
-  if (!Array.isArray(listed)) return empty
+  if (!Array.isArray(listed)) return { ...empty, transientFailure: true }
 
   const roots = uniqueGitRoots(listed)
   if (roots.length === 0) return empty
@@ -200,7 +201,9 @@ async function resolveWorktreesInternal(
 
   const sessionDetect = await readOptional(() => ports.detect({ path: sessionCwd }))
   const verifiedSession = verifiedCopy(sessionDetect, sessionListedRoot)
-  if (verifiedSession === undefined) return empty
+  if (verifiedSession === undefined) {
+    return sessionDetect === undefined ? { ...empty, transientFailure: true } : empty
+  }
 
   const worktrees = new Map<string, WorktreeInfo>()
   const worktreeEntries = new Map<string, { rawCwd: string; listedRoot: string }>()
@@ -511,6 +514,7 @@ export function createWorktree() {
     const next = await resolveWorktreesInternal(ports, sessionCwd, roster)
     if (run !== generation) return undefined
 
+    if (next.transientFailure && lastKey === key) lastKey = undefined
     return commit(next, ports)
   }
 

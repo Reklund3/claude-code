@@ -759,3 +759,92 @@ test('W-07 Monospaced and fallback truncation tiers, exact-fit boundaries, unest
     }),
   ).toBe('')
 })
+
+const SESSION_COPY = { vcs: 'git', root: '/repo', mainRoot: null, revision: null, branch: 'feat/recovered', defaultBranch: 'main', remote: null }
+
+test('B-287 row 1: a vcs.list rejection at session start is retried on the next turn.complete and the branch is then shown', async ($, on) => {
+  const h = worktreeHarness($, on)
+  h.listedCopies = [{ path: '/repo', vcs: 'git' }]
+  h.detectHandler = () => SESSION_COPY
+  let failNext = true
+  h.listHandler = () => {
+    if (failNext) {
+      failNext = false
+      throw new Error('vcs list transient failure')
+    }
+    return h.listedCopies.slice()
+  }
+
+  await start($)
+  const ui = await drawPane($, 'terminal', paneProps(50))
+  expect(textOf(findKey(await ui.drawn(), 'root-agent'))).not.toContain('feat/recovered')
+  const listAfterStart = h.listCalls.length
+
+  await completeTurn($, 't-1')
+  expect(h.listCalls.length).toBe(listAfterStart + 1)
+  expect(textOf(findKey(await ui.drawn(), 'root-agent'))).toContain(' · feat/recovered')
+
+  // Once recovered, the repo is cached: later reconciles re-detect but make no further vcs.list call.
+  const listAfterRecovery = h.listCalls.length
+  await completeTurn($, 't-2')
+  expect(h.listCalls.length).toBe(listAfterRecovery)
+  expect(textOf(findKey(await ui.drawn(), 'root-agent'))).toContain(' · feat/recovered')
+  await ui.unmount()
+})
+
+test('B-287 row 2: a vcs.detect that yields undefined for the session after a root is found is retried on the next turn.complete', async ($, on) => {
+  const h = worktreeHarness($, on)
+  h.listedCopies = [{ path: '/repo', vcs: 'git' }]
+  let detectFails = true
+  h.detectHandler = () => {
+    if (detectFails) {
+      detectFails = false
+      throw new Error('transient')
+    }
+    return SESSION_COPY
+  }
+
+  await start($)
+  const ui = await drawPane($, 'terminal', paneProps(50))
+  expect(h.detectCalls).toEqual(['/repo/app'])
+  expect(textOf(findKey(await ui.drawn(), 'root-agent'))).not.toContain('feat/recovered')
+
+  await completeTurn($, 't-1')
+  expect(h.detectCalls.length).toBe(2)
+  expect(textOf(findKey(await ui.drawn(), 'root-agent'))).toContain(' · feat/recovered')
+  await ui.unmount()
+})
+
+test('B-288 row 1: a genuine non-git repository (vcs.list returns []) makes zero further VCS calls on later turn.complete reconciles', async ($, on) => {
+  const h = worktreeHarness($, on)
+  h.listedCopies = []
+
+  await start($)
+  expect(h.listCalls).toEqual(['/repo/app'])
+  const listAfterStart = h.listCalls.length
+  const detectAfterStart = h.detectCalls.length
+
+  await completeTurn($, 't-1')
+  await completeTurn($, 't-2')
+  expect(h.listCalls.length).toBe(listAfterStart)
+  expect(h.detectCalls.length).toBe(detectAfterStart)
+
+  const ui = await drawPane($, 'terminal', paneProps(50))
+  expect(cardLines(findKey(await ui.drawn(), 'root-agent'))[0]).toMatch(/^╭─+ Boss ─+╮$/)
+  await ui.unmount()
+})
+
+test('B-288 row 2: a listing with no root matching the session cwd is cached and makes zero further VCS calls on later turn.complete reconciles', async ($, on) => {
+  const h = worktreeHarness($, on)
+  h.listedCopies = [{ path: '/elsewhere', vcs: 'git' }]
+
+  await start($)
+  expect(h.listCalls).toEqual(['/repo/app'])
+  const listAfterStart = h.listCalls.length
+  const detectAfterStart = h.detectCalls.length
+
+  await completeTurn($, 't-1')
+  await completeTurn($, 't-2')
+  expect(h.listCalls.length).toBe(listAfterStart)
+  expect(h.detectCalls.length).toBe(detectAfterStart)
+})

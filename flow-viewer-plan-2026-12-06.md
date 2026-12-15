@@ -258,7 +258,7 @@ The branch passes 1467 native tests across 45 files under `claude plugin test mo
 
 ## 8. Open risks
 
-Track host behavior in the [live checks](flow-viewer-later-phases-2026-12-06.md#live-checks) and code issues in the [open review findings](flow-viewer-review-2026-12-14.md).
+Track host behavior in the [live checks](flow-viewer-later-phases-2026-12-06.md#live-checks) and code issues in the open review findings (local notes, not in the repository).
 
 ## 9. Practices the skill recommends
 

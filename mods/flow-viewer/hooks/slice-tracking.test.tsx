@@ -378,7 +378,7 @@ test('B-69 Replacement lead on same slug attaches to existing slice nodes and co
 
   await eachSurface($, tree => {
     const s3 = textOf(findKey(tree, 'slice-/r|flow-viewer|coding-lead|S3'))
-    expect(s3).toContain('slice S3 · BLOCKED')
+    expect(s3).toContain('slice S3 · retried x2')
     expect(s3).toContain('#1 coder disp a1')
     expect(s3).toContain('#2 coder disp a2')
   })

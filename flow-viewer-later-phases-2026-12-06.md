@@ -1,6 +1,6 @@
 # Flow Viewer: remaining work
 
-See the [main plan](flow-viewer-plan-2026-12-06.md) for current behavior and the [review](flow-viewer-review-2026-12-14.md) for open defects. The earlier contracts and implementation history are available with `git show f9dab60:flow-viewer-later-phases-2026-12-06.md`.
+See the [main plan](flow-viewer-plan-2026-12-06.md) for current behavior. Open defects are tracked in local review notes that are not in the repository. The earlier contracts and implementation history are available with `git show f9dab60:flow-viewer-later-phases-2026-12-06.md`.
 
 ## Unstarted features
 
@@ -14,7 +14,7 @@ See the [main plan](flow-viewer-plan-2026-12-06.md) for current behavior and the
 - [ ] Run a three-phase request with `claude --agent boss --advisor opus`. Verify before-done and subagent markers. If a lead reports `BLOCKED:`, verify the blocked-slice marker takes priority. Run a control session with the advisor disabled and check for zero markers.
 - [ ] Record advisor event names and missing-result behavior. Check the host event shapes for `/clear`, `/resume`, `/branch`, and `/rewind`. Try `/btw` and `/subtask` while a BLOCKED report is held and check the next marker.
 - [ ] Count `agent.report` events for a lead run and a resume. Check whether a second report clears a held BLOCKED report.
-- [ ] Run the parked-lead probe in [M5](flow-viewer-review-2026-12-14.md#m5-idle-agents).
+- [ ] Run the parked-lead probe for M5 (idle agents). The probe is described in the local review notes.
 
 ### Worktree and usage
 

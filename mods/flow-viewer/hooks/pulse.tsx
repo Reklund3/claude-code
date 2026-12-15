@@ -51,6 +51,8 @@ export default function pulse(props: PulseProps, surface: Surface): RenderElemen
     current.notified = new Set(props.transits.filter(transit => current.notified.has(transit.id)).map(transit => transit.id))
   }
 
+  // ClientSurface.every runs until the returned cancel function is called or
+  // the Client instance unmounts (per claude-code ClientSurface types).
   const stop = () => {
     current.timer?.()
     delete current.timer
@@ -63,9 +65,13 @@ export default function pulse(props: PulseProps, surface: Surface): RenderElemen
   const flying = () => current.input.transits.some(transit => (current.ages.get(transit.id) ?? 0) < transit.durationMs)
   if (flying() && !current.timer) {
     current.timer = surface.every(FRAME_MS, () => {
+      if (surface.isMotionReduced) {
+        stop()
+        return
+      }
       for (const [id, age] of current.ages) current.ages.set(id, age + FRAME_MS)
       if (!flying()) stop()
-      if (surface.isWindowFocused && !surface.isMotionReduced) surface.setState({ pulse: current })
+      if (surface.isWindowFocused) surface.setState({ pulse: current })
     })
   } else if (!flying()) {
     stop()

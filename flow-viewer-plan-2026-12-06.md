@@ -7,7 +7,7 @@ See [phase history](#10-phase-scope) for what shipped and the [later-phases back
 - Glance question: (a) what is running now.
 - Location: `mods/flow-viewer/` in this repo.
 - Specialist dispatch descriptions start with the assigned slice ID. [Coding Lead](agents/coding-lead.md) · [Test Lead](agents/test-lead.md)
-- Tests: `mods/flow-viewer/hooks/register.test.tsx` (B-01 to B-19, B-39), `boss-row.test.tsx` and `boss-params.test.tsx` (B-20 to B-37). Phase three changes B-39 and adds B-38 and B-40 to B-60.
+- Tests: `mods/flow-viewer/tests/register.test.tsx` (B-01 to B-19, B-39), `boss-row.test.tsx` and `boss-params.test.tsx` (B-20 to B-37). Phase three changes B-39 and adds B-38 and B-40 to B-60.
 - Phase one: a slash command toggles the pane on and off. The command is `/agentflow-kenobi` (the last item in this list); the first design used /flow.
 - The phase-one pane shows two things: the current session's name, and the root agent's name. The root agent is this session's main agent.
 - The phase-one toggle keeps no stored flag. `/agentflow-kenobi` closes the pane if `$.ui.panes()` lists it and opens it otherwise. This stays correct after a close by the person (Ctrl+X then X, or Esc), after a hot reload, and after /clear or /resume. The pane is not saved to `$.store`.
@@ -193,7 +193,7 @@ Files:
 - `mods/flow-viewer/hooks/hooks.json`: `{ "modules": ["./register.tsx"] }`
 - `mods/flow-viewer/hooks/register.tsx`: the hooks
 - `mods/flow-viewer/types/index.d.ts`: the `PluginState` contract
-- `mods/flow-viewer/hooks/*.test.tsx`: run by `claude plugin test`
+- `mods/flow-viewer/tests/*.test.tsx`: run by `claude plugin test`
 - `mods/flow-viewer/tsconfig.json` and `mods/flow-viewer/.claude-plugin/types/`: written by the engine; gitignored and not tracked
 - `.gitignore`: ignores both
 - [Setup](SETUP.md#5-flow-viewer-dependencies) documents the plugin's pinned development dependencies.
@@ -229,7 +229,7 @@ The pane shows live agent cards and session-scoped plan, role, slice, and attemp
 
 ## 5. Behavioral contract
 
-The original agent-tree contract is B-38 to B-60 in the architect's report of 2026-12-09. The cap-specific assertions were retired when expiry replaced the cap. [B-80 to B-94](mods/flow-viewer/hooks/motion.test.tsx) cover native packet routing, timing, and fallbacks. B-93 checks the fault-handling helpers because the test kit does not expose the fault event for injection.
+The original agent-tree contract is B-38 to B-60 in the architect's report of 2026-12-09. The cap-specific assertions were retired when expiry replaced the cap. [B-80 to B-94](mods/flow-viewer/tests/motion.test.tsx) cover native packet routing, timing, and fallbacks. B-93 checks the fault-handling helpers because the test kit does not expose the fault event for injection.
 
 ## 6. Verification
 
@@ -296,7 +296,7 @@ Phase one:
 
 Phase two, round A:
 - The main loop's `turn.start` and `turn.complete` carry no `agentId`. A subagent's events do. The Boss card relies on this (B-25).
-- The test kit takes turn.start, turn.complete, agent.spawn and agent.report answers bare, and agent.list answers in { value } (`hooks/boss-row.test.tsx:104-136`, `hooks/boss-params.test.tsx:93-104`).
+- The test kit takes turn.start, turn.complete, agent.spawn and agent.report answers bare, and agent.list answers in { value } (`tests/boss-row.test.tsx`, `tests/boss-params.test.tsx`).
 - register(on, options) receives userConfig values with defaults filled in and validated (claude-code.d.ts:11518-11527), so the pane_columns fallback runs only for a value that reaches the module unusable. It is now 96, the same as the manifest default.
 - The dock grants at most 45% of the terminal's columns, with a 24-column minimum. A manually dragged width takes priority. A 96-column request needs at least 214 terminal columns to fit at 45% (claude-code.d.ts:11081-11093).
 

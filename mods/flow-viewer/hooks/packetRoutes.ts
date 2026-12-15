@@ -90,6 +90,27 @@ export function packetRoutes(topLevel: AgentNode[], children: Map<string, AgentN
   return routes
 }
 
+export function createRouteCache() {
+  let lastKey: string | undefined
+  let lastRoutes: PacketRoute[] = []
+
+  return function cachedRoutes(
+    nodes: readonly AgentNode[],
+    topLevel: AgentNode[],
+    children: Map<string, AgentNode[]>,
+  ): PacketRoute[] {
+    let key = ''
+    for (const node of nodes) {
+      const m = node.message
+      key += `${node.id}\0${node.parentId ?? ''}\0${node.type}\0${m?.dir ?? ''}\0${m?.at ?? ''}\0${m?.seq ?? ''}\n`
+    }
+    if (key === lastKey) return lastRoutes
+    lastKey = key
+    lastRoutes = packetRoutes(topLevel, children)
+    return lastRoutes
+  }
+}
+
 export function isPulseFault(e: Pick<UiFaultInput, 'requestId' | 'component' | 'element' | 'module'>, pane: string): boolean {
   return e.requestId === pane && e.component === 'Pane' && e.element.startsWith('pulse-') && e.module.endsWith('pulse.tsx')
 }

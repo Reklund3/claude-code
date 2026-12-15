@@ -23,7 +23,7 @@ import type { CardView, EffortView } from './agent-card'
 import { parseEffort } from './effort'
 import { modelName } from './model'
 import { normalizeRenderText } from './render-text'
-import { ARROW, CARD_ROWS, LANE, PAD, isPulseFault, nodeTree, overlayClock, packetOverlays, packetRoutes, subtreeSize } from './packetRoutes'
+import { ARROW, CARD_ROWS, LANE, PAD, createRouteCache, isPulseFault, nodeTree, overlayClock, packetOverlays, packetRoutes, subtreeSize } from './packetRoutes'
 import type { PacketRoute, PacketTransit } from './packetRoutes'
 import { boundDropped, expireFinished, expiryDimmed, finishedLifetime, stampFinished } from './expiry'
 import { createUsage } from './usage'
@@ -739,6 +739,7 @@ export const register: Register = (on, options) => {
     return nextSeq
   }
   const flashes = new Map<RenderSurface, Map<string, string>>()
+  const cachedRoutes = createRouteCache()
 
   on('session.measure', async ($, e, next) => {
     await optional(() => usage.measure({
@@ -1385,6 +1386,7 @@ export const register: Register = (on, options) => {
     const columns = e.props.bodyColumns
     const color = (type: string) => colors.get(type) ?? NO_AGENT_COLOR
     const flash = flashes.get(e.surface) ?? new Map<string, string>()
+    const overlayNow = overlayClock(packetFaulted, 'Client' in elements, now)
     const view: TreeView = {
       columns,
       children,
@@ -1395,7 +1397,9 @@ export const register: Register = (on, options) => {
         return info ? mapListedStatus(info.status) : node.status
       },
       color,
-      overlays: packetOverlays(packetRoutes(topLevel, children), overlayClock(packetFaulted, 'Client' in elements, now), color),
+      overlays: overlayNow === undefined
+        ? new Map<string, PacketTransit[]>()
+        : packetOverlays(cachedRoutes(nodes, topLevel, children), overlayNow, color),
       flash,
       dimmed: node => expiryDimmed(node, now, ttl),
       effort: node => {

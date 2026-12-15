@@ -62,6 +62,19 @@ export type PendingTaskSlug = {
   assignedAgentId?: string
 }
 
+export type EarlyReport = {
+  agentId: string
+  subagentType: string
+  parentAgentId?: string
+  status: 'completed' | 'failed' | 'stopped'
+  // At most 256 chars.
+  firstLine: string
+  // At most 32 tokens.
+  blocked: string[]
+  sliceLine?: string
+  at?: number
+}
+
 export type PipelineGraph = {
   plans: Record<string, PlanRecord>
   planOrder: string[]
@@ -73,6 +86,9 @@ export type PipelineGraph = {
   pendingTasks: PendingTaskSlug[]
   unresolvedSeq: number
   spawnSeq: number
+  // Oldest first; at most 16.
+  earlyReports: EarlyReport[]
+  rev: number
 }
 
 export type EffortValue = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | number
@@ -93,6 +109,9 @@ export type AgentNode = {
   attemptNumber?: number
   sliceMismatch?: string
   roleStatus?: string
+  graphRev?: number
+  // A card made by a report that arrived before its spawn; not drawn until the spawn fills it in.
+  provisional?: true
   effortSet?: EffortValue
   effortRan?: EffortValue
   // Raw model id, shortened when drawn.

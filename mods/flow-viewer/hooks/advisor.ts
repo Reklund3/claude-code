@@ -98,6 +98,12 @@ export function recordLeadReport(
   }
 }
 
+export function restampLeadReport(s: AdvisorState, agentId: string): AdvisorState {
+  const held = s.lastLeadReport
+  if (held === undefined || held.agentId !== agentId) return s
+  return { ...s, lastLeadReport: { ...held, mainSpawnSeq: s.mainSpawnSeq } }
+}
+
 export function isPersonPrompt(e: any, result: any): boolean {
   const kind = e?.origin?.kind
   if (kind !== 'composer' && kind !== 'bridge' && kind !== 'sdk') return false

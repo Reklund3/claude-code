@@ -341,6 +341,13 @@ test('B-67 and B-68 Unfenced BLOCKED stops a slice while fenced BLOCKED is ignor
   await taskCreate($, 'impl: /r | flow-viewer | test-lead "tl-1"')
   await spawn($, h, 'tl-1', { subagentType: 'test-lead', description: 'tests', name: 'tl-1' })
   await spawn($, h, 'tw-2', { subagentType: 'test-writer', parentAgentId: 'tl-1', description: 'T2: parser' })
+
+  // While the test lead runs, its role and slice are recorded and drawn.
+  await eachSurface($, tree => {
+    expect(textOf(findKey(tree, 'role-/r|flow-viewer|test-lead'))).toContain('test-lead "tl-1" · running')
+    expect(textOf(findKey(tree, 'slice-/r|flow-viewer|test-lead|T2'))).toContain('slice T2')
+  })
+
   await report($, 'tw-2', 'completed', 'SLICE: T2 (tw)', { subagentType: 'test-writer' })
   await report($, 'tl-1', 'completed', [
     'TEST-STATUS: READY',

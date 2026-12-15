@@ -1,6 +1,6 @@
 // Input-space tests for the flow-viewer card layout: B-220 (the drop-order table
 // of the bottom border for the unnamed coder) and B-226 (the unit-level input
-// space of the layout: the drop-order steps on a role card, the effort labels,
+// space of the layout: the drop-order steps on a role card, the level labels,
 // the message wrap, and the worktree title tiers).
 // Written before the new layout exists: a test that expects the new layout fails
 // on the border or the line it asserts until the layout is built.

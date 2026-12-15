@@ -40,18 +40,11 @@ test('M3: a lead reporting cleanly clears prior unmatchedBlocked without leaving
   graph = recordAgentReport(graph, { agentId: 'cl-1', subagentType: 'coding-lead', status: 'completed', text: 'BLOCKED: S99' }).graph
   expect(graph.roles['main|coding-lead#1']?.unmatchedBlocked).toEqual(['S99'])
 
-  graph = recordAgentSpawn(graph, {
-    agentId: 'cl-1',
-    subagentType: 'coding-lead',
-    name: 'cl-1',
-    description: 'implement',
-    resumeAgentId: 'cl-1',
-  }).graph
   graph = recordAgentReport(graph, { agentId: 'cl-1', subagentType: 'coding-lead', status: 'completed', text: 'All green' }).graph
   expect(graph.roles['main|coding-lead#1']?.unmatchedBlocked).toBeUndefined()
 })
 
-test('M3: a pre-resume clean report for a lead clears old blocked slices and unmatchedBlocked on resume', () => {
+test('M3: a clean report before the resume clears unmatchedBlocked, and the resume then clears the matched blocked slice', () => {
   let graph = emptyGraph()
   graph = recordAgentSpawn(graph, { agentId: 'cl-1', subagentType: 'coding-lead', name: 'cl-1', description: 'implement' }).graph
   graph = recordAgentSpawn(graph, { agentId: 'c-1', parentAgentId: 'cl-1', subagentType: 'coder', description: 'S1: parse' }).graph
@@ -62,8 +55,10 @@ test('M3: a pre-resume clean report for a lead clears old blocked slices and unm
     status: 'completed',
     text: 'BLOCKED: S1\nBLOCKED: S99',
   }).graph
-  // Resumed run reports cleanly before resume spawn arrives.
+  // Resumed run reports cleanly before resume spawn arrives; the report alone clears unmatchedBlocked.
   graph = recordAgentReport(graph, { agentId: 'cl-1', subagentType: 'coding-lead', status: 'completed', text: 'All green' }).graph
+  const roleKey = 'main|coding-lead#1'
+  expect(graph.roles[roleKey]?.unmatchedBlocked).toBeUndefined()
   graph = recordAgentSpawn(graph, {
     agentId: 'cl-1',
     subagentType: 'coding-lead',
@@ -72,7 +67,6 @@ test('M3: a pre-resume clean report for a lead clears old blocked slices and unm
     resumeAgentId: 'cl-1',
   }).graph
 
-  const roleKey = 'main|coding-lead#1'
   expect(graph.slices[`${roleKey}|S1`]?.blocked).toBe(false)
   expect(graph.roles[roleKey]?.unmatchedBlocked).toBeUndefined()
   expect(graph.roles[roleKey]?.status).toBe('completed')

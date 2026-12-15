@@ -147,9 +147,13 @@ test('B-237 unit 5: cloneGraph keeps earlyReports and rev without sharing the ar
   expect(source.earlyReports.length).toBe(1)
 })
 
-// B-237 unit 6: restampLeadReport is a function of pipeline.ts.
-test('B-237 unit 6: restampLeadReport is a function exported from pipeline.ts', () => {
-  expect(typeof restampLeadReport).toBe('function')
+// B-237 unit 6: restampLeadReport, exported from pipeline.ts, moves a held lead report to the current spawn sequence.
+test('B-237 unit 6: restampLeadReport exported from pipeline.ts restamps the held report of the same lead and leaves another lead\'s alone', () => {
+  const held = { agentId: 'a1', subagentType: 'coding-lead' as const, blocked: true, mainSpawnSeq: 4 }
+  const state = { markers: [], requestSeq: 0, mainSpawnSeq: 5, mainDispatched: [], lastLeadReport: held }
+
+  expect(restampLeadReport(state, 'a1', 5).lastLeadReport).toEqual({ ...held, mainSpawnSeq: 5 })
+  expect(restampLeadReport(state, 'other', 5)).toEqual(state)
 })
 
 // B-256 (units): a specialist's report that arrives before its lead exists is kept.

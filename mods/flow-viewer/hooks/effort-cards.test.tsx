@@ -34,7 +34,7 @@ import { LANE } from './packetRoutes'
 const PROVIDER = { plugin: 'engine', tier: 'core' }
 const T = 1_000_000
 
-// At 40 columns an agent card is 37 wide (35 inside), the Boss card 40 wide (38 inside).
+// At 40 columns an agent card is 38 wide (36 inside; depth 1 takes LANE = 2), the Boss card 40 wide (38 inside).
 const PANE = paneProps(40)
 const AGENT_WIDTH = 40 - LANE
 const BOSS_WIDTH = 40
@@ -512,7 +512,7 @@ test('B-181 A fallback agent card puts effort at the end of its first row only w
 // Scenario: The Boss card fallback shows effort between status and message  (B-182)
 test('B-182 The Boss card fallback shows effort between status and message', async ($, on) => {
   // The Boss card shows the session's agent type as its name; a name with a
-  // character outside the allowed set (Ω, as register.tsx:172 tests it) makes it a bordered Box, at a width where the
+  // character outside the allowed set (Ω, as isCellText in card-layout.ts tests it) makes it a bordered Box, at a width where the
   // segment " · high" fits whole.
   const h = harness($, on, 'RésuméΩ')
   await start($)
@@ -737,7 +737,7 @@ test('B-181 The configured-effort segment of a fallback agent card is dimmed', a
 // Scenario: the fallback segment appears at the exact width where it fits whole  (B-181)
 // The first row is "Résumé · architect · running" (6 + 22 characters) and the
 // segment " · high" 7: the room left is card width - 2 - 28, so the segment fits
-// from card width 37, which is 40 pane columns (depth 1 takes LANE = 3).
+// from card width 37, which is 39 pane columns (depth 1 takes LANE = 2).
 test('B-181 The segment shows at the exact width where it fits whole and not one column less', async ($, on) => {
   const h = harness($, on)
   await start($)

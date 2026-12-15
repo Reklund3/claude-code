@@ -28,8 +28,8 @@
 // Reading the pane: a grid card or the Boss card draws its border in its text, so
 // its bottom border is the last line of its text; a label is "dimmed" when the
 // text leaf that holds it sits under a Text whose `dimColor` is true (its own, or
-// the card's, as an expiring card dims whole). At 40 columns an agent card is 37
-// wide (35 inside), the Boss card 38 inside.
+// the card's, as an expiring card dims whole). At 40 columns an agent card is 38
+// wide (36 inside; depth 1 takes LANE = 2), the Boss card 40 wide (38 inside).
 import { expect, mock, test } from 'claude-code/testing'
 import { baseHarness, drawPane, eachSurface, elems, findKey, paneProps, start, textOf } from './harness'
 import { LANE } from './packetRoutes'
@@ -41,7 +41,7 @@ const PANE = paneProps(40)
 const AGENT_WIDTH = 40 - LANE
 const BOSS_WIDTH = 40
 // A pane wide enough for an agent card to keep its type, status and full model on
-// the bottom border: 60 columns, an agent card 57 wide (55 inside). At 37 wide
+// the bottom border: 60 columns, an agent card 58 wide (56 inside). At 38 wide
 // the status outranks the effort and the model drops before the type does, so
 // the model of a card shows only here.
 const WIDE = paneProps(60)
@@ -238,7 +238,7 @@ test('B-196 A card with no known model draws its border as the effort contract g
   await eachSurface($, (tree, surface) => {
     const at = `(${surface})`
     expect(`${at} a-1 ${bottomOf(cardOf(tree, 'a-1'))}`).toBe(`${at} a-1 ${bottomBorder(AGENT_WIDTH, 'architect · running')}`)
-    // At 37 wide `architect · running` and the label (`high`, `set high`) fit together.
+    // At 38 wide `architect · running` and the label (`high`, `set high`) fit together.
     expect(`${at} a-2 ${bottomOf(cardOf(tree, 'a-2'))}`).toBe(`${at} a-2 ${bottomBorder(AGENT_WIDTH, 'architect · running', 'high')}`)
     expect(`${at} a-3 ${bottomOf(cardOf(tree, 'a-3'))}`).toBe(`${at} a-3 ${bottomBorder(AGENT_WIDTH, 'architect · running', 'set high')}`)
     // The unnamed Boss is working while its children run, and retains its effort.
@@ -523,7 +523,7 @@ test('B-212 A fallback agent card puts the model before the effort, only when it
 
   // Wide enough for the first row ("Résumé · architect · running", 28 characters),
   // " · sonnet 5.5" (13) and " · high" (7): 50 columns of card (room 20); this
-  // card is 67 wide.
+  // card is 68 wide.
   await eachSurface($, (tree, surface) => {
     const at = `(${surface}) wide`
     const card = cardOf(tree, 'a-1')

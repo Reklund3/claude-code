@@ -665,6 +665,7 @@ test('Agent files are read once per type', async ($, on) => {
 
   const counts = new Map<string, number>()
   for (const path of h.reads.filter((p: string) => p.endsWith('/architect.md'))) counts.set(path, (counts.get(path) ?? 0) + 1)
+  expect(counts.size).toBeGreaterThan(0)
   const over = [...counts].filter(([, n]) => n > 1).map(([path, n]) => `${path} x${n}`)
   expect(`architect.md read more than once: ${over.length > 0 ? over.join(', ') : 'none'}`).toBe('architect.md read more than once: none')
 })

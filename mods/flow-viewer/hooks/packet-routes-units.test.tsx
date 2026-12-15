@@ -2,9 +2,12 @@
 // packet crosses. The route's own cells are (row 0, column 0) and then (row 1,
 // column c) for every c from 0 to ARROW; the expected cells are written from
 // LANE and ARROW, not from literal numbers, so a later change of the gutter
-// width does not need this file edited.
+// width does not need this file edited. One test draws the pane through
+// hooks/harness.ts to check those cells against the gutter the mod draws.
 import { expect, test } from 'claude-code/testing'
+import type { AgentInfo } from 'claude-code'
 import type { AgentNode } from '../types'
+import { baseHarness, eachSurface, findKey, start, textOf } from './harness'
 import { ARROW, LANE, PAD, nodeTree, packetRoutes } from './packetRoutes'
 
 const AT = 1_000_000
@@ -26,8 +29,46 @@ const ownCells = (id: string) => [
   ...Array.from({ length: ARROW + 1 }, (_, column) => ({ gutter: id, row: 1, column })),
 ]
 
-test('the gutter constants agree: ARROW leaves PAD columns before the card edge', () => {
-  expect(ARROW + PAD).toBe(LANE - 1)
+test('the drawn gutter is LANE wide and holds every cell of a route, the arrow in column ARROW', async ($, on) => {
+  const h = baseHarness($, on)
+  on('ui.status', () => ({ value: undefined }))
+  const agent: AgentInfo = {
+    id: 'a-1',
+    name: 'Architect',
+    description: 'Architect',
+    type: 'architect',
+    status: 'running',
+    kind: 'local_agent',
+    taskStatus: 'running',
+    label: 'Architect',
+    startTime: 0,
+    cwd: '/',
+    tokenCount: 0,
+    tokenSamples: [],
+    hasRow: true,
+  }
+  on('agent.list', () => ({ value: [agent] }))
+  await start($)
+  await h.run()
+  const cells = routesOf([node('a-1', { message: { dir: 'down', text: 'go', at: AT } })])[0]!.cells
+
+  await eachSurface($, (tree, surface) => {
+    const gutter = findKey(tree, 'gutter-a-1')
+    const lines = gutter === undefined ? [] : textOf(gutter).split('\n')
+    const at = `(${surface})`
+
+    expect(`${at} gutter lines = ${lines.length}`).toBe(`${at} gutter lines = 5`)
+    expect(lines.map(line => line.length)).toEqual(Array(5).fill(LANE))
+    for (const cell of cells) {
+      expect(`${at} cell row ${cell.row} column ${cell.column} drawn = ${(lines[cell.row] ?? '').length > cell.column}`)
+        .toBe(`${at} cell row ${cell.row} column ${cell.column} drawn = true`)
+    }
+    // Row 0 is the vertical line, row 1 the junction, the dashes and the marker.
+    expect(lines[0]![0]).toBe('│')
+    expect(lines[1]![0]).toBe('└')
+    expect(lines[1]![ARROW]).toBe(ARROW === 0 ? '└' : '─')
+    expect(lines[1]!.slice(ARROW + 1)).toBe(' '.repeat(PAD))
+  })
 })
 
 test('a lone top-level node with a message has the route (row 0, column 0) then (row 1, column 0..ARROW)', () => {

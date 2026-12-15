@@ -4,9 +4,10 @@
 // (`from './harness'`); `./harness.ts` would make `claude plugin validate` warn
 // TS5097.
 //
-// Only what the five test files had in common lives here: the constants, the
-// drawn-tree readers, the engine stubs every file registers, and the pane
-// drawing. What differs between the files stays in each file: the stubs for
+// What the test files in this folder have in common lives here (about 30 of them
+// import it): the constants, the drawn-tree readers, the engine stubs shared by
+// the files that draw the pane, and the pane drawing. What differs between the
+// files stays in each file: the stubs for
 // ui.status (the refusal differs), the turn and agent events, fs.read and
 // state.set, the agent and spawn/report helpers, and the card readers.
 //
@@ -35,7 +36,7 @@ export function paneProps(columns: number) {
 
 export const PANE_PROPS = paneProps(40)
 
-// The stubs beneath the mod that every test file registers the same way:
+// The stubs beneath the mod that each file calling baseHarness registers the same way:
 // session.start, classic.SessionStart, command.register, ui.open, ui.close,
 // ui.panes, session.id, session.info and session.model. `h` records what the mod called and
 // holds what the test lets the engine answer. Each file adds its own fields and

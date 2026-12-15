@@ -16,8 +16,8 @@
 //
 // Widths: a top-level agent card is the pane width less LANE (its gutter), and each
 // level of nesting takes LANE more. The tests ask for the pane width that gives the
-// contract's card width (53 for a top-level card of 50 columns, 56 for a coder
-// under its lead). The Boss card is as wide as the pane.
+// contract's card width (a 50-column card needs a pane of 52 columns when it is top-level
+// and 54 for a coder under its lead). The Boss card is as wide as the pane.
 import { expect, mock, test } from 'claude-code/testing'
 import { baseHarness, drawPane, eachSurface, elems, findKey, paneProps, start, textOf } from './harness'
 import { LANE } from './packetRoutes'

@@ -10,10 +10,10 @@
 // Covered:
 //   codepoints   - empty, ASCII, an astral emoji (one code point, length 2), mixed text,
 //                  a precomposed accented letter, a base letter plus combining mark.
-//   fallbackParts - every branch: no effort labels (model fits / does not fit / absent),
-//                  both fit (and the exact-room boundary), model fits but effort does not
-//                  fit beside it (effort alone), effort does not fit alone but the model
-//                  does (model alone), neither fits, model too long but effort fits,
+//   fallbackParts - every branch: no level label (model fits / does not fit / absent),
+//                  both fit (and the exact-room boundary), model fits but the level does not
+//                  fit beside it (level alone), the level does not fit alone but the model
+//                  does (model alone), neither fits, model too long but the level fits,
 //                  `ran` wins over `set`, and code-point (not UTF-16) room accounting.
 //   cardDrawable - nested: width >= 11 and every field is cell text, status ignored;
 //                  flat: width - 2 >= max(7, status.length), first field non-empty and
@@ -83,7 +83,7 @@ type PartsRow = {
 }
 
 const PARTS: PartsRow[] = [
-  // no effort labels: only the model segment, effort is always ''
+  // no level label: only the model segment, the `effort` part is always ''
   { name: 'no effort, model fits exactly (room 11)', view: {}, model: OPUS, room: 11, expected: { model: OPUS_SEG, effort: '' } },
   { name: 'no effort, model fits with room to spare (room 40)', view: {}, model: OPUS, room: 40, expected: { model: OPUS_SEG, effort: '' } },
   { name: 'no effort, model one short of fitting (room 10)', view: {}, model: OPUS, room: 10, expected: { model: '', effort: '' } },
@@ -99,13 +99,13 @@ const PARTS: PartsRow[] = [
   { name: 'ran wins over set, both fit (room 18)', view: { ran: 'high', set: 'max' }, model: OPUS, room: 18, expected: { model: OPUS_SEG, effort: RAN_SEG } },
   { name: 'emoji model counted by code point, both fit (room 11)', view: RAN_HIGH, model: EMOJI, room: 11, expected: { model: ' · 😀', effort: RAN_SEG } },
 
-  // model fits but effort does not fit beside it: effort alone gets the whole room
+  // model fits but the level does not fit beside it: the level alone gets the whole room
   { name: 'effort alone when beside the model it is one short (room 17)', view: RAN_HIGH, model: OPUS, room: 17, expected: { model: '', effort: RAN_SEG } },
   { name: 'effort alone, room exactly its own width (room 7)', view: RAN_HIGH, model: OPUS, room: 7, expected: { model: '', effort: RAN_SEG } },
   { name: 'set effort alone (room 21)', view: SET_HIGH, model: OPUS, room: 21, expected: { model: '', effort: SET_SEG } },
   { name: 'effort alone, emoji model one short (room 10)', view: RAN_HIGH, model: EMOJI, room: 10, expected: { model: '', effort: RAN_SEG } },
 
-  // model too long for the room, effort fits alone
+  // model too long for the room, the level fits alone
   { name: 'effort alone, model too long (room 7)', view: RAN_HIGH, model: LONG, room: 7, expected: { model: '', effort: RAN_SEG } },
   { name: 'effort alone, no model (room 7)', view: RAN_HIGH, model: undefined, room: 7, expected: { model: '', effort: RAN_SEG } },
 

@@ -114,7 +114,7 @@ function report($: any, agentId: string, status: string, text: string) {
 }
 
 // One main-loop model request (the kit's stream has no `.result`, so it is read
-// to its end); `effort` becomes the Boss card's "ran" effort.
+// to its end); `effort` becomes the Boss card's "ran" level ("high").
 async function step($: any, h: any, over: any = {}) {
   const index = h.stepCount
   h.stepCount += 1
@@ -167,13 +167,13 @@ function textsOf(node: any, text: string, out: any[] = []): any[] {
 // Scenario: The Boss card falls back to a bordered Box and draws its parts as
 // Texts in a fixed order.
 //
-// Part 1: the Boss's effort label is "set" (the configured effort of boss.md,
-// nothing has run). A "set" label and a fallback with room for its text cannot
+// Part 1: the Boss's level label is "set xhigh" (the configured effort of
+// boss.md, nothing has run). A "set" label and a fallback with room for its text cannot
 // meet today: the effort file is read only for an ASCII agent type
 // (register.tsx roleEffort), and an ASCII name is cell text, so the Boss falls
 // back only by narrowness (8 columns), where no segment fits. What is pinned:
 // the level Text is drawn, empty. At 30 columns the same session's grid card
-// shows the label is "set". The dimming of a "set" effort in the fallback
+// shows the label is "set xhigh". The dimming of a "set" level in the fallback
 // (dimColor true) is pinned in CC-01d, which reaches a fallback with room
 // through D2 (an emoji message); it is a separate row so that its failure does
 // not hide Part 2 below.
@@ -182,16 +182,16 @@ function textsOf(node: any, text: string, out: any[] = []): any[] {
 // cell text but is "established" ('·' is established), so the branch suffix can
 // be drawn: the session's agent type becomes "Bo·ss" and a step has run, so the
 // label is "ran". The Boss fallback never sets borderDimColor; the nested
-// fallback does (see CC-06). A "ran" effort is not dimmed (CC-01b).
+// fallback does (see CC-06). A "ran" level is not dimmed (CC-01b).
 //
-// D4 (changed here): a separator " · " goes between the status/effort and the
+// D4 (changed here): a separator " · " goes between the status/level and the
 // message. The coder has not fixed whether the separator is its own Text or is
 // the prefix of the message Text, so the message part is asserted on the full
-// flattened text and on the kids after the effort taken together.
+// flattened text and on the kids after the level taken together.
 //
 // Fix A (B-262, B-263): the fallback Box holds exactly one Text with
 // wrap 'truncate-end'; the parts are that Text's nested Text runs (the name
-// bold, the status, the branch dim, the model, the effort, the message), and the
+// bold, the status, the branch dim, the model, the level, the message), and the
 // runs carry no wrap prop.
 test('CC-01 Boss fallback structure: row Box, round border, Texts in order, " · " before the message', async ($, on) => {
   const h = harness($, on, { branch: 'feat/x' })
@@ -248,12 +248,12 @@ test('CC-01 Boss fallback structure: row Box, round border, Texts in order, " ·
   // 4. the model, a text with no props.
   expect(textOf(kids[3])).toBe(' · haiku 5.5')
   expect(propsOf(kids[3])).toEqual({})
-  // 5. the effort, a text with no props: no dimColor.
+  // 5. the level, a text with no props: no dimColor.
   expect(textOf(kids[4])).toBe(' · high')
   expect(propsOf(kids[4])).toEqual({})
   expect(propsOf(kids[4]).dimColor).toBeUndefined()
   // 6. D4 (changed): the separator and the message, as one Text or as two. Either
-  // way the kids after the effort read " · done text" and the last one is the
+  // way the kids after the level read " · done text" and the last one is the
   // message, truncated at the end.
   expect(kids.length).toBeGreaterThanOrEqual(6)
   expect(kids.slice(5).map((kid: any) => textOf(kid)).join('')).toBe(' · done text')
@@ -261,10 +261,17 @@ test('CC-01 Boss fallback structure: row Box, round border, Texts in order, " ·
   expect(textOf(last).endsWith('done text')).toBe(true)
   // The wrap prop moved to the one outer Text (Fix A); the run itself has none.
   expect(propsOf(last)).toEqual({})
+
+  // Narrow: at 26 columns the branch suffix and the model are dropped; the
+  // level and the message stay, in order.
+  const squeezed = bossOf(await drawTree($, 26))
+  expect(squeezed.props.borderStyle).toBe('round')
+  expect(textOf(squeezed)).toBe('Bo·ss idle · high · done text')
+  expect(elems(elems(squeezed)[0]).map(textOf)).toEqual(['Bo·ss', ' idle', ' · high', ' · done text'])
 })
 
-// Scenario: A "ran" effort in the Boss fallback is not dimmed (only a "set"
-// effort is; see CC-01d). Same setup as CC-01 Part 2.
+// Scenario: A "ran" level in the Boss fallback is not dimmed (only a "set"
+// level is; see CC-01d). Same setup as CC-01 Part 2.
 test('CC-01b Boss fallback with a "ran" effort draws it without dimColor', async ($, on) => {
   const h = harness($, on, { branch: 'feat/x' })
   h.mainModel = HAIKU
@@ -281,7 +288,7 @@ test('CC-01b Boss fallback with a "ran" effort draws it without dimColor', async
 })
 
 // Scenario: D4. A short message in the Boss fallback is set off from the status
-// by " · " (and from the effort, when one is shown).
+// by " · " (and from the level, when one is shown).
 test('CC-01c Boss fallback draws " · " between the status and a short message', async ($, on) => {
   const h = harness($, on)
   await start($)
@@ -295,10 +302,10 @@ test('CC-01c Boss fallback draws " · " between the status and a short message',
   expect(textOf(boss).endsWith(' · done text')).toBe(true)
 })
 
-// Scenario: D3, reached through D2. A "set" effort in the Boss fallback is
+// Scenario: D3, reached through D2. A "set" level in the Boss fallback is
 // dimmed. A "set" label needs the effort file, which register.tsx roleEffort
 // reads only for an ASCII agent type, and an ASCII Boss is on the grid unless
-// narrow (8 columns, where no effort segment fits). So the only route to a
+// narrow (8 columns, where no level segment fits). So the only route to a
 // fallback with room for the label is D2: an ASCII agent type ('boss') with a
 // message that is not cell text (an emoji) at 60 columns. This row is red until
 // D2 is applied (the Boss is still drawn on the grid, where no Text reads
@@ -318,7 +325,7 @@ test('CC-01d Boss fallback with a "set" effort draws it with dimColor true (depe
 })
 
 // Fix A, B-262: the fallback Box holds one Text, wrap 'truncate-end', whose
-// text is the row. Fixture F1: branch flow-viewer-mod, model haiku, effort xhigh
+// text is the row. Fixture F1: branch flow-viewer-mod, model haiku, level xhigh
 // ran (one step), an emoji message (not cell text, so the Boss falls back).
 // Each row is its own test; the structural checks come first.
 const MSG = '\u{1F680} I inserted the comment at line 1 of /repo/hooks/agent-card.tsx'
@@ -582,6 +589,7 @@ test('CC-04 Boss with a CJK report falls back to the bordered box (D2)', async (
   // D2 (changed): the bordered box, not the mono grid.
   expect(boss.props.borderStyle).toBe('round')
   expect(boss.props.mono).toBeUndefined()
+  expect(textOf(boss)).toBe('Boss idle · 日本語のレポート')
 })
 
 // Scenario: D2. An emoji message falls back the same way as CC-04.
@@ -593,6 +601,7 @@ test('CC-04b Boss with an emoji report falls back to the bordered box', async ($
   const boss = bossOf(await drawTree($, 20))
   expect(boss.props.borderStyle).toBe('round')
   expect(boss.props.mono).toBeUndefined()
+  expect(textOf(boss)).toBe('Boss idle · \u{1F680} shipped')
 })
 
 // Scenario: D2 leaves a plain ASCII message on the grid (passes before and
@@ -605,6 +614,20 @@ test('CC-04c Boss with an ASCII report stays on the grid', async ($, on) => {
   const boss = bossOf(await drawTree($, 20))
   expect(boss.props.mono).toBe(true)
   expect(boss.props.borderStyle).toBeUndefined()
+  expect(linesOf(boss)[1]).toBe(cardLine('done text', 20))
+})
+
+// Scenario: D2 with a message longer than the row. An ASCII message that does
+// not fit stays on the grid and is cut with U+2026.
+test('CC-04d Boss with a long ASCII report stays on the grid, cut to the row', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  await bossMessage($, h, 'y'.repeat(60))
+
+  const boss = bossOf(await drawTree($, 20))
+  expect(boss.props.mono).toBe(true)
+  expect(boss.props.borderStyle).toBeUndefined()
+  expect(linesOf(boss)[1]).toBe(cardLine(`${'y'.repeat(15)}…`, 20))
 })
 
 // Scenario: A report arrives at the Boss; for the arrival flash (550 ms on the

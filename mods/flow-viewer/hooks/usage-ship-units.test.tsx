@@ -1,8 +1,8 @@
 // Unit tests for shipImage (hooks/usage-ship.ts): the base64 RGBA the usage ship
-// is drawn from. The encoder inside it is not exported, so these tests pin its
-// observable output: the string must decode to exactly WIDTH x HEIGHT x 4 bytes
-// and must equal an independent encoding of those same bytes. A chunked encoder
-// that replaces the single spread call has to keep this output identical.
+// is drawn from. The string must decode to exactly WIDTH x HEIGHT x 4 bytes, must
+// equal an independent encoding of those same bytes, and its decoded pixels must
+// be the ship: transparent corners and the expected hull colours. encodeBase64,
+// the chunked encoder shipImage uses, is exported and tested directly below.
 import { expect, test } from 'claude-code/testing'
 import { encodeBase64, shipImage as drawShip } from './usage-ship'
 import type { Impact } from './usage-ship'
@@ -40,6 +40,20 @@ function decode(rgba: string): Uint8Array {
   return Uint8Array.from(binary, ch => ch.charCodeAt(0))
 }
 
+// The RGBA of the pixel at column x, row y of a decoded buffer.
+function pixel(bytes: Uint8Array, x: number, y: number): number[] {
+  const at = (y * WIDTH + x) * 4
+
+  return Array.from(bytes.subarray(at, at + 4))
+}
+
+const CORNERS: Array<[number, number]> = [[0, 0], [WIDTH - 1, 0], [0, HEIGHT - 1], [WIDTH - 1, HEIGHT - 1]]
+const CLEAR = [0, 0, 0, 0]
+
+// The hull is painted over a blue-to-light gradient along its length: the pixel
+// at the centre (40, 26) is the body, (36, 26) the tail and (45, 26) the nose.
+const IDLE_HULL = { centre: [193, 213, 253, 255], tail: [175, 201, 254, 255], nose: [216, 228, 253, 255] }
+
 // shipImage is typed as the ImageSource union; it always returns the raw-RGBA member.
 type Raw = { rgba: string; width: number; height: number }
 
@@ -75,10 +89,12 @@ for (const [name, percent, elapsed, impact] of INPUTS) {
     expect(decode(rgba)).toHaveLength(BYTES)
   })
 
-  test(`shipImage rgba for ${name} equals the reference encoding of its decoded bytes`, () => {
+  test(`shipImage rgba for ${name} equals the reference encoding of its decoded bytes, which leave the corners clear`, () => {
     const { rgba } = shipImage(percent, elapsed, impact)
+    const bytes = decode(rgba)
 
-    expect(rgba).toBe(referenceBase64(decode(rgba)))
+    expect(rgba).toBe(referenceBase64(bytes))
+    for (const [x, y] of CORNERS) expect(pixel(bytes, x, y)).toEqual(CLEAR)
   })
 
   test(`shipImage rgba for ${name} is the same on a second call`, () => {
@@ -93,8 +109,19 @@ test('shipImage rgba round-trips through atob and btoa with the bytes unchanged'
   expect(btoa(String.fromCharCode(...bytes))).toBe(rgba)
 })
 
-test('shipImage draws something: the decoded buffer is not all zero', () => {
-  expect(decode(shipImage(45, 0).rgba).some(byte => byte !== 0)).toBe(true)
+test('shipImage draws something: an idle ship has an opaque hull on clear surroundings', () => {
+  const bytes = decode(shipImage(45, 0).rgba)
+
+  expect(pixel(bytes, 40, 26)).toEqual(IDLE_HULL.centre)
+  expect(pixel(bytes, 36, 26)).toEqual(IDLE_HULL.tail)
+  expect(pixel(bytes, 45, 26)).toEqual(IDLE_HULL.nose)
+  for (const [x, y] of CORNERS) expect(pixel(bytes, x, y)).toEqual(CLEAR)
+})
+
+test('shipImage draws a failed ship at 100 percent split, with no hull at the centre', () => {
+  const bytes = decode(shipImage(100, 0).rgba)
+
+  expect(pixel(bytes, 40, 26)).toEqual(CLEAR)
 })
 
 // encodeBase64 is the chunked encoder shipImage uses. A single spread call

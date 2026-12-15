@@ -326,6 +326,9 @@ test('B-249 row 1: the 2 unassigned lead tasks stay and the settled tasks are th
   // 3 tasks of a non-lead type.
   for (let i = 1; i <= 3; i++) graph = recordTaskCreate(graph, `impl: /r | k${i} | coder "k-${i}"`)
 
+  expect(graph.planOrder).toHaveLength(22)
+  expect(Object.keys(graph.plans).some(k => k.includes('|k'))).toBe(false)
+
   const names = (g: any): string[] => g.pendingTasks.map((t: any) => t.name)
   expect(graph.pendingTasks).toHaveLength(25)
   expect(names(graph)).toEqual([

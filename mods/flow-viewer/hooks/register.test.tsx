@@ -3,9 +3,10 @@
 //
 // Written before the mod exists. `claude plugin test <folder>` loads the plugin
 // under test from its manifest (hooks/register.tsx through hooks/hooks.json),
-// so this file imports nothing of the mod. Each test hands the engine its own
-// `$` and an `on` whose hooks stand beneath the mod: they stand for the engine
-// and answer the calls the mod makes (`$.ui.open`, `$.ui.panes`, ...).
+// so this file imports only the constant LANE from the mod (./packetRoutes), for
+// the card widths. Each test hands the engine its own `$` and an `on` whose hooks
+// stand beneath the mod: they stand for the engine and answer the calls the mod
+// makes (`$.ui.open`, `$.ui.panes`, ...).
 //
 // Overrides of the contract in force here: the command is `agentflow-kenobi`
 // (the contract's "/flow"); the pane id and requestId stay `flow`; the title is
@@ -70,11 +71,21 @@ test('No pane exists when a process starts', async ($, on) => {
 // Scenario: Only the /agentflow-kenobi command opens the pane        (B-02)
 test('Only the /agentflow-kenobi command opens the pane', async ($, on) => {
   const h = harness($, on)
+  on('classic.PostModelSwitch', () => ({}))
+  on('turn.start', (_: any, e: any) => ({ turnId: e.turnId }))
+  on('prompt.submit', (_: any, e: any) => ({ text: e.text }))
 
   await start($)
-  await $.classic.SessionStart({ source: 'startup' })
+  for (const source of ['startup', 'clear', 'resume', 'fork'] as const) await $.classic.SessionStart({ source })
+  await start($)
+  await $.classic.PostModelSwitch({} as any)
+  await $.turn.start({ text: 'hello', turnId: 'turn-1' })
+  await $.prompt.submit({ text: 'hello', wait: false, origin: { kind: 'composer' } })
 
   expect(h.opens).toHaveLength(0)
+  expect(h.closes).toHaveLength(0)
+  expect(h.order).not.toContain('ui.open')
+  expect(h.panes.filter((p: any) => p.id === PANE_ID)).toHaveLength(0)
 })
 
 // Scenario: /agentflow-kenobi is registered at session start         (B-03)

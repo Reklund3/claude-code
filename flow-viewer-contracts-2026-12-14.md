@@ -517,13 +517,13 @@ Restored from the session transcript.
 - **This feature:** B-73 to B-75, B-95 to B-120, B-144, B-145, B-193 to B-195.
 
 **Definitions:**
-- **"Main is boss":** `classicAgentType || infoAgentType` equals `boss` (register.tsx:874).
+- **"Main is boss":** `classicAgentType || infoAgentType` equals `boss` (register.tsx:891).
 - **"Main spawned" / "a main dispatch":** an `agent.spawn` whose result has an `agentId`, with no `parentAgentId`, no `isTeammate`, no `workflow`, `fork !== true`, and `subagentType !== "fork"`. Resumes count.
 - **"Main has not spawned since":** `lastLeadReport.mainSpawnSeq === mainSpawnSeq`.
 - **"A lead report":** an `agent.report` where either of these holds:
   - the graph role for `agentId` is `coding-lead` or `test-lead`;
-  - there is no such role, the report is top-level, and its `subagentType` is a lead type (register.tsx:1079-1083).
-- **"The held BLOCKED report":** a lead report with an unfenced `BLOCKED:` line (pipeline.ts:165-209). A later lead report does **not** replace it when all of these hold:
+  - there is no such role, the report is top-level, and its `subagentType` is a lead type (register.tsx:1201-1204).
+- **"The held BLOCKED report":** a lead report with an unfenced `BLOCKED:` line (pipeline.ts:194-231). A later lead report does **not** replace it when all of these hold:
   - the held report is still current: main has not spawned since;
   - the new report comes from a different `agentId`;
   - the new report has no unfenced `BLOCKED:` line.
@@ -911,13 +911,13 @@ Feature: Flow viewer shows advisor markers
 | File | State at HEAD | Revision 5 change |
 |---|---|---|
 | `agents/boss.md` | No `color:` line (1-8). | None. |
-| `mods/flow-viewer/types/index.d.ts` | `advisor: AdvisorState` (110); `AdvisorReason`, `AdvisorMarker`, `AdvisorState` (116-135). | None. |
-| `mods/flow-viewer/hooks/advisor.ts` | Built. | `recordLeadReport` (83-96), `isPersonPrompt` (102), `addMarkers` (160-171). |
-| `mods/flow-viewer/hooks/register.tsx` | Built. | Fork guard around `recordMainSpawn` (988-990). |
-| `mods/flow-viewer/hooks/pipeline.ts` | Exports `ACTIVE_STATUSES` (62), `parseUnfencedBlockedLines` (165), `findRoleByAgentId` (258). | None. Section 5 is reported, not designed. |
+| `mods/flow-viewer/types/index.d.ts` | `advisor: AdvisorState` (134); `AdvisorReason`, `AdvisorMarker`, `AdvisorState` (140-159). | None. |
+| `mods/flow-viewer/hooks/advisor.ts` | Built. | `recordLeadReport` (83-99), `isPersonPrompt` (112), `addMarkers` (170-187). |
+| `mods/flow-viewer/hooks/register.tsx` | Built. | Fork guard around `recordMainSpawn` (1028-1036). |
+| `mods/flow-viewer/hooks/pipeline.ts` | Exports `ACTIVE_STATUSES` (69), `parseUnfencedBlockedLines` (194), `findRoleByAgentId` (303). | None. Section 5 is reported, not designed. |
 | `mods/flow-viewer/hooks/advisor-*.test.tsx` | 3 files. | Stale headers; B-95 row 16 label; the new and changed rows (2.8). |
 
-#### 2.2 Types (unchanged; types/index.d.ts:116-135)
+#### 2.2 Types (unchanged; types/index.d.ts:140-159)
 
 ```ts
 export type AdvisorReason = 'blocked-slice checkpoint (inferred)' | 'before-done checkpoint (inferred)' | 'unclassified'
@@ -936,7 +936,7 @@ export type AdvisorState = {
 - `MARKER_CAP = 200` (4). `emptyAdvisor` (14-16).
 - `ensureAdvisor` (40-73), with `readMarker` (22-38). Behaviour is B-144. A valid state comes back deep-equal.
 - `recordMainSpawn` (75-81): `mainSpawnSeq + 1`; adds the type to `mainDispatched` once.
-- **`recordLeadReport` (83-96). CHANGE (O-A).** Replace the body with:
+- **`recordLeadReport` (83-99). CHANGE (O-A).** Replace the body with:
   ```ts
   const blocked = parseUnfencedBlockedLines(report.text).length > 0
   const held = s.lastLeadReport
@@ -946,53 +946,53 @@ export type AdvisorState = {
   - The `held.mainSpawnSeq === s.mainSpawnSeq` clause is required. Without it, a stale BLOCKED report would block every later report from another lead.
   - "A new dispatch starts" means a main dispatch, which bumps `mainSpawnSeq` (forks excluded).
   - "The same lead" means the same `agentId`. A resumed lead keeps its id, but a resume is itself a dispatch.
-- **`isPersonPrompt` (98-104). CHANGE.** Line 102 becomes `if (isRecord(result) && result.drop !== undefined) return false`. Basis: index.d.ts:14343 (`drop?: undefined`) and 14353 (`drop: string`).
-- `startRequest` (106-112): `requestSeq + 1`; clears `mainDispatched` only when all work is finished.
-- `swapBound` (114-116): matches index.d.ts:17592-17604.
-- `resetConversation` (118-126):
+- **`isPersonPrompt` (108-114). CHANGE.** Line 112 becomes `if (isRecord(result) && result.drop !== undefined) return false`. Basis: index.d.ts:14343 (`drop?: undefined`) and 14353 (`drop: string`).
+- `startRequest` (116-122): `requestSeq + 1`; clears `mainDispatched` only when all work is finished.
+- `swapBound` (124-126): matches index.d.ts:17592-17604.
+- `resetConversation` (128-136):
   - `requestSeq + 1`;
   - `mainDispatched = []`;
   - deletes `lastLeadReport`;
   - removes markers whose loop is `main`;
   - keeps `mainSpawnSeq` and every other loop's markers.
-- `advisorUses` (128-131): entries whose `name` is exactly `advisor`.
-- `allFinished` (133-138): the three clauses at 134, 135 and 136.
-- `classifyAdvisor` (140-158):
-  1. A loop other than `main`, or a main loop that is not boss, gives unclassified (148).
-  2. **Blocked-slice first** (150), per boss.md:124.
-  3. Then before-done (151-156), per boss.md:125: all work is finished and `mainDispatched` includes one of architect, test-lead, coding-lead or coder.
-  4. Otherwise unclassified (157).
-- **`addMarkers` (160-171). CHANGE (B-195).**
-  - The key stays `loop + '\u0000' + id` (161; settled, B-100 and B-112).
-  - On a seen key, `continue` (166) is replaced by: if the held marker has no `endedAt` and the incoming one has one, set `endedAt` on the held marker in place. Keep its reason, `turnId`, `stepIndex`, `requestSeq` and position.
+- `advisorUses` (138-141): entries whose `name` is exactly `advisor`.
+- `allFinished` (143-148): the three clauses at 144, 145 and 146.
+- `classifyAdvisor` (150-168):
+  1. A loop other than `main`, or a main loop that is not boss, gives unclassified (158).
+  2. **Blocked-slice first** (160), per boss.md:124.
+  3. Then before-done (161-166), per boss.md:125: all work is finished and `mainDispatched` includes one of architect, test-lead, coding-lead or coder.
+  4. Otherwise unclassified (167).
+- **`addMarkers` (170-187). CHANGE (B-195).**
+  - The key stays `loop + '\u0000' + id` (171; settled, B-100 and B-112).
+  - On a seen key, `continue` (181) is replaced by: if the held marker has no `endedAt` and the incoming one has one, set `endedAt` on the held marker in place. Keep its reason, `turnId`, `stepIndex`, `requestSeq` and position.
   - This holds whether the held copy was stored earlier or earlier in the same batch.
-  - Then append the unseen markers and keep the newest 200 (170).
-- `markerText` (173-178):
+  - Then append the unseen markers and keep the newest 200 (186).
+- `markerText` (189-194):
   - one marker: `advisor · <reason>`;
   - more: `advisor x<k> · <latest reason>`;
   - either form gets ` · no result` when the latest marker has no `endedAt`.
-- `advisorColor` (180-187): the first free `<c>_FOR_SUBAGENTS_ONLY` in the order at line 10, else `warning`.
+- `advisorColor` (196-203): the first free `<c>_FOR_SUBAGENTS_ONLY` in the order at line 10, else `warning`.
 
 #### 2.4 Hook integration (`register.tsx`, current lines)
 
-1. **Atom** at 93. **Shared reset helper** `resetAdvisorConversation` at 101-104.
-2. **`session.start`** (793-845): `update($, advisor, s => ensureAdvisor(s))` at 834-836, before `return next(e)` at 844. It never resets: it fires on every reload (index.d.ts:6758-6760), and `$.state` survives a reload (4916-4918).
-3. **`classic.SessionStart`** (847-862): calls the reset helper for sources `clear`, `resume` and `fork` (858; sources at index.d.ts:18352). `compact` and `startup` reset nothing.
-4. **`turn.step`**, the advisor hook (864-891):
-   - an async generator, `yield* next(e)` (865);
-   - `loop = e.agentId ?? 'main'` (873; index.d.ts:22077-22085);
-   - one reason per step (875); markers built at 876-885; `addMarkers` at 886; invalidate at 887.
-   - The effort `turn.step` hook (893-903) is separate.
-5. **`prompt.submit`** (905-915).
-6. **`session.load`** (917-925). It is needed because `classic.SessionStart` has no source for a rewind (index.d.ts:18352, 17563-17571, 6830-6837).
-7. **`agent.spawn`** (983-1055). **CHANGE.** Inside the condition at 986, keep the `bossAgents` add (987). Call `recordMainSpawn` (989) only when `e.fork !== true && str(e.subagentType) !== 'fork'`.
+1. **Atom** at 108. **Shared reset helper** `resetAdvisorConversation` at 115-118.
+2. **`session.start`** (776-842): `update($, advisor, s => ensureAdvisor(s))` at 834, before `return next(e)` at 841. It never resets: it fires on every reload (index.d.ts:6758-6760), and `$.state` survives a reload (4916-4918).
+3. **`classic.SessionStart`** (844-860): calls the reset helper for sources `clear`, `resume` and `fork` (856; sources at index.d.ts:18352). `compact` and `startup` reset nothing.
+4. **`turn.step`**, the advisor hook (881-908):
+   - an async generator, `yield* next(e)` (882);
+   - `loop = e.agentId ?? 'main'` (890; index.d.ts:22077-22085);
+   - one reason per step (892); markers built at 893-902; `addMarkers` at 903; invalidate at 904.
+   - The effort `turn.step` hook (910-920) is separate.
+5. **`prompt.submit`** (922-932).
+6. **`session.load`** (934-942). It is needed because `classic.SessionStart` has no source for a rewind (index.d.ts:18352, 17563-17571, 6830-6837).
+7. **`agent.spawn`** (1022-1165). **CHANGE.** Call `recordMainSpawn` (1031) under the guard at 1028, which requires `bossSpawn` (1026) and `e.fork !== true && str(e.subagentType) !== 'fork'`. Keep the `bossAgents` add (1148) under its own guard at 1147, `if (bossSpawn && !spawnSettled)`.
    - Both checks are declared: `fork` at index.d.ts:689, and the type `fork` at 615-616 and 648.
    - The type check also covers a kit that does not set `fork`.
    - A fork still enters `bossAgents`; see O-B.
-8. **`agent.report`** (1057-1117):
-   - removes the agent from `bossAgents` first (1058-1060);
-   - detects a lead report (1079-1083) and calls `recordLeadReport` (1084-1088);
-   - returns `result` (1116).
+8. **`agent.report`** (1167-1256):
+   - removes the agent from `bossAgents` first (1170-1172);
+   - detects a lead report (1201-1204) and calls `recordLeadReport` (1205-1209);
+   - returns `result` (1255).
 
 #### 2.5 Drawing (by symbol)
 

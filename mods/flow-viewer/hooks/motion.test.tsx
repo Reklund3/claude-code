@@ -38,8 +38,8 @@
 // with its row, column, glyph and colour, read in document order from the text
 // (newline starts a row).
 //
-// Tests marked "regression guard" pass before the motion exists; the rest need the
-// overlay and fail until it does.
+// Tests marked "regression guard" pin behavior that held before the overlay
+// existed and must still hold now that it draws; the rest need the overlay.
 import { expect, mock, test } from 'claude-code/testing'
 import {
   baseHarness,
@@ -459,7 +459,8 @@ test('B-83 A long route keeps its packet under 1.5 seconds', async ($, on) => {
 
 // ---- B-84 ----
 // Scenario: A finished message is not replayed
-// Regression guard: no Client is drawn today.
+// Regression guard: a message already older than its route draws no Client. A
+// message sent afterwards is the control: it does draw one.
 test('B-84 A finished message is not replayed', async ($, on) => {
   const { h, clock } = await world($, on, T - 5000)
   await spawn($, h, 'a-1')
@@ -481,12 +482,26 @@ test('B-84 A finished message is not replayed', async ($, on) => {
   const reloaded = await drawPane($, 'terminal')
   check(await reloaded.drawn(), 'after a hot reload')
   await reloaded.unmount()
+
+  // Control: a message sent now is drawn, so the "none" above is the finished
+  // message not being replayed, not a surface that draws no Client.
+  await spawn($, h, 'a-2')
+  const live = await drawPane($, 'terminal')
+  const tree = await live.drawn()
+  expect(clientsInBranch(tree, 'a-2')).toEqual(['Client:pulse-a-2'])
+  // a-2's route runs down a-1's line, so a-1's gutter holds a Client too; every
+  // transit any Client holds is a-2's, none is a-1's finished message.
+  const ids = clientKeys(tree).flatMap(key => findKey(tree, key).props.props.transits.map((t: any) => t.id as string))
+  expect(ids.length).toBeGreaterThan(0)
+  expect(ids.filter(id => !id.startsWith('a-2:'))).toEqual([])
+  await live.unmount()
 })
 
 // ---- B-85 ----
 // Scenario: A message without a timestamp does not move
-// Regression guard: no Client is drawn today. The state is written the way a
-// version of the mod without timestamps stored it.
+// Regression guard: a message with no "at" draws no Client. The state is written
+// the way a version of the mod without timestamps stored it. A message that keeps
+// its timestamp is the control: it does draw one.
 test('B-85 A message without a timestamp does not move', async ($, on) => {
   const { h } = await world($, on)
   // What the mod stores is rewritten beneath it, as the host would hand back
@@ -501,6 +516,11 @@ test('B-85 A message without a timestamp does not move', async ($, on) => {
   expect(gutterText(tree, 'a-1')).toEqual(RESTING_DOWN)
   expect(clientsInBranch(tree, 'a-1')).toEqual(['none'])
   expect(clientKeys(tree)).toEqual([])
+
+  // Control: with the timestamp kept, the same spawn draws a Client.
+  h.dropAt = false
+  await spawn($, h, 'a-2')
+  expect(clientsInBranch(await ui.drawn(), 'a-2')).toEqual(['Client:pulse-a-2'])
 })
 
 // ---- B-86 ----
@@ -596,7 +616,7 @@ test('B-89 Reduced motion shows the resting line', async ($, on) => {
 
 // ---- B-90 ----
 // Scenario: The motion setting off shows the resting line
-// Until plugin.json declares a `motion` setting the kit refuses the option.
+// plugin.json declares the `motion` setting; the test turns it off.
 test('B-90 The motion setting off shows the resting line', { options: { motion: false } }, async ($, on) => {
   const { h } = await world($, on)
   const ui = await drawPane($, 'terminal')
@@ -611,8 +631,8 @@ test('B-90 The motion setting off shows the resting line', { options: { motion: 
 
 // ---- B-91 ----
 // Scenario: A surface without Client shows the resting line
-// Regression guard: no Client is drawn today. `mobile` has no Client in its
-// element table.
+// Regression guard: `mobile` has no Client in its element table, so none is
+// drawn there even though a message is in flight.
 test('B-91 A surface without Client shows the resting line', async ($, on) => {
   const { h } = await world($, on)
   const ui = await drawPane($, 'mobile')
@@ -680,8 +700,8 @@ test('B-93 A failed overlay falls back to the resting line', () => {
 
 // ---- B-94 ----
 // Scenario: The resting gutter is unchanged
-// Regression guard: today the branch holds the gutter and the column and nothing
-// else; once the overlay lies over the gutter, its text stays the same.
+// Regression guard: the gutter's own text is the resting line whether or not
+// the overlay lies over it.
 test('B-94 The resting gutter is unchanged', async ($, on) => {
   const { h } = await world($, on)
 

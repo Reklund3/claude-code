@@ -219,7 +219,7 @@ B209_ROWS.forEach(({ listing, says, width, left, right }, at) => {
 // Scenario: The level labels are unchanged when a model is listed
 // Each row of B-178 (hooks/effort-params.test.tsx), with "model" "claude-sonnet-5-5"
 // added to the listing. The last row is included as given (architect's ruling: an
-// effort label exists though it does not fit, so the border is plain).
+// level label exists though it does not fit, so the border is plain).
 const CONFIGURED_AND_RAN = { effort: 'xhigh', lastRequest: { effort: 'high' } }
 const RAN_ONLY = (level: string) => ({ lastRequest: { effort: level } })
 const CONFIGURED_ONLY = { effort: 'high' }

@@ -180,5 +180,60 @@ run_gate "$state"
 why=""
 if check_allow; then record T20 ok; else record T20 bad "$why"; fi
 
+# T23: nested fences (~~~~ wrapping ``` with BLOCKED/GAP inside) are ignored,
+# and a 4-backtick Verification block with matching closer is accepted.
+t23_msg=$(mktemp)
+cat > "$t23_msg" <<'EOF'
+TEST-STATUS: READY
+
+~~~~markdown
+```
+BLOCKED: S1
+GAP: T1
+```
+~~~~
+
+## Verification
+
+````text
+1467 pass, 0 fail
+````
+EOF
+single T23 test-lead "$t23_msg" allow
+
+# T24: Verification fence opened with ~~~ and closed with ``` does not close -> deny R5.
+t24_msg=$(mktemp)
+cat > "$t24_msg" <<'EOF'
+TEST-STATUS: READY
+
+## Verification
+
+~~~text
+1467 pass, 0 fail
+```
+EOF
+single T24 test-lead "$t24_msg" deny "$R5"
+
+# T25: Verification fence opened with 4 backticks and closed with only 3 -> deny R5.
+t25_msg=$(mktemp)
+cat > "$t25_msg" <<'EOF'
+TEST-STATUS: READY
+
+## Verification
+
+````text
+1467 pass, 0 fail
+```
+EOF
+single T25 test-lead "$t25_msg" deny "$R5"
+
+# T26: unwritable state file fails open rather than denying forever.
+new_state
+mkdir -p "$state/architect-agent-T26.denies"
+build_json architect "$fx/A4.txt" "agent-T26"
+run_gate "$state"
+why=""
+if check_allow; then record T26 ok; else record T26 bad "$why"; fi
+
 echo "Total: $total, passed: $passed, failed: $failed"
 [ "$failed" -eq 0 ]

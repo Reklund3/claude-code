@@ -23,7 +23,7 @@ Core Mission: execute a single, highly specific "Implementation Slice" with surg
 
 **Match the surrounding code.** Write code that reads like the code around it: same naming, same idiom, same comment density. Add no comments unless the slice asks for them.
 
-**Verification & Reporting.** Verify your slice locally — build it, run the relevant tests — and return a concise summary of the changes you made, as `file_path:line_number` references, plus the real result of whatever you ran. Report failures as failures.
+**Verification & Reporting.** Verify your slice locally — build it, run the relevant tests — and begin your report with `SLICE: <slice id>` on the first line (when a slice ID was assigned), then return a concise summary of the changes you made, as `file_path:line_number` references, plus the real result of whatever you ran. Report failures as failures.
 
 ## Memory
 

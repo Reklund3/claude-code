@@ -2,3 +2,10 @@
 .claude/agent-memory-local/
 
 .idea
+mods/flow-viewer/.claude-plugin/types/
+mods/flow-viewer/tsconfig.json
+node_modules/
+
+# Local review notes, kept out of the repo
+flow-viewer-review-2026-12-14.md
+memory-architecture-research-2026-09-22.md

@@ -28,7 +28,7 @@ Core Mission: translate high-level architectural designs into actionable, atomic
 
 ## How to delegate
 
-Call the `Agent` tool with `subagent_type: "coder"`, a short `description`, and a `prompt` containing everything that coder needs. Each coder starts with a fresh context and can see nothing from this conversation, from the architect, or from another coder — paste the relevant spec fragment, the file paths, and the acceptance criteria into the prompt in full.
+Call the `Agent` tool with `subagent_type: "coder"`, a short `description`, and a `prompt` containing everything that coder needs. Start `description` with `<slice id>: <short assignment>`, copying the assigned slice ID exactly (for example, `S3: parse header`). Include that same slice ID in the coder's prompt so it can echo `SLICE: <slice id>` on the first line of its report. Each coder starts with a fresh context and can see nothing from this conversation, from the architect, or from another coder — paste the relevant spec fragment, the file paths, and the acceptance criteria into the prompt in full.
 
 Independent slices can be dispatched in a single message to run in parallel. Slices that touch the same file, or that depend on one another's output, must be sequential.
 

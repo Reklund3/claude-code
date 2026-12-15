@@ -53,7 +53,7 @@ The pipeline follows a three-phase execution model:
 ## Guards & Operational Boundaries
 
 - **Structural Guards (`coding-lead`, `test-lead`)**: Each lead's frontmatter wires `hooks/agent-allowlist-guard.sh` with its allowed specialist types as arguments: `coder` for `coding-lead`; `gherkin-writer`, `parameter-tester`, and `test-writer` for `test-lead`. The guard denies every other type and blocks the call if it cannot run (fail-closed, `onFailure: "block"`).
-- **Hand-back Gate (`architect`, `test-lead`)**: `hooks/pre-handback-architect-gate.sh` is a `PreToolUse` hook on `SubagentHandback`, wired from the user settings. It checks the `architect`'s `STATUS:` preamble and citation, and checks the `test-lead`'s `TEST-STATUS:` first line against the report's `BLOCKED:` and `GAP:` lines (plus a fenced `## Verification` section for `READY`). It denies an `architect` hand-back once and a `test-lead` hand-back twice per run, then lets the hand-back through with a warning, and fails open on unexpected input.
+- **Hand-back Gate (`architect`, `test-lead`)**: `hooks/pre-handback-architect-gate.sh` is a `PreToolUse` hook on `SubagentHandback`, wired from the user settings. It checks the `architect`'s `STATUS:` preamble and citation, and checks the `test-lead`'s `TEST-STATUS:` first line against the report's `BLOCKED:` and `GAP:` lines (plus a fenced `## Verification` section for `READY`). It denies an `architect` hand-back once and a `test-lead` hand-back twice per run, then lets the hand-back through with a warning, and fails open on unexpected input or unwritable state.
 - **Bash Boundary**: `architect` is read-only by tool grant: it holds no `Bash`, `Edit`, or `Write`. `coding-lead` and `test-lead` hold `Bash` (for verification and for detection/verification respectively), so for them refraining from altering codebase files or writing implementation code is an operational boundary maintained by role discipline, not a structural tool restriction. `mutation-tester` holds `Bash` and no Edit or Write; that it writes only inside its scratch run directory is likewise an operational boundary, checked by its before/after snapshot of the working tree.
 
 ## Usage
@@ -88,5 +88,22 @@ After you open a pull request, run from the repository:
     claude --agent mutation-tester "PR 123"   # a specific PR
 
 It works in a scratch git worktree under `$TMPDIR/claude-mutation/`, never in your working tree, asks before using any mutation tool your project does not already declare and before restoring dependencies in the scratch copy (both in the same question), and reports surviving mutants. It posts nothing and blocks nothing.
+
+## Flow viewer (optional)
+
+`mods/flow-viewer` is an optional mod. It adds an `/agentflow-kenobi` command that toggles a "Pipeline flow" pane, plus an always-on status line showing the root agent and the session name (or the first 8 characters of the session id). The pane shows:
+
+- the session name, when one is set, and the root agent;
+- a Boss card that reads `working` while the main loop runs or a background agent it started is still active, and `idle` otherwise (including when the only agents left are idle);
+- a card for each subagent, nested under the agent that spawned it on `├` and `└` lines. A card whose parent has no card (a teammate, a workflow agent, or one the pane never saw) is drawn at the top level. Each card's border takes the agent's own `color` from its agent file, or a neutral border when it has none. A `▶` on the line marks the prompt sent down to the agent and a `◀` the report sent back up. The message line is the first non-blank line of that prompt or report; when it is longer than 120 characters it is cut to 119 characters followed by `…`. A child whose agent is `idle` (between turns) reads `idle` and is not counted as active. Finished cards expire after `finished_ttl_seconds` (default 10s). The card area scrolls;
+- slice and attempt tracking for pipeline roles: specialist dispatches under `coding-lead` and `test-lead` show `<slice id> · <assignment>` (or `slice ?` when unlabelled) and `#<attempt>`, distinguish fresh retries (`superseded`, `retried xN`) from agent resumes, retain session attempt history after visible cards expire, group leads by `TaskCreate` plan slug (or `(no slug)` when Task tools are disabled), and reconcile first-line `STATUS:` / `TEST-STATUS:` / `SLICE:` headers and unfenced `BLOCKED:` lines.
+
+The pane asks for 96 columns; change this with the `pane_columns` setting in `/config` (minimum 24). The docked pane is at most 45% of the terminal's width, so it is 96 columns wide only on a terminal of about 214 columns.
+
+Launch Claude Code with the mod loaded:
+
+    claude --plugin-dir <repo>/mods/flow-viewer
+
+Check it with `claude plugin validate <repo>/mods/flow-viewer` and `claude plugin test <repo>/mods/flow-viewer`.
 
 *Note: This is a configuration and instruction repository. It is designed to be integrated into a Claude Code environment to provide specialized agent personas and workflows.*

@@ -3,7 +3,6 @@ name: boss
 description: Executive orchestrator. Decomposes a request into design, test-contract, and implementation phases and dispatches architect, test-lead, and coding-lead to do the work. Holds no Edit or Write tools; holds Bash scoped in practice to `gh` (GitHub CLI) and `git` commands for interfacing directly with GitHub (e.g. gh pr create) and reading repository history (e.g. git log, git diff) on the user's behalf. Best as the main agent of a session (claude --agent boss).
 model: claude-haiku-5-5
 effort: xhigh
-color: purple
 permissionMode: auto
 tools: Read, Bash, Glob, Grep, TaskCreate, TaskGet, TaskList, TaskUpdate, AskUserQuestion, SendMessage, Agent(architect, test-lead, coding-lead, coder, Explore, docs, gherkin-writer, parameter-tester, test-writer), Skill
 ---

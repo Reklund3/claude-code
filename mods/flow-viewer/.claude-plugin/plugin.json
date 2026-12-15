@@ -1,0 +1,28 @@
+{
+  "name": "flow-viewer",
+  "version": "0.1.0",
+  "description": "Toggle a Pipeline flow pane with a Boss card and a tree of agent cards showing the prompts and reports on their lines, plus an always-on identity status line",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "pane_columns": {
+      "type": "number",
+      "title": "Pane width",
+      "description": "Requested width of the Flow Viewer dock in terminal columns.",
+      "default": 96,
+      "min": 24
+    },
+    "motion": {
+      "type": "boolean",
+      "title": "Motion",
+      "description": "Animate Flow Viewer messages and indicators.",
+      "default": true
+    },
+    "finished_ttl_seconds": {
+      "type": "number",
+      "title": "Finished card lifetime",
+      "description": "Seconds to keep a finished Flow Viewer card before removing it.",
+      "default": 10,
+      "min": 1
+    }
+  }
+}

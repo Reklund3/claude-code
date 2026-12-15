@@ -45,13 +45,13 @@ Originally reviewed against `f9dab60`; re-verified on 2026-12-15 against `d86c0a
 
 - [x] Clear a resumed specialist's `BLOCKED` slice and drop a resumed role's old first line so the card and pipeline row show `running` (`7344abd`). Done: [resume-status.test.tsx](mods/flow-viewer/hooks/resume-status.test.tsx)
   - Status: Done in 7344abd (pushed).
-- [ ] Close two remaining stale-blocked paths: (1) `unmatchedBlocked` is never cleared anywhere in [pipeline.ts](mods/flow-viewer/hooks/pipeline.ts), leaving `"BLOCKED (unmatched)"` permanently on the role; and (2) resuming a lead (`recordAgentSpawn` role resume path) does not clear `slice.blocked` on its matched slices.
-  - Status: Open. Not changed in this round.
+- [x] Close two remaining stale-blocked paths: (1) `unmatchedBlocked` is never cleared anywhere in [pipeline.ts](mods/flow-viewer/hooks/pipeline.ts), leaving `"BLOCKED (unmatched)"` permanently on the role; and (2) resuming a lead (`recordAgentSpawn` role resume path) does not clear `slice.blocked` on its matched slices. Done: [pipeline-blocked-units.test.tsx](mods/flow-viewer/hooks/pipeline-blocked-units.test.tsx) · [resume-status.test.tsx](mods/flow-viewer/hooks/resume-status.test.tsx)
+  - Status: Done (pushed).
 
 ### M4. Named TaskCreate matches an unnamed lead
 
-- [ ] *(partial, d86c0a6)* The working-tree change in [pipeline.ts](mods/flow-viewer/hooks/pipeline.ts) (`||` → `&&`) and [pipeline-task-match.test.tsx](mods/flow-viewer/hooks/pipeline-task-match.test.tsx) keep a named pending task from matching an unnamed lead, **but** `t.name === undefined && name === undefined` also stops an unnamed pending task from matching a named lead. Change the fallback condition to `t.name === undefined` (if unnamed tasks should match any lead of that type) and add a third test row covering unnamed task + named lead. Still open: decide how `parseTaskSubject` should handle a repository path containing `|`.
-  - Status: Open. The && condition still needs a decision, and so does how parseTaskSubject handles a | in a repository path.
+- [x] *(d86c0a6 + Phase 2)* Named pending tasks wait for their matching lead, unnamed pending tasks attach to any matching-type lead (`t.name === undefined`), and `parseTaskSubject` parses from the right so repository paths containing `|` still parse cleanly. [Plan matching](mods/flow-viewer/hooks/pipeline.ts) · Done: [pipeline-task-match.test.tsx](mods/flow-viewer/hooks/pipeline-task-match.test.tsx)
+  - Status: Done (pushed).
 
 ### M5. Idle agents
 
@@ -70,13 +70,13 @@ Originally reviewed against `f9dab60`; re-verified on 2026-12-15 against `d86c0a
 
 ### M8. Unclosed code fence swallows `BLOCKED:` lines
 
-- [ ] Decide how `parseUnfencedBlockedLines` should handle an unclosed `` ``` `` or `~~~` fence (e.g. a truncated lead report): today it stays in fence mode until EOF, skipping every subsequent `BLOCKED:` line and preventing the advisor's blocked-slice checkpoint from triggering. Pin the chosen behavior in tests (`slice-tracking.test.tsx` currently covers closed fences only). [Blocked parser](mods/flow-viewer/hooks/pipeline.ts) · [Slice tests](mods/flow-viewer/hooks/slice-tracking.test.tsx)
-  - Status: Open. Decision needed on unclosed fences.
+- [x] Treat unclosed `` ``` `` or `~~~` fences in `parseUnfencedBlockedLines` as non-fencing so truncated lead reports still surface subsequent `BLOCKED:` lines and trigger the advisor blocked-slice checkpoint, while closed and nested fences continue to suppress their bodies. [Blocked parser](mods/flow-viewer/hooks/pipeline.ts) · Done: [pipeline-blocked-units.test.tsx](mods/flow-viewer/hooks/pipeline-blocked-units.test.tsx) · [slice-tracking.test.tsx](mods/flow-viewer/hooks/slice-tracking.test.tsx)
+  - Status: Done (pushed).
 
 ### M9. `promoteNoSlugRole` drops `unmatchedBlocked` on merge
 
-- [ ] When `promoteNoSlugRole` merges a no-slug role onto an existing plan role, copy/merge `oldRole.unmatchedBlocked` into `targetRole.unmatchedBlocked` (the create-new branch copies it; the merge branch drops it). [Role promotion](mods/flow-viewer/hooks/pipeline.ts)
-  - Status: Open.
+- [x] When `promoteNoSlugRole` merges a no-slug role onto an existing plan role, copy/merge `oldRole.unmatchedBlocked` into `targetRole.unmatchedBlocked` (the create-new branch copies it; the merge branch drops it). [Role promotion](mods/flow-viewer/hooks/pipeline.ts) · Done: [pipeline-blocked-units.test.tsx](mods/flow-viewer/hooks/pipeline-blocked-units.test.tsx)
+  - Status: Done (pushed).
 
 ### M10. Branch hygiene before merge
 
@@ -103,7 +103,7 @@ Originally reviewed against `f9dab60`; re-verified on 2026-12-15 against `d86c0a
 - [ ] **L5 — Same-millisecond route-ID collision.** [packetRoutes](mods/flow-viewer/hooks/packetRoutes.ts) keys routes by `${node.id}:${dir}:${at}`, so a replacement message in the same millisecond collides in `flow.delivered` and suppresses delivery/flash in [register.tsx](mods/flow-viewer/hooks/register.tsx). Add a monotonic sequence number to the route ID.
   - Status: Open.
 - [ ] **L6 — Over-broad slice prefix parser.** `parseSlicePrefix` in [pipeline.ts](mods/flow-viewer/hooks/pipeline.ts) treats any single-word colon prefix (e.g. `TODO: fix parser`) as a slice ID. Decide whether to tighten the slice ID pattern.
-  - Status: Open.
+  - Status: Deferred by user (not enforcing tighter slice ID pattern for now).
 - [ ] **L7 — In-flight D2/D3/D4 completion and test/doc drift.** Land the D2, D3, and D4 implementation slices (clearing the 9 `EXPECTED-RED` failures) and commit the 6 untracked working-tree files with the modified ones. Fix the misleading `"now applied"` comment and stale `CC-04` title in [card-characterization.test.tsx](mods/flow-viewer/hooks/card-characterization.test.tsx), clean up the 4 stale `"expected to fail"` headers (`report-order.test.tsx`, `resume-status.test.tsx`, `subagent-session-start.test.tsx`, `usage-countdown.test.tsx`), drop the fixture self-check at `model-cards.test.tsx:289` and leftover `typeof usage.generation === 'function'` guard at `usage-countdown.test.tsx:406`, and refresh stale line citations / `§2.8` in [flow-viewer-contracts-2026-12-14.md](flow-viewer-contracts-2026-12-14.md) (plus optionally document `B-216`–`B-237` and update the test count in [flow-viewer-plan-2026-12-06.md](flow-viewer-plan-2026-12-06.md)).
   - Status: D2, D3 and D4 are done in d86c0a6 (pushed). The test-cleanup and doc-refresh items are open.
 - [ ] **L8 — Minor fallback and overlay follow-ups.** Confirm whether bordered fallback cards intentionally skip the short effort tier and family-only model tier ([effort.ts](mods/flow-viewer/hooks/effort.ts), [model.ts](mods/flow-viewer/hooks/model.ts)), and verify whether the host auto-cancels `surface.every` on unmount in [pulse.tsx](mods/flow-viewer/hooks/pulse.tsx).

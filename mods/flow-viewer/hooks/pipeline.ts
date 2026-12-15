@@ -130,7 +130,7 @@ export function isTrackedTopLevelRole(type: string): boolean {
 
 export function parseTaskSubject(subject: string): ParsedTaskSubject | undefined {
   const cleaned = subject.replace(/^\uFEFF/, '').replace(/\r/g, '').trim()
-  const match = /^impl:\s*(.+?)\s*\|\s*([^|]+?)\s*\|\s*([A-Za-z0-9_.-]+)(?:\s+"([^"]*)")?\s*$/.exec(cleaned)
+  const match = /^impl:\s*(.+)\s*\|\s*([^|]+?)\s*\|\s*([A-Za-z0-9_.-]+)(?:\s+"([^"]*)")?\s*$/.exec(cleaned)
   if (!match) return undefined
 
   const repo = match[1]!.trim()
@@ -177,10 +177,21 @@ export function parseSpecialistSliceLine(text: string): string | undefined {
   return match?.[1]
 }
 
+function findClosingFence(lines: string[], startIndex: number, ch: '`' | '~', len: number): number {
+  for (let j = startIndex; j < lines.length; j++) {
+    const line = lines[j]!.replace(/\r$/, '')
+    const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)
+    if (close) {
+      const seq = close[1]!
+      if (seq[0] === ch && seq.length >= len) return j
+    }
+  }
+  return -1
+}
+
 export function parseUnfencedBlockedLines(text: string): string[] {
   const found: string[] = []
   const seen = new Set<string>()
-  let fence: { ch: '`' | '~'; len: number } | null = null
   const lines = text.split('\n')
 
   for (let i = 0; i < lines.length; i++) {
@@ -188,26 +199,20 @@ export function parseUnfencedBlockedLines(text: string): string[] {
     if (i === 0) line = line.replace(/^\uFEFF/, '')
     line = line.replace(/\r$/, '')
 
-    if (fence === null) {
-      const open = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
-      if (open) {
-        const seq = open[1]!
-        const ch = seq[0] as '`' | '~'
-        const rest = open[2]!
-        if (ch === '~' || !rest.includes('`')) {
-          fence = { ch, len: seq.length }
+    const open = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+    if (open) {
+      const seq = open[1]!
+      const ch = seq[0] as '`' | '~'
+      const rest = open[2]!
+      if (ch === '~' || !rest.includes('`')) {
+        const closeAt = findClosingFence(lines, i + 1, ch, seq.length)
+        if (closeAt >= 0) {
+          i = closeAt
           continue
         }
+        // Unclosed fence: treat as non-fencing so truncated reports still surface BLOCKED lines.
+        continue
       }
-    } else {
-      const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)
-      if (close) {
-        const seq = close[1]!
-        if (seq[0] === fence.ch && seq.length >= fence.len) {
-          fence = null
-        }
-      }
-      continue
     }
 
     const match = /^[ \t]*(?:[-*]\s+)?BLOCKED:[ \t]*(.+)$/.exec(line)
@@ -361,6 +366,13 @@ function promoteNoSlugRole(graph: PipelineGraph, oldRole: RoleRecord, planKey: s
     } else if (oldRole.status === 'running') {
       delete targetRole.statusText
     }
+    if (oldRole.unmatchedBlocked?.length) {
+      const merged = targetRole.unmatchedBlocked ?? []
+      for (const token of oldRole.unmatchedBlocked) {
+        if (!merged.includes(token)) merged.push(token)
+      }
+      targetRole.unmatchedBlocked = merged
+    }
     graph.roleOrder = graph.roleOrder.filter(k => k !== oldRole.key)
   }
 
@@ -413,7 +425,7 @@ function attachLeadToGraph(
 ): RoleRecord {
   const pending =
     graph.pendingTasks.find(t => !t.assignedAgentId && t.subagentType === subagentType && t.name !== undefined && t.name === name)
-    ?? graph.pendingTasks.find(t => !t.assignedAgentId && t.subagentType === subagentType && (t.name === undefined && name === undefined))
+    ?? graph.pendingTasks.find(t => !t.assignedAgentId && t.subagentType === subagentType && t.name === undefined)
 
   if (pending) {
     pending.assignedAgentId = agentId
@@ -438,6 +450,7 @@ function attachLeadToGraph(
       role.status = status
       delete role.statusText
       delete role.reported
+      if (status === 'running') delete role.unmatchedBlocked
     }
     if (!plan.roleKeys.includes(roleKey)) plan.roleKeys.push(roleKey)
     return role
@@ -687,6 +700,13 @@ export function recordAgentSpawn(raw: PipelineGraph, input: SpawnPipelineInput):
     if (existingRole) {
       const early = takeEarly(input.resumeAgentId)
       delete existingRole.statusText
+      delete existingRole.unmatchedBlocked
+      if (isLeadType(existingRole.subagentType)) {
+        for (const k of graph.sliceOrder) {
+          const slice = graph.slices[k]
+          if (slice && slice.roleKey === existingRole.key) slice.blocked = false
+        }
+      }
       if (early?.forResume) {
         const applied = applyReport(graph, input.resumeAgentId, early)
         return {
@@ -850,18 +870,19 @@ function applyReport(graph: PipelineGraph, agentId: string, parsed: ParsedReport
     }
 
     if (isLeadType(role.subagentType)) {
+      delete role.unmatchedBlocked
+      const unmatched: string[] = []
       for (const token of parsed.blocked) {
         const matchingSlice = graph.sliceOrder
           .map(k => graph.slices[k])
           .find(s => s && s.roleKey === role.key && s.id === token)
         if (matchingSlice) {
           matchingSlice.blocked = true
-        } else {
-          const list = role.unmatchedBlocked ?? []
-          if (!list.includes(token)) list.push(token)
-          role.unmatchedBlocked = list
+        } else if (!unmatched.includes(token)) {
+          unmatched.push(token)
         }
       }
+      if (unmatched.length) role.unmatchedBlocked = unmatched
     }
   }
 

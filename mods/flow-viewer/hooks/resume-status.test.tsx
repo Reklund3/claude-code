@@ -229,3 +229,39 @@ test('B-257 row 3: coder "c-1" on "S3: parse" failed, its resumed run reported "
     )
   })
 })
+
+// ---- M3 follow-up: lead resume clears matched blocked slices and unmatchedBlocked ----
+test('M3: resuming a coding-lead clears its matched BLOCKED slice and BLOCKED (unmatched) row on the pane', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  await spawn($, h, 'cl-1', { subagentType: 'coding-lead', description: 'implement', name: 'cl-1' })
+  await spawn($, h, 'c-1', { subagentType: 'coder', parentAgentId: 'cl-1', description: 'S3: parse' })
+  await report($, 'c-1', 'failed', 'error')
+  await report($, 'cl-1', 'completed', 'BLOCKED: S3\nBLOCKED: S99', { subagentType: 'coding-lead' })
+
+  await eachSurface($, (tree, surface) => {
+    expect(show(surface, 'slice before resume', lineOf(findKey(tree, SLICE_KEY)))).toBe(
+      show(surface, 'slice before resume', 'slice S3 · BLOCKED'),
+    )
+    expect(show(surface, 'unmatched before resume', textOf(findKey(tree, 'role-main|coding-lead#1')).includes('BLOCKED (unmatched): S99'))).toBe(
+      show(surface, 'unmatched before resume', true),
+    )
+  })
+
+  await spawn($, h, 'cl-1', {
+    subagentType: 'coding-lead',
+    description: 'implement',
+    name: 'cl-1',
+    prompt: 'continue',
+    resume: { agentId: 'cl-1' },
+  })
+
+  await eachSurface($, (tree, surface) => {
+    expect(show(surface, 'slice after resume', lineOf(findKey(tree, SLICE_KEY)))).toBe(
+      show(surface, 'slice after resume', 'slice S3 · failed'),
+    )
+    expect(show(surface, 'unmatched after resume', textOf(findKey(tree, 'role-main|coding-lead#1')).includes('BLOCKED (unmatched)'))).toBe(
+      show(surface, 'unmatched after resume', false),
+    )
+  })
+})

@@ -9,7 +9,7 @@
 //
 // Every row is its own test, named `M4 ...`.
 import { expect, test } from 'claude-code/testing'
-import { emptyGraph, recordAgentSpawn, recordTaskCreate } from './pipeline'
+import { emptyGraph, parseTaskSubject, recordAgentSpawn, recordTaskCreate } from './pipeline'
 
 const PLAN_KEY = 'repo-a|slug-a'
 
@@ -51,4 +51,38 @@ test('M4 row 2: a task created without a name attaches to an unnamed coding-lead
   const role = graph.roles[`${PLAN_KEY}|coding-lead`]
   expect(role).toBeDefined()
   expect(role.agentIds).toEqual(['cl-unnamed'])
+})
+
+// M4 row 3: an unnamed pending task still attaches to a named lead.
+test('M4 row 3: a task created without a name attaches to a named coding-lead', () => {
+  let graph: any = emptyGraph()
+  graph = recordTaskCreate(graph, 'impl: repo-a | slug-a | coding-lead')
+
+  graph = recordAgentSpawn(graph, { agentId: 'cl-1', subagentType: 'coding-lead', name: 'cl-1', description: 'implement' }).graph
+
+  expect(graph.pendingTasks[0].assignedAgentId).toBe('cl-1')
+  const role = graph.roles[`${PLAN_KEY}|coding-lead`]
+  expect(role).toBeDefined()
+  expect(role.agentIds).toEqual(['cl-1'])
+  expect(role.latestName).toBe('cl-1')
+})
+
+// M4 row 4: parseTaskSubject handles a repository path containing "|".
+test('M4 row 4: parseTaskSubject parses a repository path containing a pipe', () => {
+  const parsed = parseTaskSubject('impl: /work/a|b/repo | slug-a | coding-lead "cl-1"')
+  expect(parsed).toEqual({
+    planKey: '/work/a|b/repo|slug-a',
+    repo: '/work/a|b/repo',
+    slug: 'slug-a',
+    subagentType: 'coding-lead',
+    name: 'cl-1',
+  })
+
+  const unnamed = parseTaskSubject('impl: /work/a|b/repo | slug-a | test-lead')
+  expect(unnamed).toEqual({
+    planKey: '/work/a|b/repo|slug-a',
+    repo: '/work/a|b/repo',
+    slug: 'slug-a',
+    subagentType: 'test-lead',
+  })
 })

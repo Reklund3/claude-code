@@ -3,12 +3,12 @@
 Purpose: durable record of the investigation into friction item #4 (no shared memory; facts get rediscovered) so work can resume in any session.
 
 ## 1. Problem
-The pipeline (boss / architect / test-writer / coding-lead / coder) has no shared memory. Each subagent starts cold and rediscovers facts (paths, commands, quirks) that another agent already learned.
+The pipeline (boss / architect / test-lead and its test specialists / coding-lead / coder) has no shared memory. Each subagent starts cold and rediscovers facts (paths, commands, quirks) that another agent already learned.
 
 ## 2. Why `memory:` frontmatter did not work
 - `memory: user|project|local` namespaces storage per agent name. It never shares across agent types.
-- `coder` and `test-writer` have `memory: project`; `.claude/agent-memory/coder/` exists but is empty and `test-writer` has no directory. Agents do not record voluntarily ("Cause 4"); nothing in their prompts tells them to.
-- 2026-10-03 decision under consideration: switch to `memory: user` (stored under `~/.claude/agent-memory/<agent>/`). Benefit: lessons carry across projects and stay out of the repo. Caveats: still per-agent, still needs an explicit "save a lesson" instruction in the prompt, and does not sync across devices.
+- `coder` and `test-writer` had `memory: project`; `.claude/agent-memory/coder/` exists but is empty and `test-writer` has no directory there. Agents did not record voluntarily ("Cause 4"); nothing in their prompts told them to.
+- 2026-10-03 decision, since made (commit 933f9ff): switched to `memory: user` (stored under `~/.claude/agent-memory/<agent>/`); `gherkin-writer` and `parameter-tester` also have it, and each prompt now has a Memory section with an explicit save instruction (`agents/coder.md:28`). Benefit: lessons carry across projects and stay out of the repo. Caveats: still per-agent, and does not sync across devices.
 
 ## 3. Revision 2 design — Shared Facts Ledger
 - Three tiers: (1) auto-loaded index, (2) individual evidence files, (3) domain docs.
@@ -42,4 +42,4 @@ A Skill wrapping a fast local MCP search tool, invocable at any point in a turn,
 - Orca silently rewrites `~/.claude/settings.json`, dropping `statusLine.type` and `promptCacheTtl`; Claude Code then discards the ENTIRE settings file on validation failure, silently dropping `"agent": "boss"` and falling back to account-default model. Mitigations: `claude --agent boss`; consider moving `agent`/`effortLevel` to `.claude/settings.local.json` (untested).
 - `promptCacheTtl` valid values: "5m" / "1h". Subagents default to 5m regardless; `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL=1h` is an untaken cost lever.
 - Model IDs use hyphens: `claude-opus-5-5`, `claude-sonnet-5-5` (dotted form gives model_not_found).
-- Current repo state: HEAD 02552fa, no commits beyond it.
+- Current repo state: HEAD 83daaed, no commits beyond it.

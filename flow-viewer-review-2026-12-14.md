@@ -26,8 +26,8 @@ Originally reviewed against `f9dab60`; re-verified on 2026-12-15 through Phase 3
 
 - [x] *(d86c0a6)* Do not mark a packet as notified before checking focus in the [overlay](mods/flow-viewer/hooks/pulse.tsx) (`shouldPostArrival`), while keeping delivery independent via `queueDeliveries`. Done: [pulse-focus.test.tsx](mods/flow-viewer/hooks/pulse-focus.test.tsx) · [pulse-decision.test.tsx](mods/flow-viewer/hooks/pulse-decision.test.tsx)
   - Status: Done in d86c0a6 (pushed).
-- [ ] Confirm whether `isMotionReduced` returning early before the arrival-posting loop in [pulse.tsx](mods/flow-viewer/hooks/pulse.tsx) (skipping arrival flashes while message delivery still runs) is intentional, and record the decision.
-  - Status: Open. Decision still needed.
+- [x] Confirm whether `isMotionReduced` returning early before the arrival-posting loop in [pulse.tsx](mods/flow-viewer/hooks/pulse.tsx) (skipping arrival flashes while message delivery still runs) is intentional, and record the decision.
+  - Status: Decided: intentional. Keep the early return. No code change.
 
 ## Medium severity
 
@@ -60,8 +60,8 @@ Originally reviewed against `f9dab60`; re-verified on 2026-12-15 through Phase 3
 
 ### M6. Preview text and agent file lookup
 
-- [ ] Decide whether to keep first-line prompt and report previews and whether to redact sensitive text before storage and rendering. Scope the bundled agent-file lookup so an externally installed plugin does not probe an unrelated `../../agents` directory. [Preview and role lookup](mods/flow-viewer/hooks/register.tsx)
-  - Status: Scope part done in d86c0a6 (pushed) (bundledAgentDirectory). Preview redaction is open and awaits the user's decision.
+- [x] Decide whether to keep first-line prompt and report previews and whether to redact sensitive text before storage and rendering. Scope the bundled agent-file lookup so an externally installed plugin does not probe an unrelated `../../agents` directory. [Preview and role lookup](mods/flow-viewer/hooks/register.tsx)
+  - Status: Decided: keep the previews and do not redact. Scope part done in d86c0a6 (pushed) (bundledAgentDirectory).
 
 ### M7. Duplicate text, status, and width helpers
 
@@ -80,15 +80,15 @@ Originally reviewed against `f9dab60`; re-verified on 2026-12-15 through Phase 3
 
 ### M10. Branch hygiene before merge
 
-- [ ] Split the unrelated 35-line awk fence-tracking rewrite in [pre-handback-architect-gate.sh](hooks/pre-handback-architect-gate.sh) into its own branch/PR (regression tests `T23`–`T25` added in [tests/hooks/run.sh](tests/hooks/run.sh)).
-  - Status: Fence tests added (`T23`–`T25` passing); branch split awaits user decision.
-- [ ] Move or remove unrelated [memory-architecture-research-2026-09-22.md](memory-architecture-research-2026-09-22.md) from this branch, and decide whether the scratch HTML mockups under `work/` belong in the PR.
-  - Status: Open.
+- [x] Split the unrelated 35-line awk fence-tracking rewrite in [pre-handback-architect-gate.sh](hooks/pre-handback-architect-gate.sh) into its own branch/PR (regression tests `T23`–`T25` added in [tests/hooks/run.sh](tests/hooks/run.sh)).
+  - Status: Decided: keep this change on this branch, with no separate branch. Fence tests added (T23–T25 passing).
+- [x] Move or remove unrelated [memory-architecture-research-2026-09-22.md](memory-architecture-research-2026-09-22.md) from this branch, and decide whether the scratch HTML mockups under `work/` belong in the PR.
+  - Status: Decided: keep the memo and the work/ mockups on this branch. The memo is corrected (four fixes, checked against commit 933f9ff and the agent files). The three mockups are marked as earlier sketches with a comment at the top, with no visual change. Their content depicts designs the repo does not have, which is recorded here rather than fixed.
 
 ### M11. Silent `catch {}` blocks in advisor and hook paths
 
-- [ ] Review the 10 empty `catch {}` blocks in [register.tsx](mods/flow-viewer/hooks/register.tsx) (8 around advisor state updates, 1 around `mainEffort`, 1 around `ui.invalidate`). Decide whether to keep silent pass-through as-is or add a lightweight error counter / debug flag so dropped advisor markers are diagnosable in a live session.
-  - Status: Open. Decision needed.
+- [x] Review the 10 empty `catch {}` blocks in [register.tsx](mods/flow-viewer/hooks/register.tsx) (8 around advisor state updates, 1 around `mainEffort`, 1 around `ui.invalidate`). Decide whether to keep silent pass-through as-is or add a lightweight error counter / debug flag so dropped advisor markers are diagnosable in a live session.
+  - Status: Decided: keep the catch blocks silent. No code change.
 
 ## Low severity
 
@@ -99,7 +99,7 @@ Originally reviewed against `f9dab60`; re-verified on 2026-12-15 through Phase 3
 - [ ] **L3 — Model labels.** Strip-order bug in [modelName](mods/flow-viewer/hooks/model.ts) (`-latest$` before `-\d{8}$`, `claude-sonnet-4-20250929-latest` → `"sonnet 4"`) is fixed and pinned in [model-units.test.tsx](mods/flow-viewer/hooks/model-units.test.tsx). Remaining: check spaced display names and custom gateway names against real host spellings from the [live checklist](flow-viewer-later-phases-2026-12-06.md#effort-and-model).
   - Status: Strip-order bug fixed (pushed); live host spellings still open.
 - [ ] **L4 — Catalog metadata.** Choose a license (missing `LICENSE` is a submission-blocking error under `claude plugin validate --profile directory`), add author information, and supply an icon before catalog submission. [Plugin manifest](mods/flow-viewer/.claude-plugin/plugin.json)
-  - Status: Open. Needs the user's license choice.
+  - Status: Decided: no license for now. This blocks catalog submission. An author name and an icon are still needed before submission.
 - [x] **L5 — Same-millisecond route-ID collision.** [packetRoutes](mods/flow-viewer/hooks/packetRoutes.ts) appends `:${seq}` when a message carries a same-millisecond sequence number (`nextMessageSeq` in [register.tsx](mods/flow-viewer/hooks/register.tsx), cleared whenever the clock advances), keeping true timestamps and distinct route IDs. Done: [motion.test.tsx](mods/flow-viewer/hooks/motion.test.tsx) (`B-259`) · [packet-routes-units.test.tsx](mods/flow-viewer/hooks/packet-routes-units.test.tsx).
   - Status: Done (pushed).
 - [ ] **L6 — Over-broad slice prefix parser.** `parseSlicePrefix` in [pipeline.ts](mods/flow-viewer/hooks/pipeline.ts) treats any single-word colon prefix (e.g. `TODO: fix parser`) as a slice ID. Decide whether to tighten the slice ID pattern.
@@ -107,4 +107,4 @@ Originally reviewed against `f9dab60`; re-verified on 2026-12-15 through Phase 3
 - [x] **L7 — In-flight D2/D3/D4 completion and test/doc drift.** D2/D3/D4 landed in `d86c0a6`; stale `CC-04` title, stale `"expected to fail"` headers (`report-order`, `resume-status`, `subagent-session-start`, `usage-countdown`, `motion`), `model-cards.test.tsx:289` fixture check, `usage-countdown.test.tsx` `typeof usage.generation` guard, and stale line citations / `§2.8` / test counts in [flow-viewer-contracts-2026-12-14.md](flow-viewer-contracts-2026-12-14.md) and [flow-viewer-plan-2026-12-06.md](flow-viewer-plan-2026-12-06.md) are cleaned up.
   - Status: Done (pushed).
 - [ ] **L8 — Minor fallback and overlay follow-ups.** Confirm whether bordered fallback cards intentionally skip the family-only model tier ([model.ts](mods/flow-viewer/hooks/model.ts); the short effort tier check is obsolete since `d86c0a6` dropped the word `"effort"`), and verify whether the host auto-cancels `surface.every` on unmount in [pulse.tsx](mods/flow-viewer/hooks/pulse.tsx).
-  - Status: Open (decision + live unmount check).
+  - Status: Partly decided: fallback cards use the full model name only, as the design says. Open: the surface.every unmount check in pulse.tsx needs a live run.

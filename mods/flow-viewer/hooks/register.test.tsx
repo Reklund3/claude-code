@@ -20,7 +20,8 @@
 //   - /clear and /resume are a `$.classic.SessionStart({ source })`.
 import { expect, test } from 'claude-code/testing'
 import type { AgentInfo } from 'claude-code'
-import { COMMAND, PANE_ID, PANE_TITLE, SESSION_ID, SHORT_ID, baseHarness, start, eachSurface, textOf, elems, findKey, rowTextOf } from './harness'
+import { COMMAND, PANE_ID, PANE_PROPS, PANE_TITLE, SESSION_ID, SHORT_ID, baseHarness, start, eachSurface, textOf, elems, findKey, rowTextOf } from './harness'
+import { LANE } from './packetRoutes'
 
 const LABELS = ['Session name']
 
@@ -449,8 +450,11 @@ test('B-39 A nested agent\'s card hangs under its parent', async ($, on) => {
     return node
   }
   const lines = (tree: any, key: string, surface: string) => textOf(found(tree, key, surface)).split('\n')
-  const bar = '│  '
-  const blank = '   '
+  const bar = '│ '
+  const blank = '  '
+  // A top-level card is the pane's body width minus the gutter lane; a card's text rows hold 4 cells less.
+  const cardWidth = PANE_PROPS.bodyColumns - LANE
+  const waitingLeft = '╰─ coding-lead · waiting '
 
   await eachSurface($, (tree, surface) => {
     const cards: { name: string; width: number }[] = []
@@ -466,7 +470,7 @@ test('B-39 A nested agent\'s card hangs under its parent', async ($, on) => {
     visit(tree)
 
     expect(cards.map(card => card.name)).toEqual(['Boss', 'Docs', 'Coding Lead', 'Coder'])
-    expect(cards.map(card => card.width)).toEqual([40, 37, 37, 34])
+    expect(cards.map(card => card.width)).toEqual([PANE_PROPS.bodyColumns, cardWidth, cardWidth, cardWidth - LANE])
 
     // The Coder branch sits inside the Coding Lead branch, after its card, and
     // is no child of the tree.
@@ -474,12 +478,12 @@ test('B-39 A nested agent\'s card hangs under its parent', async ($, on) => {
     expect(keysOf(elems(lead)[1])).toEqual(['card-lead-1', 'branch-coder-1'])
     expect(keysOf(found(tree, 'tree', surface))).toEqual(['branch-docs-1', 'branch-lead-1'])
 
-    expect(lines(tree, 'gutter-docs-1', surface)).toEqual([bar, '├─ ', bar, bar, bar])
-    expect(lines(tree, 'gutter-lead-1', surface)).toEqual([bar, '└─ ', ...Array(8).fill(blank)])
-    expect(lines(tree, 'gutter-coder-1', surface)).toEqual([bar, '└─ ', blank, blank, blank])
+    expect(lines(tree, 'gutter-docs-1', surface)).toEqual([bar, '├─', bar, bar, bar])
+    expect(lines(tree, 'gutter-lead-1', surface)).toEqual([bar, '└─', ...Array(8).fill(blank)])
+    expect(lines(tree, 'gutter-coder-1', surface)).toEqual([bar, '└─', blank, blank, blank])
     const leadCard = lines(tree, 'card-lead-1', surface)
-    expect(leadCard[1]).toBe(`│ ${'Coding Lead'.padEnd(33)} │`)
-    expect(leadCard[4]).toBe(`╰─ coding-lead · waiting ${'─'.repeat(11)}╯`)
+    expect(leadCard[1]).toBe(`│ ${'Coding Lead'.padEnd(cardWidth - 4)} │`)
+    expect(leadCard[4]).toBe(`${waitingLeft}${'─'.repeat(cardWidth - waitingLeft.length - 1)}╯`)
   })
 })
 

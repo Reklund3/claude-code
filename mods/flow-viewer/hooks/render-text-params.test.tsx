@@ -21,11 +21,11 @@
 // card is a Box with borderStyle 'round' whose three truncate-end Text rows are
 // '<title> · <type> · <status>', the description and the message. Each N-row
 // below is one test per form: the grid card ("monospaced"), and the bordered
-// card forced two ways, by a pane 13 columns wide (as in B-59 row 2) and by a
+// card forced two ways, by a pane 12 columns wide (card width 10) and by a
 // character outside the allowed set (an emoji, U+1F600, or Ω) in another field.
 //
-// At 60 columns a top-level card is 57 wide and a depth-2 card 54 wide (the
-// gutter is 3 columns per level).
+// At 60 columns a top-level card is 58 wide and a depth-2 card 56 wide (the
+// gutter is LANE columns per level).
 //
 // Row labels: every table row is its own test, named `<label> [<form>]`, so a
 // failing row names itself in the runner's output.
@@ -42,6 +42,7 @@ import {
   start,
   textOf,
 } from './harness'
+import { LANE } from './packetRoutes'
 
 const PROVIDER = { plugin: 'engine', tier: 'core' }
 const T = 1_000_000
@@ -52,9 +53,10 @@ const RAW_MARK = /[‘’“”–—]/
 const DASH = '—'
 
 const MONO_COLUMNS = 60
-const NARROW_COLUMNS = 13
-const TOP = MONO_COLUMNS - 3
-const CHILD = MONO_COLUMNS - 6
+// A top-level card in a pane this wide is 10 columns, the widest that falls back to the bordered form.
+const NARROW_COLUMNS = 10 + LANE
+const TOP = MONO_COLUMNS - LANE
+const CHILD = MONO_COLUMNS - 2 * LANE
 
 // The hooks beneath the mod: the shared stubs from hooks/harness.ts and this
 // file's own. `h` records what the mod called and holds what the test lets the
@@ -390,7 +392,7 @@ for (const row of MESSAGE_ROWS) {
 
 // ---- N8 boundaries: what still forces, or avoids, the bordered form ----
 
-test('N8 boundary: card width 11 stays monospaced [pane 14 columns]', async ($, on) => {
+test('N8 boundary: card width 11 stays monospaced [pane 13 columns]', async ($, on) => {
   const h = harness($, on)
   await start($)
   await spawn($, h, 'a-1', { subagentType: 'architect', name: PLAIN })
@@ -401,15 +403,15 @@ test('N8 boundary: card width 11 stays monospaced [pane 14 columns]', async ($, 
     expect(lines.map(line => line.length)).toEqual([11, 11, 11, 11, 11])
     expect(findKey(tree, 'card-a-1')?.props?.borderStyle).toBeUndefined()
     expect(gutterRows(tree, 'a-1')).toHaveLength(5)
-  }, 14)
+  }, 11 + LANE)
 })
 
-test('N8 boundary: card width 10 falls back to bordered [pane 13 columns]', async ($, on) => {
+test('N8 boundary: card width 10 falls back to bordered [pane 12 columns]', async ($, on) => {
   const h = harness($, on)
   await start($)
   await spawn($, h, 'a-1', { subagentType: 'architect', name: PLAIN })
 
-  await eachSurface($, tree => expectBordered(tree, 'a-1', [`${PLAIN} · architect · running`, 'work', '▶ go']), 13)
+  await eachSurface($, tree => expectBordered(tree, 'a-1', [`${PLAIN} · architect · running`, 'work', '▶ go']), 10 + LANE)
 })
 
 test('N8 boundary: a prompt over 120 characters with a dash keeps its … marker', async ($, on) => {
@@ -419,7 +421,7 @@ test('N8 boundary: a prompt over 120 characters with a dash keeps its … marker
   await spawn($, h, 'a-1', { subagentType: 'architect', prompt: `${'x'.repeat(10)}${DASH}${'x'.repeat(130)}` })
 
   await eachSurface($, tree => {
-    expect(cardLines(tree, 'a-1')[2]).toBe(cardLine(`▶ ${'x'.repeat(10)}-${'x'.repeat(108)}…`, 197))
+    expect(cardLines(tree, 'a-1')[2]).toBe(cardLine(`▶ ${'x'.repeat(10)}-${'x'.repeat(108)}…`, 200 - LANE))
     expect(findKey(tree, 'card-a-1')?.props?.borderStyle).toBeUndefined()
   }, 200)
 })
@@ -788,25 +790,25 @@ const ASCII_DRAWN = {
     '╰─ boss · idle ────────────────────────────────────────────╯',
   ],
   lead: [
-    '╭──────────────────────── cl-1 ─────────────────────────╮',
-    '│ implement                                             │',
-    '│ ▶ go                                                  │',
-    '│                                                       │',
-    '╰─ coding-lead · running ───────────────────────────────╯',
+    '╭───────────────────────── cl-1 ─────────────────────────╮',
+    '│ implement                                              │',
+    '│ ▶ go                                                   │',
+    '│                                                        │',
+    '╰─ coding-lead · running ────────────────────────────────╯',
   ],
   coder: [
-    '╭────────────────── it\'s "x" 1-2-3 ──────────────────╮',
-    '│ S3 · #1 · it\'s "x" 1-2-3                           │',
-    '│ ▶ it\'s "x" 1-2-3                                   │',
-    '│                                                    │',
-    '╰─ coder · running ──────────────────────────────────╯',
+    '╭─────────────────── it\'s "x" 1-2-3 ───────────────────╮',
+    '│ S3 · #1 · it\'s "x" 1-2-3                             │',
+    '│ ▶ it\'s "x" 1-2-3                                     │',
+    '│                                                      │',
+    '╰─ coder · running ────────────────────────────────────╯',
   ],
   architect: [
-    '╭──────────────────────── scout ────────────────────────╮',
-    '│ it\'s "x" 1-2-3                                        │',
-    '│ ◀ STATUS: DESIGN - ok                                 │',
-    '│                                                       │',
-    '╰─ architect · STATUS: DESIGN - ok ─────────────────────╯',
+    '╭──────────────────────── scout ─────────────────────────╮',
+    '│ it\'s "x" 1-2-3                                         │',
+    '│ ◀ STATUS: DESIGN - ok                                  │',
+    '│                                                        │',
+    '╰─ architect · STATUS: DESIGN - ok ──────────────────────╯',
   ],
   roles: [
     '  coding-lead "cl-1" (no slug) · running    slice S3 · running      #1 coder "it\'s "x" 1-2-3" disp c-1 · running',
@@ -966,7 +968,7 @@ test('N8 boundary: a 130-letter accented prompt keeps its … marker [accented, 
   await start($)
   await spawn($, h, 'a-1', { subagentType: 'architect', prompt: 'é'.repeat(130) })
 
-  await eachSurface($, tree => expectGrid(tree, 'a-1', 2, cardLine(`▶ ${'é'.repeat(119)}…`, 197)), 200)
+  await eachSurface($, tree => expectGrid(tree, 'a-1', 2, cardLine(`▶ ${'é'.repeat(119)}…`, 200 - LANE)), 200)
 })
 
 test('N8 boundary: a 120-letter accented prompt has no … marker [accented, monospaced form]', async ($, on) => {
@@ -974,7 +976,7 @@ test('N8 boundary: a 120-letter accented prompt has no … marker [accented, mon
   await start($)
   await spawn($, h, 'a-1', { subagentType: 'architect', prompt: 'é'.repeat(120) })
 
-  await eachSurface($, tree => expectGrid(tree, 'a-1', 2, cardLine(`▶ ${'é'.repeat(120)}`, 197)), 200)
+  await eachSurface($, tree => expectGrid(tree, 'a-1', 2, cardLine(`▶ ${'é'.repeat(120)}`, 200 - LANE)), 200)
 })
 
 // The Boss card: its name and agent type are the same string.

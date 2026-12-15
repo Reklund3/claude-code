@@ -11,9 +11,16 @@ import {
   parseTaskSubject,
   parseUnfencedBlockedLines,
 } from './pipeline'
+import { LANE } from './packetRoutes'
 
 const PROVIDER = { plugin: 'engine', tier: 'core' }
 const T = 1_000_000
+
+// Card widths: the pane is 40 columns by default (60 for paneProps(60)); a card at depth d is
+// columns - LANE * d wide. Depth 1 hangs under Boss; a specialist under a lead is depth 2.
+const DEPTH1_WIDTH = 40 - LANE
+const DEPTH2_WIDTH = 40 - 2 * LANE
+const WIDE_DEPTH2_WIDTH = 60 - 2 * LANE
 
 function harness($: any, on: any) {
   const h = baseHarness($, on)
@@ -168,19 +175,19 @@ test('Phase 4.1 specialist dispatches under leads show slice ID and assignment w
   await spawn($, h, 'arch-1', { subagentType: 'architect', description: 'Design: cards' })
 
   await eachSurface($, tree => {
-    expect(cardLines(tree, 'c-1')[4]).toBe(bottomBorder(34, 'coder · running'))
-    expect(cardLines(tree, 'c-1')[1]).toBe(cardLine('S3 · #1 · parse header', 34))
+    expect(cardLines(tree, 'c-1')[4]).toBe(bottomBorder(DEPTH2_WIDTH, 'coder · running'))
+    expect(cardLines(tree, 'c-1')[1]).toBe(cardLine('S3 · #1 · parse header', DEPTH2_WIDTH))
 
     // An unlabelled specialist shows `slice ?`; the attempt number is not pinned here.
     expect(cardLines(tree, 'c-2')[1]).toMatch(/^│ slice \? · (#\d+ · )?fix parser\s*│$/)
     expect(cardLines(tree, 'c-2')[1]).not.toContain('S99')
     expect(findKey(tree, 'slice-main|coding-lead#1|S99')).toBeUndefined()
 
-    expect(cardLines(tree, 'tw-1')[4]).toBe(bottomBorder(34, 'test-writer · running'))
-    expect(cardLines(tree, 'tw-1')[1]).toBe(cardLine('T1 · #1 · test header', 34))
+    expect(cardLines(tree, 'tw-1')[4]).toBe(bottomBorder(DEPTH2_WIDTH, 'test-writer · running'))
+    expect(cardLines(tree, 'tw-1')[1]).toBe(cardLine('T1 · #1 · test header', DEPTH2_WIDTH))
 
     // Non-specialist architect does not strip ':' or add slice prefix
-    expect(cardLines(tree, 'arch-1')[1]).toBe(cardLine('Design: cards', 37))
+    expect(cardLines(tree, 'arch-1')[1]).toBe(cardLine('Design: cards', DEPTH1_WIDTH))
 
     // Task tools disabled: leads marked (no slug) and kept separate
     expect(textOf(findKey(tree, 'role-main|coding-lead#1'))).toContain('(no slug)')
@@ -216,8 +223,8 @@ test('B-64 New Eyes re-dispatch creates a second attempt and supersedes the firs
     expect(findKey(sliceBox, 'attempt-a1')).toBeUndefined()
     expect(sliceText).toContain('#2 coder disp a2 · running')
 
-    expect(cardLines(tree, 'a2')[4]).toBe(bottomBorder(34, 'coder · running'))
-    expect(cardLines(tree, 'a2')[1]).toBe(cardLine('S3 · #2 · parse header', 34))
+    expect(cardLines(tree, 'a2')[4]).toBe(bottomBorder(DEPTH2_WIDTH, 'coder · running'))
+    expect(cardLines(tree, 'a2')[1]).toBe(cardLine('S3 · #2 · parse header', DEPTH2_WIDTH))
   })
 })
 
@@ -231,10 +238,10 @@ test('B-64 When both attempts are still visible, superseded shows on card a1', a
   await spawn($, h, 'a2', { subagentType: 'coder', parentAgentId: 'cl-1', description: 'S3: parse header' })
 
   await eachSurface($, tree => {
-    expect(cardLines(tree, 'a1')[4]).toBe(bottomBorder(34, 'coder · superseded'))
-    expect(cardLines(tree, 'a1')[1]).toBe(cardLine('S3 · #1 · parse header', 34))
-    expect(cardLines(tree, 'a2')[4]).toBe(bottomBorder(34, 'coder · running'))
-    expect(cardLines(tree, 'a2')[1]).toBe(cardLine('S3 · #2 · parse header', 34))
+    expect(cardLines(tree, 'a1')[4]).toBe(bottomBorder(DEPTH2_WIDTH, 'coder · superseded'))
+    expect(cardLines(tree, 'a1')[1]).toBe(cardLine('S3 · #1 · parse header', DEPTH2_WIDTH))
+    expect(cardLines(tree, 'a2')[4]).toBe(bottomBorder(DEPTH2_WIDTH, 'coder · running'))
+    expect(cardLines(tree, 'a2')[1]).toBe(cardLine('S3 · #2 · parse header', DEPTH2_WIDTH))
   })
 })
 
@@ -280,8 +287,8 @@ test('B-66 Resuming an agent keeps the same attempt even after card expiry', asy
     expect(sliceText).toContain('slice S1 · running')
     expect(sliceText).toContain('#1 coder disp a1 · running')
     expect(sliceText).not.toContain('#2')
-    expect(cardLines(tree, 'a1')[4]).toBe(bottomBorder(34, 'coder · running'))
-    expect(cardLines(tree, 'a1')[1]).toBe(cardLine('S1 · #1 · header', 34))
+    expect(cardLines(tree, 'a1')[4]).toBe(bottomBorder(DEPTH2_WIDTH, 'coder · running'))
+    expect(cardLines(tree, 'a1')[1]).toBe(cardLine('S1 · #1 · header', DEPTH2_WIDTH))
   })
 })
 
@@ -382,8 +389,8 @@ test('B-69 Replacement lead on same slug attaches to existing slice nodes and co
     const s3 = textOf(findKey(tree, 'slice-/r|flow-viewer|coding-lead|S3'))
     expect(s3).toContain('slice S3 · retried x3')
     expect(s3).toContain('#3 coder disp a3 · running')
-    expect(cardLines(tree, 'a3')[4]).toBe(bottomBorder(34, 'coder · running'))
-    expect(cardLines(tree, 'a3')[1]).toBe(cardLine('S3 · #3 · parse', 34))
+    expect(cardLines(tree, 'a3')[4]).toBe(bottomBorder(DEPTH2_WIDTH, 'coder · running'))
+    expect(cardLines(tree, 'a3')[1]).toBe(cardLine('S3 · #3 · parse', DEPTH2_WIDTH))
   })
 })
 
@@ -449,7 +456,7 @@ test('Unlabelled slice ? specialist is filed under SLICE from report without mis
 
   await eachSurface($, tree => {
     expect(findKey(tree, 'slice-main|test-lead#1|T2')).toBeUndefined()
-    expect(cardLines(tree, 'tw-1')[1]).toBe(cardLine('T2 · #1 · parse helper', 34))
+    expect(cardLines(tree, 'tw-1')[1]).toBe(cardLine('T2 · #1 · parse helper', DEPTH2_WIDTH))
   })
 })
 
@@ -501,8 +508,8 @@ test('Failed or denied TaskCreate creates no plan and hot reload preserves slice
   await eachSurface($, tree => {
     expect(findKey(tree, 'plan-/r|bad-plan')).toBeUndefined()
     expect(textOf(findKey(tree, 'role-main|coding-lead#1'))).toContain('(no slug)')
-    expect(cardLines(tree, 'c-1')[4]).toBe(bottomBorder(34, 'coder · running'))
-    expect(cardLines(tree, 'c-1')[1]).toBe(cardLine('S3 · #1 · parse header', 34))
+    expect(cardLines(tree, 'c-1')[4]).toBe(bottomBorder(DEPTH2_WIDTH, 'coder · running'))
+    expect(cardLines(tree, 'c-1')[1]).toBe(cardLine('S3 · #1 · parse header', DEPTH2_WIDTH))
   })
 })
 
@@ -543,10 +550,10 @@ test('P1 Late SLICE correction preserves spawn order and supersedes older attemp
 
   await eachSurface($, tree => {
     expect(findKey(tree, 'slice-main|test-lead#1|T2')).toBeUndefined()
-    expect(cardLines(tree, 'a1')[4]).toBe(bottomBorder(34, 'test-writer · superseded'))
+    expect(cardLines(tree, 'a1')[4]).toBe(bottomBorder(DEPTH2_WIDTH, 'test-writer · superseded'))
     expect(cardLines(tree, 'a1')[1]?.startsWith('│ T2 · #1 · ')).toBe(true)
-    expect(cardLines(tree, 'a2')[4]).toBe(bottomBorder(34, 'test-writer · completed'))
-    expect(cardLines(tree, 'a2')[1]).toBe(cardLine('T2 · #2 · parse', 34))
+    expect(cardLines(tree, 'a2')[4]).toBe(bottomBorder(DEPTH2_WIDTH, 'test-writer · completed'))
+    expect(cardLines(tree, 'a2')[1]).toBe(cardLine('T2 · #2 · parse', DEPTH2_WIDTH))
   })
 })
 
@@ -563,17 +570,17 @@ test('P2 Specialist eligibility restricts slice tracking to each lead allowed sp
   await spawn($, h, 'pt-1', { subagentType: 'parameter-tester', parentAgentId: 'tl-1', description: 'T3: table' })
 
   await eachSurface($, tree => {
-    expect(cardLines(tree, 'gp-1')[4]).toBe(bottomBorder(54, 'general-purpose · running'))
-    expect(cardLines(tree, 'gp-1')[1]).toBe(cardLine('S1: helper', 54))
-    expect(cardLines(tree, 'c-bad')[4]).toBe(bottomBorder(54, 'coder · running'))
-    expect(cardLines(tree, 'c-bad')[1]).toBe(cardLine('T1: wrong', 54))
+    expect(cardLines(tree, 'gp-1')[4]).toBe(bottomBorder(WIDE_DEPTH2_WIDTH, 'general-purpose · running'))
+    expect(cardLines(tree, 'gp-1')[1]).toBe(cardLine('S1: helper', WIDE_DEPTH2_WIDTH))
+    expect(cardLines(tree, 'c-bad')[4]).toBe(bottomBorder(WIDE_DEPTH2_WIDTH, 'coder · running'))
+    expect(cardLines(tree, 'c-bad')[1]).toBe(cardLine('T1: wrong', WIDE_DEPTH2_WIDTH))
     expect(findKey(tree, 'attempt-gp-1')).toBeUndefined()
     expect(findKey(tree, 'attempt-c-bad')).toBeUndefined()
 
-    expect(cardLines(tree, 'gw-1')[4]).toBe(bottomBorder(54, 'gherkin-writer · running'))
-    expect(cardLines(tree, 'gw-1')[1]).toBe(cardLine('T2 · #1 · feature', 54))
-    expect(cardLines(tree, 'pt-1')[4]).toBe(bottomBorder(54, 'parameter-tester · running'))
-    expect(cardLines(tree, 'pt-1')[1]).toBe(cardLine('T3 · #1 · table', 54))
+    expect(cardLines(tree, 'gw-1')[4]).toBe(bottomBorder(WIDE_DEPTH2_WIDTH, 'gherkin-writer · running'))
+    expect(cardLines(tree, 'gw-1')[1]).toBe(cardLine('T2 · #1 · feature', WIDE_DEPTH2_WIDTH))
+    expect(cardLines(tree, 'pt-1')[4]).toBe(bottomBorder(WIDE_DEPTH2_WIDTH, 'parameter-tester · running'))
+    expect(cardLines(tree, 'pt-1')[1]).toBe(cardLine('T3 · #1 · table', WIDE_DEPTH2_WIDTH))
   }, paneProps(60))
 
   // Also test roster rebuild eligibility
@@ -584,8 +591,8 @@ test('P2 Specialist eligibility restricts slice tracking to each lead allowed sp
   await start($)
 
   await eachSurface($, tree => {
-    expect(cardLines(tree, 'gp-2')[4]).toBe(bottomBorder(34, 'general-purpose · running'))
-    expect(cardLines(tree, 'gp-2')[1]).toBe(cardLine('S9: listed gp', 34))
+    expect(cardLines(tree, 'gp-2')[4]).toBe(bottomBorder(DEPTH2_WIDTH, 'general-purpose · running'))
+    expect(cardLines(tree, 'gp-2')[1]).toBe(cardLine('S9: listed gp', DEPTH2_WIDTH))
     expect(findKey(tree, 'attempt-gp-2')).toBeUndefined()
   })
 })
@@ -602,10 +609,10 @@ test('P2 Fresh roster rebuild puts lead and existing slices into graph so subseq
   await spawn($, h, 'c-2', { subagentType: 'coder', parentAgentId: 'lead-1', description: 'S4: parse body' })
 
   await eachSurface($, tree => {
-    expect(cardLines(tree, 'c-1')[4]).toBe(bottomBorder(34, 'coder · running'))
-    expect(cardLines(tree, 'c-1')[1]).toBe(cardLine('S3 · #1 · parse header', 34))
-    expect(cardLines(tree, 'c-2')[4]).toBe(bottomBorder(34, 'coder · running'))
-    expect(cardLines(tree, 'c-2')[1]).toBe(cardLine('S4 · #1 · parse body', 34))
+    expect(cardLines(tree, 'c-1')[4]).toBe(bottomBorder(DEPTH2_WIDTH, 'coder · running'))
+    expect(cardLines(tree, 'c-1')[1]).toBe(cardLine('S3 · #1 · parse header', DEPTH2_WIDTH))
+    expect(cardLines(tree, 'c-2')[4]).toBe(bottomBorder(DEPTH2_WIDTH, 'coder · running'))
+    expect(cardLines(tree, 'c-2')[1]).toBe(cardLine('S4 · #1 · parse body', DEPTH2_WIDTH))
     expect(findKey(tree, 'attempt-c-1')).toBeDefined()
     expect(findKey(tree, 'attempt-c-2')).toBeDefined()
   })
@@ -630,8 +637,8 @@ test('Follow-up 1 Late TaskCreate after replacement lead starts retry syncs card
     const s3 = textOf(findKey(tree, 'slice-/r|flow-viewer|coding-lead|S3'))
     expect(s3).toContain('slice S3 · retried x2')
     expect(s3).not.toContain('BLOCKED')
-    expect(cardLines(tree, 'a2')[4]).toBe(bottomBorder(34, 'coder · running'))
-    expect(cardLines(tree, 'a2')[1]).toBe(cardLine('S3 · #2 · parse', 34))
+    expect(cardLines(tree, 'a2')[4]).toBe(bottomBorder(DEPTH2_WIDTH, 'coder · running'))
+    expect(cardLines(tree, 'a2')[1]).toBe(cardLine('S3 · #2 · parse', DEPTH2_WIDTH))
   })
 })
 

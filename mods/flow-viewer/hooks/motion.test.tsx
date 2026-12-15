@@ -51,7 +51,7 @@ import {
   start,
   textOf,
 } from './harness'
-import { isPulseFault, overlayClock } from './packetRoutes'
+import { ARROW, LANE, isPulseFault, overlayClock } from './packetRoutes'
 
 const PROVIDER = { plugin: 'engine', tier: 'core' }
 
@@ -259,7 +259,7 @@ async function litAcross(ui: any): Promise<string[]> {
 }
 
 // The resting gutter of a lone node of five rows.
-const RESTING_DOWN = ['│  ', '└▶ ', '   ', '   ', '   ']
+const RESTING_DOWN = ['│ ', '└▶', '  ', '  ', '  ']
 
 const eachSurface = ($: any, check: (tree: any, surface: string) => void) => eachSurfaceWith($, check)
 
@@ -278,7 +278,7 @@ test('B-80 A prompt travels down to a newly spawned agent', async ($, on) => {
   expect(kids).toHaveLength(3)
   expect(kids[2]).toMatchObject({
     type: 'Box',
-    props: { mono: true, position: 'absolute', top: 0, left: 0, width: 3, height: 5 },
+    props: { mono: true, position: 'absolute', top: 0, left: 0, width: LANE, height: 5 },
   })
   expect(clientKeys(kids[2])).toEqual(['pulse-a-1'])
   expect(clientKeys(tree)).toEqual(['pulse-a-1'])
@@ -287,11 +287,11 @@ test('B-80 A prompt travels down to a newly spawned agent', async ($, on) => {
     { id: `a-1:down:${T}`, dir: 'down', ageMs: 0, durationMs: 150, length: 3 },
   ])
 
-  expect(await pulseLines(ui, 'a-1')).toEqual(['┃  ', '└─ ', '   ', '   ', '   '])
+  expect(await pulseLines(ui, 'a-1')).toEqual(['┃ ', '└─', '  ', '  ', '  '])
   expect(await litOf(ui, 'a-1')).toEqual([lit(0, 0, '┃', BLUE)])
 
   await ui.advance(FRAME)
-  expect(await pulseLines(ui, 'a-1')).toEqual(['│  ', '┗─ ', '   ', '   ', '   '])
+  expect(await pulseLines(ui, 'a-1')).toEqual(['│ ', '┗─', '  ', '  ', '  '])
   expect(await litOf(ui, 'a-1')).toEqual([lit(1, 0, '┗', BLUE)])
 
   await ui.advance(FRAME)
@@ -309,6 +309,42 @@ test('B-80 A prompt travels down to a newly spawned agent', async ($, on) => {
   expect(await litOf(ui, 'a-1')).toEqual([])
 })
 
+// B-80, for an agent one level down: c-1 is a child of the top-level a-1. A
+// route is built per sibling list, so c-1's route holds no cell of a-1's gutter:
+// it is only its own cells, (row 0, column 0) and (row 1, column c) for every c
+// from 0 to ARROW, one frame each.
+test('B-80 A prompt travels down to a depth-2 agent along its own route', async ($, on) => {
+  const { h, clock } = await world($, on, T - 5000)
+  await spawn($, h, 'a-1')
+  await clock.advance(5000)
+  const ui = await drawPane($, 'terminal')
+
+  await spawn($, h, 'c-1', { parentAgentId: 'a-1' })
+
+  const own = [[0, 0], ...Array.from({ length: ARROW + 1 }, (_, column) => [1, column])] as [number, number][]
+  const length = own.length
+  expect(clientKeys(await ui.drawn())).toContain('pulse-c-1')
+  expect(findKey(await ui.drawn(), 'pulse-c-1').props.props.transits).toMatchObject([
+    { id: `c-1:down:${T}`, dir: 'down', ageMs: 0, durationMs: length * FRAME, length },
+  ])
+
+  // c-1 is the last child, so its row 1 starts with "└", lit as "┗"; the cell
+  // at ARROW holds the arrow; any cell between them is a plain "─".
+  const glyph = ([row, column]: [number, number]) => (row === 0 ? '┃' : column === 0 ? '┗' : column === ARROW ? '▶' : '─')
+  for (let step = 0; step < length; step++) {
+    if (step > 0) await ui.advance(FRAME)
+    const cell = own[step]!
+    expect(`after ${step * FRAME} ms: ${(await litOf(ui, 'c-1')).join(' | ')}`).toBe(
+      `after ${step * FRAME} ms: ${lit(cell[0], cell[1], glyph(cell), BLUE)}`,
+    )
+  }
+
+  // The packet arrived: nothing is lit in c-1's gutter, and the arrow rests.
+  await ui.advance(FRAME)
+  expect(await litOf(ui, 'c-1')).toEqual([])
+  expect((await pulseLines(ui, 'c-1')).slice(0, 2)).toEqual(['│' + ' '.repeat(LANE - 1), '└▶'])
+})
+
 // ---- B-81 ----
 // Scenario: A report travels back up to the parent
 test('B-81 A report travels back up to the parent', async ($, on) => {
@@ -319,22 +355,22 @@ test('B-81 A report travels back up to the parent', async ($, on) => {
 
   await report($, 'a-1', 'completed', 'Done')
 
-  expect((await pulseLines(ui, 'a-1')).slice(0, 2)).toEqual(['│  ', '└◀ '])
+  expect((await pulseLines(ui, 'a-1')).slice(0, 2)).toEqual(['│ ', '└◀'])
   expect(await litOf(ui, 'a-1')).toEqual([lit(1, 1, '◀', BLUE)])
   expect(findKey(await ui.drawn(), 'pulse-a-1').props.props.transits).toMatchObject([
     { id: `a-1:up:${T}`, dir: 'up', ageMs: 0, durationMs: 150, length: 3 },
   ])
 
   await ui.advance(FRAME)
-  expect((await pulseLines(ui, 'a-1')).slice(0, 2)).toEqual(['│  ', '┗◀ '])
+  expect((await pulseLines(ui, 'a-1')).slice(0, 2)).toEqual(['│ ', '┗◀'])
   expect(await litOf(ui, 'a-1')).toEqual([lit(1, 0, '┗', BLUE)])
 
   await ui.advance(FRAME)
-  expect((await pulseLines(ui, 'a-1')).slice(0, 2)).toEqual(['┃  ', '└◀ '])
+  expect((await pulseLines(ui, 'a-1')).slice(0, 2)).toEqual(['┃ ', '└◀'])
   expect(await litOf(ui, 'a-1')).toEqual([lit(0, 0, '┃', BLUE)])
 
   await ui.advance(FRAME)
-  expect((await pulseLines(ui, 'a-1')).slice(0, 2)).toEqual(['│  ', '└◀ '])
+  expect((await pulseLines(ui, 'a-1')).slice(0, 2)).toEqual(['│ ', '└◀'])
   expect(await litOf(ui, 'a-1')).toEqual([])
 })
 
@@ -374,7 +410,7 @@ test('B-82 The route to a later sibling runs down the shared line', async ($, on
   // The packet arrived: nothing is lit, and the arrow rests.
   await ui.advance(FRAME)
   expect(await litAcross(ui)).toEqual([])
-  expect((await pulseLines(ui, 'a-2')).slice(0, 2)).toEqual(['│  ', '└▶ '])
+  expect((await pulseLines(ui, 'a-2')).slice(0, 2)).toEqual(['│ ', '└▶'])
 })
 
 // ---- B-83 ----
@@ -416,7 +452,7 @@ test('B-83 A long route keeps its packet under 1.5 seconds', async ($, on) => {
   expect(heads).toEqual(expected)
 
   // At 1500 ms the packet has reached the arrow cell, which rests.
-  expect((await pulseLines(ui, 'p-1')).slice(0, 2)).toEqual(['│  ', '└▶ '])
+  expect((await pulseLines(ui, 'p-1')).slice(0, 2)).toEqual(['│ ', '└▶'])
 })
 
 // ---- B-84 ----
@@ -481,7 +517,7 @@ test('B-86 Several messages move at once', async ($, on) => {
   // Two packets in a-1's gutter: a-1's report on its arrow cell, a-2's prompt on
   // the first cell of its route down. Each keeps its own message's colour.
   expect(await litOf(ui, 'a-1')).toEqual([lit(0, 0, '┃', GREEN), lit(1, 1, '◀', BLUE)])
-  expect((await pulseLines(ui, 'a-1')).slice(0, 2)).toEqual(['┃  ', '├◀ '])
+  expect((await pulseLines(ui, 'a-1')).slice(0, 2)).toEqual(['┃ ', '├◀'])
 
   // 50 ms on, both heads are on row 1 of the column: the report coming up and the
   // prompt going down. The later message, a-2's prompt, wins the cell: its glyph
@@ -506,7 +542,7 @@ test('B-87 A report replaces a prompt still in flight', async ($, on) => {
   expect(findKey(await ui.drawn(), 'pulse-a-1').props.props.transits).toMatchObject([
     { id: `a-1:up:${T + 50}`, dir: 'up', ageMs: 0 },
   ])
-  expect((await pulseLines(ui, 'a-1')).slice(0, 2)).toEqual(['│  ', '└◀ '])
+  expect((await pulseLines(ui, 'a-1')).slice(0, 2)).toEqual(['│ ', '└◀'])
   expect(await litOf(ui, 'a-1')).toEqual([lit(1, 1, '◀', BLUE)])
 })
 
@@ -625,7 +661,7 @@ test('B-92 An unfocused window shows the resting line when the packet arrived wh
   await ui.setWindowFocused(true)
 
   expect(await litAcross(ui)).toEqual([])
-  expect((await pulseLines(ui, 'a-2')).slice(0, 2)).toEqual(['│  ', '└▶ '])
+  expect((await pulseLines(ui, 'a-2')).slice(0, 2)).toEqual(['│ ', '└▶'])
 })
 
 // ---- B-93 ----
@@ -657,7 +693,7 @@ test('B-94 The resting gutter is unchanged', async ($, on) => {
         if (branch === undefined) continue
         const [gutter, column] = elems(branch)
         expect(`${where}: first child ${gutter?.props?.key}`).toBe(`${where}: first child gutter-${id}`)
-        expect(gutter).toMatchObject({ type: 'Box', props: { key: `gutter-${id}`, mono: true, width: 3 } })
+        expect(gutter).toMatchObject({ type: 'Box', props: { key: `gutter-${id}`, mono: true, width: LANE } })
         expect(column).toMatchObject({ type: 'Box', props: { flexDirection: 'column' } })
         expect(`${where}: column holds card = ${findKey(column, `card-${id}`) !== undefined}`).toBe(
           `${where}: column holds card = true`,
@@ -676,9 +712,9 @@ test('B-94 The resting gutter is unchanged', async ($, on) => {
   const rows = (lines: string[]) => lines.join('|')
   for (const surface of ['terminal', 'desktop']) {
     expect(seen[`(${surface}) a-1 spawned a-1`]).toBe(rows(RESTING_DOWN))
-    expect(seen[`(${surface}) a-2 spawned a-1`]).toBe(rows(['│  ', '├▶ ', '│  ', '│  ', '│  ']))
+    expect(seen[`(${surface}) a-2 spawned a-1`]).toBe(rows(['│ ', '├▶', '│ ', '│ ', '│ ']))
     expect(seen[`(${surface}) a-2 spawned a-2`]).toBe(rows(RESTING_DOWN))
-    expect(seen[`(${surface}) a-1 reported a-1`]).toBe(rows(['│  ', '├◀ ', '│  ', '│  ', '│  ']))
+    expect(seen[`(${surface}) a-1 reported a-1`]).toBe(rows(['│ ', '├◀', '│ ', '│ ', '│ ']))
     expect(seen[`(${surface}) a-1 reported a-2`]).toBe(rows(RESTING_DOWN))
   }
 })

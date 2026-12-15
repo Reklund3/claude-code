@@ -31,19 +31,20 @@
 // wide (35 inside), the Boss card 38 inside.
 import { expect, mock, test } from 'claude-code/testing'
 import { baseHarness, eachSurface, elems, findKey, paneProps, start, textOf } from './harness'
+import { LANE } from './packetRoutes'
 
 const PROVIDER = { plugin: 'engine', tier: 'core' }
 const T = 1_000_000
 
 const PANE = paneProps(40)
-const AGENT_WIDTH = 37
+const AGENT_WIDTH = 40 - LANE
 const BOSS_WIDTH = 40
 // A pane wide enough for an agent card to keep its type, status and full model on
 // the bottom border: 60 columns, an agent card 57 wide (55 inside). At 37 wide
 // the status outranks the effort and the model drops before the type does, so
 // the model of a card shows only here.
 const WIDE = paneProps(60)
-const AGENT_WIDE = 57
+const AGENT_WIDE = 60 - LANE
 
 const SONNET = 'claude-sonnet-5-5'
 const HAIKU = 'claude-haiku-5-5'
@@ -542,7 +543,7 @@ test('B-212 A fallback agent card puts the model before the effort, only when it
     expect(`${at} text rows = ${rows.length}`).toBe(`${at} text rows = 3`)
     expectEnds(at, rows[0] ?? '', ' · effort high')
     expectHas(at, rows[0] ?? '', 'sonnet', false)
-  }, paneProps(47))
+  }, paneProps(44 + LANE))
 })
 
 // Scenario: The Boss fallback reads name, status, model, effort, then message  (B-213)

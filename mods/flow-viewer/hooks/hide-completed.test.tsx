@@ -23,11 +23,16 @@
 // not a status a report or a resume sets whether or not anything was stopped.
 import { expect, mock, test } from 'claude-code/testing'
 import { baseHarness, cardLine, elems, eachSurface, findKey, paneProps, start, textOf } from './harness'
+import { LANE } from './packetRoutes'
 
 const PROVIDER = { plugin: 'engine', tier: 'core' }
 const T = 1_000_000
 const WIDE = paneProps(120)
 const MAIN_TURN = 't-main'
+
+// A specialist card under a lead is at depth 2: columns - 2 * LANE wide (40 columns by default, 60 for paneProps(60)).
+const SPECIALIST_WIDTH = 40 - 2 * LANE
+const WIDE_SPECIALIST_WIDTH = 60 - 2 * LANE
 
 const DONE_LABEL = 'before-done checkpoint (inferred)'
 
@@ -254,7 +259,7 @@ test('B-147 A retry after card expiry attaches to its hidden slice', async ($, o
     expect(sliceText(tree, slice('S3'))).toContain('#2 coder disp a2 · running')
     expect(has(tree, 'attempt-a1')).toBe(false)
     // Row 2 carries the slice and the attempt; type and status sit at the bottom-left.
-    expect(cardLines(tree, 'a2')[1]).toBe(cardLine('S3 · #2 · parse header', 34))
+    expect(cardLines(tree, 'a2')[1]).toBe(cardLine('S3 · #2 · parse header', SPECIALIST_WIDTH))
     expect(bottomOf(tree, 'a2').slice(0, 20)).toBe('╰─ coder · running ─')
   })
 })
@@ -575,7 +580,7 @@ test('B-191 A slice-mismatch flag does not keep a completed attempt visible', as
   await eachSurface($, tree => {
     expect(has(tree, `slice-${slice('T-02', TLEAD)}`)).toBe(false)
     expect(has(tree, `slice-${slice('T-02b', TLEAD)}`)).toBe(false)
-    expect(cardLines(tree, 'w2')[1]).toBe(cardLine('T-02 · #2 · slice mismatch (T-02b) · parse fix', 54))
+    expect(cardLines(tree, 'w2')[1]).toBe(cardLine('T-02 · #2 · slice mismatch (T-02b) · parse fix', WIDE_SPECIALIST_WIDTH))
     expect(bottomOf(tree, 'w2').slice(0, 28)).toBe('╰─ test-writer · completed ─')
   }, paneProps(60))
 })

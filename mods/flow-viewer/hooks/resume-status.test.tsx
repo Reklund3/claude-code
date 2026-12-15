@@ -12,6 +12,7 @@
 // the card (`╰─ <type> · <status> ──╯`).
 import { expect, test } from 'claude-code/testing'
 import { baseHarness, eachSurface, elems, findKey, start, textOf } from './harness'
+import { LANE } from './packetRoutes'
 
 const PROVIDER = { plugin: 'engine', tier: 'core' }
 
@@ -138,7 +139,7 @@ B229_ROWS.forEach((row, at) => {
         show(surface, 'role line keeps the old first line', false),
       )
       expect(show(surface, 'bottom border', cardRows(tree, 'x-1')[4])).toBe(
-        show(surface, 'bottom border', bottomBorder(37, `${row.type} · running`)),
+        show(surface, 'bottom border', bottomBorder(40 - LANE, `${row.type} · running`)),
       )
     })
   })

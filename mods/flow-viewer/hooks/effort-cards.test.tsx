@@ -28,13 +28,14 @@
 // (the label's own, or the card's, as an expiring card dims whole).
 import { expect, mock, test } from 'claude-code/testing'
 import { baseHarness, drawPane, eachSurface, elems, findKey, paneProps, start, textOf } from './harness'
+import { LANE } from './packetRoutes'
 
 const PROVIDER = { plugin: 'engine', tier: 'core' }
 const T = 1_000_000
 
 // At 40 columns an agent card is 37 wide (35 inside), the Boss card 40 wide (38 inside).
 const PANE = paneProps(40)
-const AGENT_WIDTH = 37
+const AGENT_WIDTH = 40 - LANE
 const BOSS_WIDTH = 40
 
 const BOSS_FILE = '/repo/.claude/agents/boss.md'
@@ -731,7 +732,7 @@ test('B-181 The configured-effort segment of a fallback agent card is dimmed', a
 // Scenario: the fallback segment appears at the exact width where it fits whole  (B-181)
 // The first row is "Résumé · architect · running" (6 + 22 characters) and the
 // segment " · effort high" 14: the room left is card width - 2 - 28, so the
-// segment fits from card width 44, which is 47 pane columns (depth 1 takes 3).
+// segment fits from card width 44, which is 47 pane columns (depth 1 takes LANE = 3).
 test('B-181 The segment shows at the exact width where it fits whole and not one column less', async ($, on) => {
   const h = harness($, on)
   await start($)
@@ -742,11 +743,11 @@ test('B-181 The segment shows at the exact width where it fits whole and not one
     const at = `(${surface}) 47 columns`
     const first = fallbackRowNodes(cardOf(tree, 'a-1'))[0]
     expectEnds(at, textOf(first), ' · effort high')
-  }, paneProps(47))
+  }, paneProps(44 + LANE))
 
   await eachSurface($, (tree, surface) => {
     const at = `(${surface}) 46 columns`
     const first = fallbackRowNodes(cardOf(tree, 'a-1'))[0]
     expect(`${at} first row has "effort" = ${textOf(first).includes('effort')}`).toBe(`${at} first row has "effort" = false`)
-  }, paneProps(46))
+  }, paneProps(43 + LANE))
 })

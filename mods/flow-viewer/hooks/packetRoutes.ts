@@ -2,6 +2,9 @@ import type { UiFaultInput } from 'claude-code'
 import type { AgentNode } from '../types'
 
 export const CARD_ROWS = 5
+export const LANE = 2           // lane width per nesting level
+export const PAD = 0            // columns between the arrow and the card edge
+export const ARROW = LANE - 1 - PAD
 export const PACKET_FRAME_MS = 50
 export const PACKET_MAX_MS = 1500
 
@@ -61,8 +64,7 @@ export function packetRoutes(topLevel: AgentNode[], children: Map<string, AgentN
         const cells = [
           ...preceding,
           { gutter: node.id, row: 0, column: 0 },
-          { gutter: node.id, row: 1, column: 0 },
-          { gutter: node.id, row: 1, column: 1 },
+          ...Array.from({ length: ARROW + 1 }, (_, column) => ({ gutter: node.id, row: 1, column })),
         ]
         if (dir === 'up') cells.reverse()
         routes.push({

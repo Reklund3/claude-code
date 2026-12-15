@@ -11,7 +11,7 @@
 // beneath it that stand for the engine, as hooks/effort-params.test.tsx does.
 // Agent "a-1" is spawned and `agent.list` lists it with a `model` and optionally
 // an `effort` and `lastRequest: { effort }`. Its card (key "card-a-1") is a child
-// of the Boss card, so a card of width W is drawn with paneProps(W + 3).
+// of the Boss card, so a card of width W is drawn with paneProps(W + LANE).
 //
 // Layout rule (the design's): the bottom border is '╰─ L ─…─ R ─╯'; both groups fit
 // when inside >= L + R + 7 (inside = card width - 2), the left group alone when
@@ -27,8 +27,7 @@
 // so a failing row names itself in the runner's output.
 import { expect, test } from 'claude-code/testing'
 import { baseHarness, eachSurface, findKey, paneProps, start, textOf } from './harness'
-
-const GUTTER = 3
+import { LANE } from './packetRoutes'
 
 // The hooks beneath the mod: the shared stubs from hooks/harness.ts and this
 // file's own.
@@ -98,7 +97,7 @@ async function drawCard($: any, h: any, listing: any, width: number, check: (bor
   await $.agent.spawn({ prompt: 'go', description: 'work', subagentType: 'architect' })
   h.agents = [agentInfo('a-1', listing)]
 
-  await eachSurface($, (tree, surface) => check(bottomOf(findKey(tree, 'card-a-1')), surface), paneProps(width + GUTTER))
+  await eachSurface($, (tree, surface) => check(bottomOf(findKey(tree, 'card-a-1')), surface), paneProps(width + LANE))
 }
 
 // ---- B-197 ----

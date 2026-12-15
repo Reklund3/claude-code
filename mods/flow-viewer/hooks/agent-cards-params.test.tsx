@@ -42,6 +42,7 @@ import {
   start,
   textOf,
 } from './harness'
+import { LANE } from './packetRoutes'
 
 const PROVIDER = { plugin: 'engine', tier: 'core' }
 
@@ -162,6 +163,11 @@ const eachSurface = ($: any, check: (tree: any, surface: string) => void, column
 // '╰─ <left> ' and dashes up to the corner.
 const leftBorder = (width: number, left: string) => `╰─ ${left} ${'─'.repeat(width - 2 - left.length - 3)}╯`
 
+// Card widths at the pane widths these tests draw: the pane minus one gutter lane per nesting level.
+const CARD_WIDTH = 40 - LANE
+const NESTED_CARD_WIDTH = 40 - 2 * LANE
+const WIDE_CARD_WIDTH = 200 - LANE
+
 // ---- B-41 ----
 // Scenario Outline: A report flows back up the line
 const REPORT_ROWS = [
@@ -190,12 +196,12 @@ for (const row of REPORT_ROWS) {
     })
 
     expect(result).toEqual({ text: 'Done: 3 files\nmore' })
-    const width = nested ? 34 : 37
+    const width = nested ? NESTED_CARD_WIDTH : CARD_WIDTH
     await eachSurface($, tree => {
       const lines = cardLines(tree, row.id)
       expect(lines).toContain(leftBorder(width, `${row.type} · ${row.word}`))
       expect(lines).toContain(cardLine(width, '◀ Done: 3 files'))
-      expect(gutterLines(tree, row.id)[1]).toBe('└◀ ')
+      expect(gutterLines(tree, row.id)[1]).toBe('└◀')
     })
   })
 }
@@ -204,14 +210,14 @@ for (const row of REPORT_ROWS) {
 // Scenario Outline: A card shows a fallback for each missing field
 // `at` is the card line (0 = top, 1 = description, 2 = message, 4 = bottom border)
 // that carries the shown text; on line 4 the text is the left group of the border.
-// `top` is the literal top line of a 37-wide card (35 inside): the title is
+// `top` is the literal top line of a 38-wide card (36 inside): the title is
 // centred, and an odd leftover puts the extra dash on the right.
 const FALLBACK_ROWS = [
   {
     fields: 'description "", name "scout", subagentType "Explore"',
     args: { description: '', name: 'scout', subagentType: 'Explore' },
     title: 'scout',
-    top: '╭────────────── scout ──────────────╮',
+    top: '╭────────────── scout ───────────────╮',
     at: 1,
     line: '(no description)',
   },
@@ -219,7 +225,7 @@ const FALLBACK_ROWS = [
     fields: 'description "", no name, subagentType "Explore"',
     args: { description: '', subagentType: 'Explore' },
     title: 'Explore',
-    top: '╭───────────── Explore ─────────────╮',
+    top: '╭───────────── Explore ──────────────╮',
     at: 1,
     line: '(no description)',
   },
@@ -227,7 +233,7 @@ const FALLBACK_ROWS = [
     fields: 'description "x", no name, subagentType ""',
     args: { description: 'x', subagentType: '' },
     title: 'agent',
-    top: '╭────────────── agent ──────────────╮',
+    top: '╭────────────── agent ───────────────╮',
     at: 4,
     line: 'agent · running',
   },
@@ -235,7 +241,7 @@ const FALLBACK_ROWS = [
     fields: 'description "x", subagentType "Explore", prompt ""',
     args: { description: 'x', subagentType: 'Explore', prompt: '' },
     title: 'Explore',
-    top: '╭───────────── Explore ─────────────╮',
+    top: '╭───────────── Explore ──────────────╮',
     at: 2,
     line: '▶ (no prompt)',
   },
@@ -243,7 +249,7 @@ const FALLBACK_ROWS = [
     fields: 'description "", name "scouts" (even length), subagentType "Explore"',
     args: { description: '', name: 'scouts', subagentType: 'Explore' },
     title: 'scouts',
-    top: '╭───────────── scouts ──────────────╮',
+    top: '╭────────────── scouts ──────────────╮',
     at: 1,
     line: '(no description)',
   },
@@ -259,7 +265,7 @@ for (const row of FALLBACK_ROWS) {
     await eachSurface($, tree => {
       const lines = cardLines(tree, 'a-1')
       expect(lines[0]).toBe(row.top)
-      expect(lines[row.at]).toBe(row.at === 4 ? leftBorder(37, row.line) : cardLine(37, row.line))
+      expect(lines[row.at]).toBe(row.at === 4 ? leftBorder(CARD_WIDTH, row.line) : cardLine(CARD_WIDTH, row.line))
     })
   })
 }
@@ -270,32 +276,36 @@ for (const row of FALLBACK_ROWS) {
 // `second` message line 2: the message is cut to 119 characters and '…' first, then
 // word-wrapped at the cell count (card width - 4); a text with no space is
 // hard-broken there, and the rest is fitted with '…' when it is cut.
+// `wide` is the shown line's width under the old 3-column lane; it only keeps each test name stable.
 const CUT_ROWS = [
   {
     cols: 40,
     label: '300 x + newline + second',
+    wide: 33,
     prompt: `${'x'.repeat(300)}\nsecond`,
-    shown: `▶ ${'x'.repeat(31)}`,
-    second: `  ${'x'.repeat(30)}…`,
+    shown: `▶ ${'x'.repeat(32)}`,
+    second: `  ${'x'.repeat(31)}…`,
   },
   {
     cols: 200,
     label: '300 x + newline + second',
+    wide: 193,
     prompt: `${'x'.repeat(300)}\nsecond`,
-    shown: `▶ ${'x'.repeat(119)}…${' '.repeat(71)}`,
-    second: ' '.repeat(193),
+    shown: `▶ ${'x'.repeat(119)}…${' '.repeat(72)}`,
+    second: ' '.repeat(194),
   },
   {
     cols: 40,
     label: 'blank lines, tab and double spaces',
+    wide: 33,
     prompt: '   \n\n  hello \t  world  \nnext',
-    shown: `▶ hello world${' '.repeat(20)}`,
-    second: ' '.repeat(33),
+    shown: `▶ hello world${' '.repeat(21)}`,
+    second: ' '.repeat(34),
   },
 ] as const
 
 for (const row of CUT_ROWS) {
-  test(`B-44 A long or padded message is cut [${row.cols} | ${row.label} | ${row.shown.length} wide]`, async ($, on) => {
+  test(`B-44 A long or padded message is cut [${row.cols} | ${row.label} | ${row.wide} wide]`, async ($, on) => {
     const h = harness($, on)
     await start($)
 
@@ -304,9 +314,9 @@ for (const row of CUT_ROWS) {
     await eachSurface($, tree => {
       const lines = cardLines(tree, 'a-1')
       expect(lines[2]).toBe(`│ ${row.shown} │`)
-      expect(lines[2]?.length).toBe(row.cols - 3)
+      expect(lines[2]?.length).toBe(row.cols - LANE)
       expect(lines[3]).toBe(`│ ${row.second} │`)
-      expect(lines[3]?.length).toBe(row.cols - 3)
+      expect(lines[3]?.length).toBe(row.cols - LANE)
     }, row.cols)
   })
 }
@@ -349,6 +359,7 @@ for (const row of NO_CARD_ROWS) {
 // ---- B-46 ----
 // Scenario Outline: A hot reload rebuilds the cards from $.agent.list()
 const CARD_BOX_COLUMNS = 40
+const RELOAD_CARD_WIDTH = CARD_BOX_COLUMNS - LANE
 const reloadAgent = (id: string, over: any = {}) =>
   agentInfo(id, { type: id === 'c-1' ? 'coder' : 'architect', ...over })
 
@@ -358,20 +369,20 @@ const RELOAD_ROWS = [
     agents: () => [reloadAgent('a-1'), reloadAgent('c-1', { parentId: 'a-1', status: 'completed', taskStatus: 'completed' })],
     check: (tree: any) => {
       const a1 = cardLines(tree, 'a-1')
-      expect(a1[4]).toBe(leftBorder(37, 'architect · running'))
-      expect(a1[2]).toBe(cardLine(37, '▶ go'))
+      expect(a1[4]).toBe(leftBorder(CARD_WIDTH, 'architect · running'))
+      expect(a1[2]).toBe(cardLine(CARD_WIDTH, '▶ go'))
       const c1 = cardLines(tree, 'c-1')
-      expect(c1[4]).toBe(leftBorder(34, 'coder · completed'))
-      expect(c1[2]).toBe(cardLine(34, '▶ fix'))
-      expect(cardLines(findKey(tree, 'branch-a-1'), 'c-1')[4]).toBe(leftBorder(34, 'coder · completed'))
+      expect(c1[4]).toBe(leftBorder(NESTED_CARD_WIDTH, 'coder · completed'))
+      expect(c1[2]).toBe(cardLine(NESTED_CARD_WIDTH, '▶ fix'))
+      expect(cardLines(findKey(tree, 'branch-a-1'), 'c-1')[4]).toBe(leftBorder(NESTED_CARD_WIDTH, 'coder · completed'))
     },
   },
   {
     listing: 'a-1 waiting, c-1 under a-1 killed',
     agents: () => [reloadAgent('a-1', { status: 'waiting' }), reloadAgent('c-1', { parentId: 'a-1', status: 'killed', taskStatus: 'killed' })],
     check: (tree: any) => {
-      expect(cardLines(tree, 'a-1')[4]).toBe(leftBorder(37, 'architect · waiting'))
-      expect(cardLines(tree, 'c-1')[4]).toBe(leftBorder(34, 'coder · stopped'))
+      expect(cardLines(tree, 'a-1')[4]).toBe(leftBorder(CARD_WIDTH, 'architect · waiting'))
+      expect(cardLines(tree, 'c-1')[4]).toBe(leftBorder(NESTED_CARD_WIDTH, 'coder · stopped'))
     },
   },
   {
@@ -396,11 +407,11 @@ const RELOAD_ROWS = [
     check: (tree: any) => {
       expect(keyedWith(tree, 'card-').map(c => c.props.key)).toEqual(['card-n-9'])
       const lines = cardLines(tree, 'n-9')
-      expect(lines[4]).toBe(leftBorder(37, 'coder · running'))
-      expect(lines[1]).toBe(cardLine(37, 'late'))
-      expect(lines[2]).toBe(cardLine(37, ''))
-      expect(lines[3]).toBe(cardLine(37, ''))
-      expect(gutterLines(tree, 'n-9')[1]).toBe('└─ ')
+      expect(lines[4]).toBe(leftBorder(RELOAD_CARD_WIDTH, 'coder · running'))
+      expect(lines[1]).toBe(cardLine(RELOAD_CARD_WIDTH, 'late'))
+      expect(lines[2]).toBe(cardLine(RELOAD_CARD_WIDTH, ''))
+      expect(lines[3]).toBe(cardLine(RELOAD_CARD_WIDTH, ''))
+      expect(gutterLines(tree, 'n-9')[1]).toBe('└─')
     },
   },
 ] as const
@@ -470,18 +481,18 @@ for (const row of RESUME_ROWS) {
       expect(children).toEqual(['branch-a-1', 'branch-a-2'])
       expect(keyedWith(tree, 'branch-a-1')).toHaveLength(1)
       const lines = cardLines(tree, 'a-1')
-      expect(lines[4]).toBe(leftBorder(37, 'architect · running'))
-      expect(lines[2]).toBe(cardLine(37, row.message))
+      expect(lines[4]).toBe(leftBorder(CARD_WIDTH, 'architect · running'))
+      expect(lines[2]).toBe(cardLine(CARD_WIDTH, row.message))
     })
   })
 }
 
 // ---- B-59 ----
 // Scenario Outline: A card that cannot be drawn on the grid uses a bordered Box
-// (row 1 has a character outside the allowed set; row 2 has W = 10 < 11)
+// (row 1 has a character outside the allowed set; row 2 has W = 10 < 11: 12 columns less LANE)
 const FALLBACK_CARD_ROWS = [
   { cols: 40, description: 'Caf\u{1F600} cards' },
-  { cols: 13, description: 'Design cards' },
+  { cols: 12, description: 'Design cards' },
 ] as const
 
 for (const row of FALLBACK_CARD_ROWS) {
@@ -497,21 +508,21 @@ for (const row of FALLBACK_CARD_ROWS) {
       expect(card?.props?.borderStyle).toBe('round')
       const rows = kids(card).filter(k => k.type === 'Text' && k.props?.wrap === 'truncate-end')
       expect(rows.map(textOf)).toEqual(['architect · running', row.description, '▶ go'])
-      expect(gutterLines(tree, 'a-1')).toEqual(['│  ', '└▶ ', '   ', '   ', '   '])
+      expect(gutterLines(tree, 'a-1')).toEqual(['│ ', '└▶', '  ', '  ', '  '])
     }, row.cols)
   })
 }
 
 // ---- B-79 ----
 // Scenario Outline: A named fallback card shows the type once more
-// A description with a character outside the allowed set (or a pane too narrow, 13 columns) forces the fallback
+// A description with a character outside the allowed set (or a pane too narrow, 12 columns, so the card is 10 wide: 12 - LANE) forces the fallback
 // card, as in B-59. `name` "" is an empty name.
 const NAMED_FALLBACK_ROWS = [
   { name: 'Scout', description: 'Caf\u{1F600} cards', cols: 40, row1: 'Scout · architect · running' },
   { name: 'architect', description: 'Caf\u{1F600} cards', cols: 40, row1: 'architect · running' },
   { name: 'Architect', description: 'Caf\u{1F600} cards', cols: 40, row1: 'Architect · architect · running' },
   { name: '', description: 'Caf\u{1F600} cards', cols: 40, row1: 'architect · running' },
-  { name: 'Scout', description: 'Design', cols: 13, row1: 'Scout · architect · running' },
+  { name: 'Scout', description: 'Design', cols: 12, row1: 'Scout · architect · running' },
 ] as const
 
 for (const row of NAMED_FALLBACK_ROWS) {
@@ -545,7 +556,7 @@ test('A dropped agent that is running again at reload comes back', async ($, on)
   await start($)
 
   await eachSurface($, tree => {
-    expect(cardLines(tree, 'a-1')[4]).toBe(leftBorder(37, 'architect · running'))
+    expect(cardLines(tree, 'a-1')[4]).toBe(leftBorder(CARD_WIDTH, 'architect · running'))
     expect(treeChildren(tree).filter(k => k.startsWith('Text:'))).toEqual([])
     expect(treeChildren(tree)).toHaveLength(13)
   })
@@ -571,8 +582,8 @@ test('Resuming a dropped agent removes it from the count', async ($, on) => {
   await eachSurface($, tree => {
     expect(treeChildren(tree)).toEqual([...branches(range(2, 13)), 'branch-a-1'])
     const lines = cardLines(tree, 'a-1')
-    expect(lines[4]).toBe(leftBorder(37, 'architect · running'))
-    expect(lines[2]).toBe(cardLine(37, '▶ again'))
+    expect(lines[4]).toBe(leftBorder(CARD_WIDTH, 'architect · running'))
+    expect(lines[2]).toBe(cardLine(CARD_WIDTH, '▶ again'))
   })
 })
 
@@ -591,7 +602,7 @@ for (const row of CUT_MARKER_ROWS) {
 
     await eachSurface($, tree => {
       const card = findKey(tree, 'card-a-1')
-      expect(cardLines(tree, 'a-1')[2]).toBe(cardLine(197, `▶ ${'x'.repeat(119)}…`))
+      expect(cardLines(tree, 'a-1')[2]).toBe(cardLine(WIDE_CARD_WIDTH, `▶ ${'x'.repeat(119)}…`))
       // Drawn on the character grid: no bordered Box, the border is in the text.
       expect(card?.props?.borderStyle).toBeUndefined()
       expect(textOf(card)).toContain('╭')
@@ -606,7 +617,7 @@ test('A first line of exactly 120 characters has no marker', async ($, on) => {
   await spawn($, h, 'a-1', { subagentType: 'architect', prompt: 'x'.repeat(120) })
 
   await eachSurface($, tree => {
-    expect(cardLines(tree, 'a-1')[2]).toBe(cardLine(197, `▶ ${'x'.repeat(120)}`))
+    expect(cardLines(tree, 'a-1')[2]).toBe(cardLine(WIDE_CARD_WIDTH, `▶ ${'x'.repeat(120)}`))
   }, 200)
 })
 
@@ -648,7 +659,7 @@ test('Bidi and zero-width characters are removed from card text', async ($, on) 
 
   await eachSurface($, tree => {
     const lines = cardLines(tree, 'a-1')
-    expect(lines[0]).toBe('╭───────────── abcdef ──────────────╮')
-    expect(lines[1]).toBe(cardLine(37, 'xyz'))
+    expect(lines[0]).toBe('╭────────────── abcdef ──────────────╮')
+    expect(lines[1]).toBe(cardLine(CARD_WIDTH, 'xyz'))
   })
 })

@@ -1,8 +1,8 @@
 import type { ClientSurface, RenderElement } from 'claude-code'
 import type { PacketTransit } from './packetRoutes'
 
-type PulseProps = { resting: string; transits: PacketTransit[] }
-type Frame = { resting: string; hideArrow: boolean; lit: Map<string, PacketTransit> }
+type PulseProps = { resting: string; transits: PacketTransit[]; arrow: number }
+type Frame = { resting: string; arrow: number; hideArrow: boolean; lit: Map<string, PacketTransit> }
 type Pulse = {
   input: PulseProps
   ages: Map<string, number>
@@ -19,7 +19,7 @@ function paint({ elements: { Text } }: Surface, frame: Frame): RenderElement {
   const rows = frame.resting.split('\n')
   const text = rows.flatMap((line, row) => [
     ...Array.from(line).map((glyph, column) => {
-      if (frame.hideArrow && row === 1 && column === 1) return '─'
+      if (frame.hideArrow && row === 1 && column === frame.arrow) return '─'
 
       const transit = frame.lit.get(`${row}:${column}`)
       return transit ? <Text bold color={transit.color}>{HEAVY[glyph] ?? glyph}</Text> : glyph
@@ -50,7 +50,7 @@ export default function pulse(props: PulseProps, surface: Surface): RenderElemen
   }
   if (surface.isMotionReduced) {
     stop()
-    return paint(surface, { resting: props.resting, hideArrow: false, lit: new Map() })
+    return paint(surface, { resting: props.resting, arrow: props.arrow, hideArrow: false, lit: new Map() })
   }
 
   const flying = () => current.input.transits.some(transit => (current.ages.get(transit.id) ?? 0) < transit.durationMs)
@@ -66,7 +66,7 @@ export default function pulse(props: PulseProps, surface: Surface): RenderElemen
   if (!surface.state) surface.setState({ pulse: current })
   if (!surface.isWindowFocused && current.frame) return paint(surface, current.frame)
 
-  const frame: Frame = { resting: props.resting, hideArrow: false, lit: new Map() }
+  const frame: Frame = { resting: props.resting, arrow: props.arrow, hideArrow: false, lit: new Map() }
   const arrived: string[] = []
   for (const transit of props.transits) {
     const age = current.ages.get(transit.id) ?? transit.ageMs

@@ -13,6 +13,7 @@
 // readable "<thing> drawn = false" line, which is EXPECTED-RED, never a crash.
 import { expect, test } from 'claude-code/testing'
 import { PANE_ID, SESSION_ID, SHORT_ID, baseHarness, start, drawPane, eachSurface, textOf, elems, findKey, cardLine } from './harness'
+import { LANE } from './packetRoutes'
 
 const ENGINE_TEXT = 'engine answer'
 const MAIN_TURN = 'main-turn'
@@ -123,8 +124,11 @@ const bottomBorder = (width: number, left: string, right?: string) =>
     ? `╰─ ${left} ${'─'.repeat(width - left.length - 5)}╯`
     : `╰─ ${left} ${'─'.repeat(width - left.length - right.length - 8)} ${right} ─╯`
 
+// The pane is drawn 40 columns wide; a top-level card is that minus the gutter lane.
+const CARD_WIDTH = 40 - LANE
+
 // The card's bottom border (row 4: top border, description, two message rows).
-const expectBottom = (surface: string, tree: any, id: string, left: string, width = 37) =>
+const expectBottom = (surface: string, tree: any, id: string, left: string, width = CARD_WIDTH) =>
   expect(`(${surface}) ${id} bottom: ${cardLines(tree, id)[4]}`).toBe(`(${surface}) ${id} bottom: ${bottomBorder(width, left)}`)
 
 // ---- Driving the engine ----
@@ -172,8 +176,8 @@ function agentInfo(id: string, over: any = {}) {
 // prop on the terminal alone and by its key "tree" on both.
 const SCROLLS_HERE = (surface: string) => surface === 'terminal'
 
-const LINES_3 = (n: number) => Array.from({ length: n }, () => '   ')
-const BAR_3 = (n: number) => Array.from({ length: n }, () => '│  ')
+const LINES_2 = (n: number) => Array.from({ length: n }, () => '  ')
+const BAR_2 = (n: number) => Array.from({ length: n }, () => '│ ')
 
 // Scenario: A spawned agent gets a card under the Boss card              (B-38)
 test('B-38 A spawned agent gets a card under the Boss card', async ($, on) => {
@@ -194,18 +198,18 @@ test('B-38 A spawned agent gets a card under the Boss card', async ($, on) => {
     expect(keysOf(treeBox)).toEqual(['branch-a-1'])
 
     const branchKids = elems(branchOf(tree, 'a-1'))
-    expect(branchKids[0]?.props).toMatchObject({ key: 'gutter-a-1', mono: true, width: 3 })
+    expect(branchKids[0]?.props).toMatchObject({ key: 'gutter-a-1', mono: true, width: LANE })
     expect(keysOf(branchKids[1])[0]).toBe('card-a-1')
 
     expect(cardOf(tree, 'a-1').props.mono).toBe(true)
     expect(cardLines(tree, 'a-1')).toEqual([
-      `╭${'─'.repeat(12)} architect ${'─'.repeat(12)}╮`,
-      cardLine('Design cards', 37),
-      cardLine('▶ Plan the cards', 37),
-      cardLine('', 37),
-      bottomBorder(37, 'architect · running'),
+      `╭${'─'.repeat(12)} architect ${'─'.repeat(13)}╮`,
+      cardLine('Design cards', CARD_WIDTH),
+      cardLine('▶ Plan the cards', CARD_WIDTH),
+      cardLine('', CARD_WIDTH),
+      bottomBorder(CARD_WIDTH, 'architect · running'),
     ])
-    expect(gutterLines(tree, 'a-1')).toEqual(['│  ', '└▶ ', '   ', '   ', '   '])
+    expect(gutterLines(tree, 'a-1')).toEqual(['│ ', '└▶', '  ', '  ', '  '])
 
     // The Boss card comes first, before the tree, outside it; there is no Root agent row.
     const rootKeys = keysOf(tree)
@@ -227,15 +231,15 @@ test('B-40 Siblings share one line, and the last one closes it', async ($, on) =
 
   await eachSurface($, (tree, surface) => {
     const at = `(${surface})`
-    expect(`${at} ${gutterLines(tree, 'a-1').join('|')}`).toBe(`${at} ${['│  ', '├▶ ', '│  ', '│  ', '│  '].join('|')}`)
-    expect(`${at} ${gutterLines(tree, 'a-2').join('|')}`).toBe(`${at} ${['│  ', '└▶ ', '   ', '   ', '   '].join('|')}`)
+    expect(`${at} ${gutterLines(tree, 'a-1').join('|')}`).toBe(`${at} ${['│ ', '├▶', '│ ', '│ ', '│ '].join('|')}`)
+    expect(`${at} ${gutterLines(tree, 'a-2').join('|')}`).toBe(`${at} ${['│ ', '└▶', '  ', '  ', '  '].join('|')}`)
   })
 
   await spawn($, h, 'c-1', { prompt: 'fix', parentAgentId: 'a-1' })
 
   await eachSurface($, (tree, surface) => {
     const at = `(${surface})`
-    expect(`${at} ${gutterLines(tree, 'a-1').join('|')}`).toBe(`${at} ${['│  ', '├▶ ', ...BAR_3(8)].join('|')}`)
+    expect(`${at} ${gutterLines(tree, 'a-1').join('|')}`).toBe(`${at} ${['│ ', '├▶', ...BAR_2(8)].join('|')}`)
     expect(keysOf(columnOf(tree, 'a-1'))).toEqual(['card-a-1', 'branch-c-1'])
     expect(keysOf(treeOf(tree))).toEqual(['branch-a-1', 'branch-a-2'])
   })
@@ -250,7 +254,7 @@ test('B-43 An empty report text has a fallback', async ($, on) => {
   await report($, 'a-1', 'stopped', '')
 
   await eachSurface($, (tree, surface) => {
-    expect(`(${surface}) ${cardLines(tree, 'a-1')[2]}`).toBe(`(${surface}) ${cardLine('◀ (no text)', 37)}`)
+    expect(`(${surface}) ${cardLines(tree, 'a-1')[2]}`).toBe(`(${surface}) ${cardLine('◀ (no text)', CARD_WIDTH)}`)
   })
 })
 
@@ -417,8 +421,8 @@ test('B-60 Nesting continues past one level', async ($, on) => {
     const at = `(${surface})`
     expect(keysOf(columnOf(tree, 'a-1'))).toEqual(['card-a-1', 'branch-c-1'])
     expect(keysOf(columnOf(tree, 'c-1'))).toEqual(['card-c-1', 'branch-g-1'])
-    expect(`${at} widths ${[topWidth(tree, 'a-1'), topWidth(tree, 'c-1'), topWidth(tree, 'g-1')].join(',')}`).toBe(`${at} widths 37,34,31`)
-    expect(`${at} ${gutterLines(tree, 'a-1').join('|')}`).toBe(`${at} ${['│  ', '└▶ ', ...LINES_3(13)].join('|')}`)
+    expect(`${at} widths ${[topWidth(tree, 'a-1'), topWidth(tree, 'c-1'), topWidth(tree, 'g-1')].join(',')}`).toBe(`${at} widths 38,36,34`)
+    expect(`${at} ${gutterLines(tree, 'a-1').join('|')}`).toBe(`${at} ${['│ ', '└▶', ...LINES_2(13)].join('|')}`)
   })
 })
 
@@ -443,7 +447,7 @@ const colorsIn = (node: any): any[] => everyNode(node).map(n => n.props?.color).
 // Reads what a card shows on one of its rows (0 = top border, 1 = description,
 // 2 and 3 = the message, 4 = bottom border).
 function expectRow($: any, tree: any, surface: string, id: string, row: number, text: string) {
-  expect(`(${surface}) ${id} row ${row}: ${cardLines(tree, id)[row]}`).toBe(`(${surface}) ${id} row ${row}: ${cardLine(text, 37)}`)
+  expect(`(${surface}) ${id} row ${row}: ${cardLines(tree, id)[row]}`).toBe(`(${surface}) ${id} row ${row}: ${cardLine(text, CARD_WIDTH)}`)
 }
 
 // Scenario: Agents spawned at the same time each get a card              (F1)

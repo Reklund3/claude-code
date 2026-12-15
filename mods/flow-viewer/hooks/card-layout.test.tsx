@@ -3,7 +3,8 @@
 // B-219 and B-221 to B-225 of the card-layout-groups contract). B-220 and the
 // unit tests belong to another slice.
 //
-// Written before the layout exists. This file imports nothing of the mod: it
+// Written before the layout exists. This file imports only LANE (the gutter width)
+// from ./packetRoutes: it
 // drives the real pane through `register`, with doubles beneath it that stand
 // for the engine (see hooks/harness.ts):
 //   - the listing (`$.agent.list()`) carries an agent's `parentId`, `name`,
@@ -13,12 +14,13 @@
 //   - a branch comes from `vcs.list` / `vcs.detect`: the session copy is
 //     "/repo", the copy "/repo-wt" is a linked worktree on `feat/x`.
 //
-// Widths: a top-level agent card is the pane width less 3 (its gutter), and each
-// level of nesting takes 3 more. The tests ask for the pane width that gives the
+// Widths: a top-level agent card is the pane width less LANE (its gutter), and each
+// level of nesting takes LANE more. The tests ask for the pane width that gives the
 // contract's card width (53 for a top-level card of 50 columns, 56 for a coder
 // under its lead). The Boss card is as wide as the pane.
 import { expect, mock, test } from 'claude-code/testing'
 import { baseHarness, drawPane, eachSurface, elems, findKey, paneProps, start, textOf } from './harness'
+import { LANE } from './packetRoutes'
 
 const PROVIDER = { plugin: 'engine', tier: 'core' }
 const T = 1_000_000
@@ -26,8 +28,8 @@ const SONNET = 'claude-sonnet-5-5'
 const HAIKU = 'claude-haiku-5-5'
 const OPUS = 'claude-opus-5-5'
 
-const TOP_50 = paneProps(53)
-const NESTED_50 = paneProps(56)
+const TOP_50 = paneProps(50 + LANE)
+const NESTED_50 = paneProps(50 + 2 * LANE)
 
 const AGENT_FILE_AT = '/repo/.claude/agents'
 const agentFile = (name: string, color: string) => `---\nname: ${name}\ncolor: ${color}\n---\nYou are ${name}.\n`
@@ -339,7 +341,7 @@ test('B-219 A role status shortens before the type drops', async ($, on) => {
     expectStarts(at, bottom, '╰─ test-lead · GAPS ─')
     expect(`${at} border has "TEST-STATUS" = ${bottom.includes('TEST-STATUS')}`).toBe(`${at} border has "TEST-STATUS" = false`)
     expect(`${at} border width = ${Array.from(bottom).length}`).toBe(`${at} border width = 30`)
-  }, paneProps(33))
+  }, paneProps(30 + LANE))
 })
 
 // Scenario: A worktree card                                               (B-221)
@@ -498,7 +500,7 @@ test('B-225 An arriving report flashes the left border of rows 3 and 4', async (
   await spawn($, h, 'a-1', { subagentType: 'architect', description: 'Design cards' })
   await spawn($, h, 'c-1', { subagentType: 'coder', parentAgentId: 'a-1', description: 'fix' })
   await clock.advance(5000)
-  const ui = await drawPane($, 'terminal', paneProps(56))
+  const ui = await drawPane($, 'terminal', NESTED_50)
 
   // The report of c-1 travels up to a-1, whose card flashes in c-1's colour.
   await report($, 'c-1', 'coder', 'completed', 'done')

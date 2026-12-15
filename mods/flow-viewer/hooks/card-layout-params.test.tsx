@@ -5,12 +5,12 @@
 // Written before the new layout exists: a test that expects the new layout fails
 // on the border or the line it asserts until the layout is built.
 //
-// This file imports nothing of the mod. It drives the real pane through
+// This file imports only LANE (the gutter width) from ./packetRoutes. It drives the real pane through
 // `register` (the kit loads the plugin from its manifest), with doubles beneath it
 // that stand for the engine, as hooks/effort-params.test.tsx does.
 //
-// Card of width W: the pane is drawn with `paneProps(W + depth * 3)`, where depth
-// is the number of 3-column gutters above the card (the Boss card is the root):
+// Card of width W: the pane is drawn with `paneProps(W + depth * LANE)`, where depth
+// is the number of LANE-column gutters above the card (the Boss card is the root):
 // a card spawned from the main loop is at depth 1, a coder under a lead at depth 2.
 //
 // Layout rule (the contract's), for a card of width W (inside = W - 2):
@@ -24,8 +24,8 @@
 // 7 status drops. Every table row is its own test, so a failing row names itself.
 import { expect, mock, test } from 'claude-code/testing'
 import { baseHarness, cardLine, eachSurface, findKey, paneProps, start, textOf } from './harness'
+import { LANE } from './packetRoutes'
 
-const GUTTER = 3
 const PROVIDER = { plugin: 'engine', tier: 'core' }
 const T = 1_000_000
 
@@ -102,7 +102,7 @@ function report($: any, agentId: string, status: string, text: string, over: any
 // Draws the pane so the card `key` is `width` columns wide and hands each
 // surface's card to `check`.
 function drawn($: any, key: string, width: number, depth: number, check: (card: any, surface: string) => void) {
-  return eachSurface($, (tree, surface) => check(findKey(tree, key), surface), paneProps(width + depth * GUTTER))
+  return eachSurface($, (tree, surface) => check(findKey(tree, key), surface), paneProps(width + depth * LANE))
 }
 
 // ---- Text dimmed or not ----

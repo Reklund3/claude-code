@@ -23,7 +23,7 @@ import { effortLabels, fallbackSegment, parseEffort } from './effort'
 import { modelName, modelSegment } from './model'
 import type { ModelName } from './model'
 import { isCellText, normalizeRenderText } from './render-text'
-import { CARD_ROWS, isPulseFault, nodeTree, overlayClock, packetOverlays, packetRoutes, subtreeSize } from './packetRoutes'
+import { ARROW, CARD_ROWS, LANE, PAD, isPulseFault, nodeTree, overlayClock, packetOverlays, packetRoutes, subtreeSize } from './packetRoutes'
 import type { PacketRoute, PacketTransit } from './packetRoutes'
 import { expireFinished, expiryDimmed, finishedLifetime, stampFinished } from './expiry'
 import { createUsage } from './usage'
@@ -97,7 +97,6 @@ type BranchElements = Pick<ElementTable, 'Box' | 'Text'> & Partial<Pick<Elements
 
 const PANE = 'flow'
 const COMMAND = 'agentflow-kenobi'
-const GUTTER = 3
 const SNIPPET = 120
 const ARRIVAL_FLASH_MS = 550
 
@@ -399,12 +398,13 @@ function rebuildNodes(previous: AgentNode[], listed: AgentInfo[], dropped: strin
 
 function gutterLines(node: AgentNode, height: number, last: boolean): string {
   const marker = node.message === undefined ? '─' : node.message.dir === 'down' ? '▶' : '◀'
+  const junction = last ? '└' : '├'
 
   return Array.from({ length: height }, (_, line) => {
-    if (line === 0) return '│  '
-    if (line === 1) return `${last ? '└' : '├'}${marker} `
+    if (line === 0) return `│${' '.repeat(LANE - 1)}`
+    if (line === 1) return `${junction}${'─'.repeat(ARROW - 1)}${marker}${' '.repeat(PAD)}`
 
-    return last ? '   ' : '│  '
+    return last ? ' '.repeat(LANE) : `│${' '.repeat(LANE - 1)}`
   }).join('\n')
 }
 
@@ -604,16 +604,16 @@ function renderBranch(elements: BranchElements, view: TreeView, node: AgentNode,
 
   return (
     <Box key={`branch-${node.id}`} flexDirection="row">
-      <Box key={`gutter-${node.id}`} mono width={GUTTER} flexDirection="column">
+      <Box key={`gutter-${node.id}`} mono width={LANE} flexDirection="column">
         <Text>{resting}</Text>
       </Box>
       <Box flexDirection="column">
-        {renderNodeCard(elements, node, view.columns - GUTTER * depth, view.status(node), view.color(node.type), view.dimmed(node), view.flash.get(node.id), view.effort(node), view.model(node), view.worktree(node))}
+        {renderNodeCard(elements, node, view.columns - LANE * depth, view.status(node), view.color(node.type), view.dimmed(node), view.flash.get(node.id), view.effort(node), view.model(node), view.worktree(node))}
         {kids.map((kid, index) => renderBranch(elements, view, kid, depth + 1, index === kids.length - 1))}
       </Box>
       {Client && transits ? (
-        <Box mono position="absolute" top={0} left={0} width={GUTTER} height={height}>
-          <Client key={`pulse-${node.id}`} module="./pulse.tsx" props={{ resting, transits }} width={GUTTER} height={height} />
+        <Box mono position="absolute" top={0} left={0} width={LANE} height={height}>
+          <Client key={`pulse-${node.id}`} module="./pulse.tsx" props={{ resting, transits, arrow: ARROW }} width={LANE} height={height} />
         </Box>
       ) : null}
     </Box>

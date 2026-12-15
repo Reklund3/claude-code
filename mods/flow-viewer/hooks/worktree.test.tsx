@@ -2,6 +2,7 @@
 // (see `git show f9dab60:flow-viewer-later-phases-2026-12-06.md`).
 import { expect, mock, test } from 'claude-code/testing'
 import { baseHarness, drawPane, elems, findKey, paneProps, start, textOf } from './harness'
+import { LANE } from './packetRoutes'
 import {
   DEFAULT_BORDER_HORIZ,
   WORKTREE_BORDER_HORIZ,
@@ -607,7 +608,7 @@ test('W-07 Monospaced and fallback truncation tiers, exact-fit boundaries, unest
   // Monospaced card: the worktree ref sits on the top border after the title,
   // " coder · feat/long-branch-name " = 1 + 5 + 24 (" · " + 21 ref chars) + 1 = 31 cells,
   // and the border keeps one ═ on each side, so the card is at least 35 wide
-  // -> bodyColumns 38 (a card is 3 columns narrower than bodyColumns here).
+  // -> bodyColumns 35 + LANE (a card is LANE columns narrower than bodyColumns here, the gutter lane).
   h.agents = [
     makeAgent('mono-1', '/repo-wt/src', {
       model: 'claude-sonnet-5-5',
@@ -619,8 +620,8 @@ test('W-07 Monospaced and fallback truncation tiers, exact-fit boundaries, unest
   const listAfterStart = h.listCalls.length
   const detectAfterStart = h.detectCalls.length
 
-  // Tier 1: exact full ref fit (38 bodyColumns -> 35-wide card, one ═ each side)
-  const uiFull = await drawPane($, 'terminal', paneProps(38))
+  // Tier 1: exact full ref fit (35 + LANE bodyColumns -> 35-wide card, one ═ each side)
+  const uiFull = await drawPane($, 'terminal', paneProps(35 + LANE))
   const fullCard = findKey(await uiFull.drawn(), 'card-mono-1')
   const fullLines = cardLines(fullCard)
   expect(fullLines).toHaveLength(5)
@@ -632,8 +633,8 @@ test('W-07 Monospaced and fallback truncation tiers, exact-fit boundaries, unest
   expect(fullLines[4]).toContain('effort high')
   await uiFull.unmount()
 
-  // Tier 2: 1 column short truncates with ellipsis (37 bodyColumns -> 34-wide card)
-  const uiTruncMax = await drawPane($, 'terminal', paneProps(37))
+  // Tier 2: 1 column short truncates with ellipsis (34 + LANE bodyColumns -> 34-wide card)
+  const uiTruncMax = await drawPane($, 'terminal', paneProps(34 + LANE))
   const truncMaxCard = findKey(await uiTruncMax.drawn(), 'card-mono-1')
   const truncMaxLines = cardLines(truncMaxCard)
   expect(hasDoubleBorders(truncMaxCard)).toBe(true)
@@ -642,8 +643,8 @@ test('W-07 Monospaced and fallback truncation tiers, exact-fit boundaries, unest
   expect(truncMaxLines[4]).toContain('effort high')
   await uiTruncMax.unmount()
 
-  // Tier 2 minimum boundary: 8 ref chars + ellipsis = 12 cells -> 19-cell title block -> 23-wide card -> 26 bodyColumns
-  const uiTruncMin = await drawPane($, 'terminal', paneProps(26))
+  // Tier 2 minimum boundary: 8 ref chars + ellipsis = 12 cells -> 19-cell title block -> 23-wide card -> 23 + LANE bodyColumns
+  const uiTruncMin = await drawPane($, 'terminal', paneProps(23 + LANE))
   const truncMinCard = findKey(await uiTruncMin.drawn(), 'card-mono-1')
   expect(hasDoubleBorders(truncMinCard)).toBe(true)
   expect(cardLines(truncMinCard)[0]).toBe('╭═ coder · feat/lon… ═╮')
@@ -651,7 +652,7 @@ test('W-07 Monospaced and fallback truncation tiers, exact-fit boundaries, unest
   await uiTruncMin.unmount()
 
   // Tier 3: 1 column below minimum ref budget omits branch text, while ═ border still marks the worktree
-  const uiBorderOnly = await drawPane($, 'terminal', paneProps(25))
+  const uiBorderOnly = await drawPane($, 'terminal', paneProps(22 + LANE))
   const borderOnlyCard = findKey(await uiBorderOnly.drawn(), 'card-mono-1')
   const borderOnlyLines = cardLines(borderOnlyCard)
   expect(borderOnlyLines).toHaveLength(5)
@@ -667,11 +668,11 @@ test('W-07 Monospaced and fallback truncation tiers, exact-fit boundaries, unest
   expect(h.detectCalls.length).toBe(detectAfterStart)
 
   // Bordered fallback card: "Résumé" (6) + " · coder · running" (18) + " · sonnet 5.5" (13) + " · effort high" (14) = 51 inside;
-  // avail = bodyColumns - 56. With branch "feat/long-branch" (16):
-  // - Tier 1 full " · wt:feat/long-branch" (22) -> bodyColumns 78
-  // - Tier 2 min " · wt:feat/lon…" (15) -> bodyColumns 71
-  // - Tier 3 bare " · wt" (5..14) -> bodyColumns 70 down to 61
-  // - Tier 4 omitted (<5) -> bodyColumns 60
+  // avail = bodyColumns - LANE - 53 (the card is bodyColumns - LANE wide, 2 border cells and 51 text cells). With branch "feat/long-branch" (16):
+  // - Tier 1 full " · wt:feat/long-branch" (22) -> bodyColumns 75 + LANE
+  // - Tier 2 min " · wt:feat/lon…" (15) -> bodyColumns 68 + LANE
+  // - Tier 3 bare " · wt" (5..14) -> bodyColumns 67 + LANE down to 58 + LANE
+  // - Tier 4 omitted (<5) -> bodyColumns 57 + LANE
   wtBranch = 'feat/long-branch'
   h.agents = [
     makeAgent('fb-1', '/repo-wt/src', {
@@ -689,7 +690,7 @@ test('W-07 Monospaced and fallback truncation tiers, exact-fit boundaries, unest
   ]
   await start($)
 
-  const fbFull = await drawPane($, 'terminal', paneProps(78))
+  const fbFull = await drawPane($, 'terminal', paneProps(75 + LANE))
   const fbFullTree = await fbFull.drawn()
   const fbFullCard = findKey(fbFullTree, 'card-fb-1')
   expect(textOf(elems(fbFullCard)[0])).toBe('Résumé · coder · running · wt:feat/long-branch · sonnet 5.5 · effort high')
@@ -698,25 +699,25 @@ test('W-07 Monospaced and fallback truncation tiers, exact-fit boundaries, unest
   expect(textOf(findKey(fbFullTree, 'card-fb-wide'))).not.toContain('wt')
   await fbFull.unmount()
 
-  const fbTruncMin = await drawPane($, 'terminal', paneProps(71))
+  const fbTruncMin = await drawPane($, 'terminal', paneProps(68 + LANE))
   const fbTruncMinCard = findKey(await fbTruncMin.drawn(), 'card-fb-1')
   expect(textOf(elems(fbTruncMinCard)[0])).toBe('Résumé · coder · running · wt:feat/lon… · sonnet 5.5 · effort high')
   expect(hasDimmedText(fbTruncMinCard, ' · wt:feat/lon…')).toBe(true)
   await fbTruncMin.unmount()
 
-  const fbShortUpper = await drawPane($, 'terminal', paneProps(70))
+  const fbShortUpper = await drawPane($, 'terminal', paneProps(67 + LANE))
   const fbShortUpperCard = findKey(await fbShortUpper.drawn(), 'card-fb-1')
   expect(textOf(elems(fbShortUpperCard)[0])).toBe('Résumé · coder · running · wt · sonnet 5.5 · effort high')
   expect(hasDimmedText(fbShortUpperCard, WORKTREE_SHORT_SUFFIX)).toBe(true)
   await fbShortUpper.unmount()
 
-  const fbShortLower = await drawPane($, 'terminal', paneProps(61))
+  const fbShortLower = await drawPane($, 'terminal', paneProps(58 + LANE))
   expect(textOf(elems(findKey(await fbShortLower.drawn(), 'card-fb-1'))[0])).toBe(
     'Résumé · coder · running · wt · sonnet 5.5 · effort high',
   )
   await fbShortLower.unmount()
 
-  const fbOmitted = await drawPane($, 'terminal', paneProps(60))
+  const fbOmitted = await drawPane($, 'terminal', paneProps(57 + LANE))
   expect(textOf(elems(findKey(await fbOmitted.drawn(), 'card-fb-1'))[0])).toBe(
     'Résumé · coder · running · sonnet 5.5 · effort high',
   )

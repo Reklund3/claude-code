@@ -17,8 +17,8 @@
 //     and `agent.list` lists it with an `effort` (configured level) and/or
 //     `lastRequest: { effort }` (the level of its last request). Its card (key
 //     "card-a-1") is a child of the Boss card, so its width is the pane's
-//     bodyColumns minus the 3-column gutter: a card of width W is drawn with
-//     paneProps(W + 3).
+//     bodyColumns minus the LANE-column gutter: a card of width W is drawn with
+//     paneProps(W + LANE).
 //
 // Layout rule (the design's): the bottom border is '╰─ L ─…─ R ─╯' with L the left
 // group and R the right group; both groups fit when inside >= L + R + 7 (inside =
@@ -35,9 +35,9 @@
 // so a failing row names itself in the runner's output.
 import { expect, test } from 'claude-code/testing'
 import { baseHarness, eachSurface, findKey, paneProps, start, textOf } from './harness'
+import { LANE } from './packetRoutes'
 
 const AGENT_FILE_AT = '/repo/.claude/agents'
-const GUTTER = 3
 
 // The hooks beneath the mod: the shared stubs from hooks/harness.ts and this
 // file's own.
@@ -155,7 +155,7 @@ async function drawCard($: any, h: any, listing: any, width: number, check: (bor
   await $.agent.spawn({ prompt: 'go', description: 'work', subagentType: 'architect' })
   h.agents = [agentInfo('a-1', listing)]
 
-  await eachSurface($, (tree, surface) => check(bottomOf(findKey(tree, 'card-a-1')), surface), paneProps(width + GUTTER))
+  await eachSurface($, (tree, surface) => check(bottomOf(findKey(tree, 'card-a-1')), surface), paneProps(width + LANE))
 }
 
 // ---- B-178 ----

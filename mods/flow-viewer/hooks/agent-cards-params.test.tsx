@@ -478,9 +478,9 @@ for (const row of RESUME_ROWS) {
 
 // ---- B-59 ----
 // Scenario Outline: A card that cannot be drawn on the grid uses a bordered Box
-// (row 1 fails the printable-ASCII test; row 2 has W = 10 < 11)
+// (row 1 has a character outside the allowed set; row 2 has W = 10 < 11)
 const FALLBACK_CARD_ROWS = [
-  { cols: 40, description: 'Café cards' },
+  { cols: 40, description: 'Caf\u{1F600} cards' },
   { cols: 13, description: 'Design cards' },
 ] as const
 
@@ -504,13 +504,13 @@ for (const row of FALLBACK_CARD_ROWS) {
 
 // ---- B-79 ----
 // Scenario Outline: A named fallback card shows the type once more
-// A non-ASCII description (or a pane too narrow, 13 columns) forces the fallback
+// A description with a character outside the allowed set (or a pane too narrow, 13 columns) forces the fallback
 // card, as in B-59. `name` "" is an empty name.
 const NAMED_FALLBACK_ROWS = [
-  { name: 'Scout', description: 'Café cards', cols: 40, row1: 'Scout · architect · running' },
-  { name: 'architect', description: 'Café cards', cols: 40, row1: 'architect · running' },
-  { name: 'Architect', description: 'Café cards', cols: 40, row1: 'Architect · architect · running' },
-  { name: '', description: 'Café cards', cols: 40, row1: 'architect · running' },
+  { name: 'Scout', description: 'Caf\u{1F600} cards', cols: 40, row1: 'Scout · architect · running' },
+  { name: 'architect', description: 'Caf\u{1F600} cards', cols: 40, row1: 'architect · running' },
+  { name: 'Architect', description: 'Caf\u{1F600} cards', cols: 40, row1: 'Architect · architect · running' },
+  { name: '', description: 'Caf\u{1F600} cards', cols: 40, row1: 'architect · running' },
   { name: 'Scout', description: 'Design', cols: 13, row1: 'Scout · architect · running' },
 ] as const
 

@@ -405,13 +405,13 @@ test('B-224 The fallback card keeps its first row and its description row', asyn
   const h = harness($, on)
   await start($)
   const cl = await lead($, h, 'cl-1', 'coding-lead')
-  await spawn($, h, 'a-1', { subagentType: 'coder', parentAgentId: 'cl-1', name: 'Résumé', description: 'S2: Add dot to border' })
+  await spawn($, h, 'a-1', { subagentType: 'coder', parentAgentId: 'cl-1', name: 'Résumé', description: 'S2: Add dot to border \u{1F600}' })
   h.agents = [
     cl,
     info('a-1', {
       name: 'Résumé',
       parentId: 'cl-1',
-      description: 'S2: Add dot to border',
+      description: 'S2: Add dot to border \u{1F600}',
       model: SONNET,
       ...ran('high', SONNET),
     }),
@@ -423,7 +423,7 @@ test('B-224 The fallback card keeps its first row and its description row', asyn
     expect(`${at} borderStyle = ${card.props?.borderStyle}`).toBe(`${at} borderStyle = round`)
     const rows = fallbackRows(card)
     expect(`${at} ${rows[0]}`).toBe(`${at} Résumé · coder · #1 · running · sonnet 5.5 · effort high`)
-    expect(`${at} ${rows[1]}`).toBe(`${at} S2 · Add dot to border`)
+    expect(`${at} ${rows[1]}`).toBe(`${at} S2 · Add dot to border 😀`)
     expect(`${at} row 2 has "#1" = ${(rows[1] ?? '').includes('#1')}`).toBe(`${at} row 2 has "#1" = false`)
   }, paneProps(70))
 })

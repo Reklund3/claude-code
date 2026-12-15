@@ -676,6 +676,8 @@ test('W-07 Monospaced and fallback truncation tiers, exact-fit boundaries, unest
   h.agents = [
     makeAgent('fb-1', '/repo-wt/src', {
       name: 'Résumé',
+      description: '\u{1F600}',
+      label: '\u{1F600}',
       model: 'claude-sonnet-5-5',
       lastRequest: { at: T, model: 'claude-sonnet-5-5', effort: 'high' },
     }),

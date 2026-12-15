@@ -21,7 +21,7 @@ import { cardBottom, cardTitle, fit, wrapMessage } from './card-layout'
 import { effortLabels, fallbackSegment, parseEffort } from './effort'
 import { modelName, modelSegment } from './model'
 import type { ModelName } from './model'
-import { normalizeRenderText } from './render-text'
+import { isCellText, normalizeRenderText } from './render-text'
 import { CARD_ROWS, isPulseFault, nodeTree, overlayClock, packetOverlays, packetRoutes, subtreeSize } from './packetRoutes'
 import type { PacketRoute, PacketTransit } from './packetRoutes'
 import { expireFinished, expiryDimmed, finishedLifetime, stampFinished } from './expiry'
@@ -110,7 +110,6 @@ const ACTIVE_AGENT_STATUSES = new Set(['pending', 'running', 'waiting'])
 const AGENT_COLORS = new Set(['red', 'blue', 'green', 'yellow', 'purple', 'orange', 'pink', 'cyan'])
 const NO_AGENT_COLOR = 'subtle'
 const FINISHED_NODE_STATUSES = new Set(['completed', 'failed', 'stopped'])
-const PRINTABLE = /^[\x20-\x7e]*$/
 
 async function resetAdvisorConversation($: Pick<Dollar, 'state' | 'ui'>): Promise<void> {
   await update($, advisor, s => resetConversation(ensureAdvisor(s)))
@@ -242,7 +241,7 @@ function renderAgentCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, colu
   const messageText = message === undefined ? undefined : normalizeRenderText(message.text)
   const model = modelName(card.model)
   const inside = columns - 2
-  if (inside < Math.max(7, status.length) || !/^[\x20-\x7e]+$/.test(name)) {
+  if (inside < Math.max(7, status.length) || name === '' || !isCellText(name)) {
     const fallback = fallbackParts(effort, model, columns - 2 - codepoints(name) - codepoints(status) - 1)
     const suffix = fallbackBossBranchSuffix(columns, [name, ` ${status}`, fallback.model, fallback.effort], card.branch)
     return (
@@ -468,7 +467,7 @@ function renderNodeCard({ Box, Text }: Pick<ElementTable, 'Box' | 'Text'>, node:
       sliceMismatch ?? '',
       roleStatus ?? '',
       preview.replace(/…$/, ''),
-    ].every(text => PRINTABLE.test(text))
+    ].every(isCellText)
   if (!drawable) {
     const first = title !== type ? ` · ${row1}` : ` · ${row1.replace(/^[^·]+ · /, '')}`
     const fallback = fallbackParts(effort, model, width - 2 - codepoints(title) - codepoints(first))

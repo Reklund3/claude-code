@@ -1,4 +1,5 @@
 import type { AgentInfo, Hook, VcsListedCopy, VcsWorkingCopy } from 'claude-code'
+import { isEstablishedCellText } from './render-text'
 
 type Dollar = Parameters<Hook<'session.start'>>[0]
 
@@ -38,11 +39,13 @@ type InternalState = {
   worktreeEntries: ReadonlyMap<string, { rawCwd: string; listedRoot: string }>
 }
 
-// Single-cell characters whose terminal column width equals their UTF-16 length:
-// printable ASCII, middle dot (·), and Latin-1 letters (e.g. é in Résumé).
-// Excludes control chars, soft hyphen, ambiguous punctuation, combining marks,
-// CJK wide characters, and emoji.
-const ESTABLISHED_CELL = /^[\x20-\x7e\u00b7\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u00ff]*$/
+// Single-cell characters whose terminal column width equals their UTF-16 length
+// (isEstablishedCellText): printable ASCII U+0020-U+007E; Latin-1 letters
+// U+00C0-U+00D6, U+00D8-U+00F6 and U+00F8-U+00FF; Latin Extended-A U+0100-U+017F;
+// Latin Extended-B U+0180-U+024F; Latin Extended Additional U+1E00-U+1EFF
+// (precomposed only); and the middle dot U+00B7 (·).
+// Excludes control chars, soft hyphen, U+00A0-U+00BF signs other than ·, × and ÷,
+// combining marks, CJK wide characters, and emoji.
 const WINDOWS_DRIVE = /^([A-Za-z]):([\\/])(.*)$/
 const BRANCH_TOKEN = /^[A-Za-z0-9._/@#:+-]{1,100}$/
 const HEX_REVISION = /^[0-9a-fA-F]{7,64}$/
@@ -354,8 +357,8 @@ export function bossStatusRow(
     !branch ||
     !Number.isSafeInteger(inside) ||
     inside <= status.length ||
-    !ESTABLISHED_CELL.test(status) ||
-    !ESTABLISHED_CELL.test(branch)
+    !isEstablishedCellText(status) ||
+    !isEstablishedCellText(branch)
   ) {
     return centerStatusOnly()
   }
@@ -389,10 +392,10 @@ export function fallbackBossBranchSuffix(
   parts: readonly string[],
   branch: string | undefined,
 ): string {
-  if (!branch || !Number.isSafeInteger(columns) || columns < 2 || !ESTABLISHED_CELL.test(branch)) return ''
+  if (!branch || !Number.isSafeInteger(columns) || columns < 2 || !isEstablishedCellText(branch)) return ''
   let used = 0
   for (const part of parts) {
-    if (!ESTABLISHED_CELL.test(part)) return ''
+    if (!isEstablishedCellText(part)) return ''
     used += part.length
   }
   const avail = columns - 2 - used
@@ -411,14 +414,14 @@ export function monoStatusRow(
   cells: number,
   worktree: WorktreeInfo | boolean | undefined,
 ): { status: string; worktree?: string; pad: string } {
-  if (!worktree || !Number.isSafeInteger(cells) || cells <= 0 || !ESTABLISHED_CELL.test(row1)) {
+  if (!worktree || !Number.isSafeInteger(cells) || cells <= 0 || !isEstablishedCellText(row1)) {
     return { status: fit(row1, Math.max(0, cells)), pad: '' }
   }
   const avail = cells - row1.length
   if (avail <= 0) return { status: fit(row1, cells), pad: '' }
 
   const ref = typeof worktree === 'object' ? worktree.ref : undefined
-  if (ref !== undefined && ESTABLISHED_CELL.test(ref)) {
+  if (ref !== undefined && isEstablishedCellText(ref)) {
     const full = ` · ${ref}`
     if (full.length <= avail) {
       return { status: row1, worktree: full, pad: ' '.repeat(avail - full.length) }
@@ -445,14 +448,14 @@ export function fallbackWorktreeSuffix(
   if (!worktree || !Number.isSafeInteger(width) || width < 2) return ''
   let used = 0
   for (const part of parts) {
-    if (!ESTABLISHED_CELL.test(part)) return ''
+    if (!isEstablishedCellText(part)) return ''
     used += part.length
   }
   const avail = width - 2 - used
   if (avail < WORKTREE_SHORT_SUFFIX.length) return ''
 
   const ref = typeof worktree === 'object' ? worktree.ref : undefined
-  if (ref !== undefined && ESTABLISHED_CELL.test(ref)) {
+  if (ref !== undefined && isEstablishedCellText(ref)) {
     const full = ` · wt:${ref}`
     if (full.length <= avail) return full
     if (ref.length > MIN_TRUNCATED_REF_CHARS && avail >= 6 + MIN_TRUNCATED_REF_CHARS + 1) {

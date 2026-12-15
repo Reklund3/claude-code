@@ -518,8 +518,8 @@ const fallbackRows = (card: any): string[] =>
 test('B-212 A fallback agent card puts the model before the effort, only when it fits whole', async ($, on) => {
   const h = harness($, on)
   await start($)
-  h.agents = [agentInfo('a-1', { name: 'Résumé', model: SONNET, ...ran('high') })]
-  await spawn($, h, 'a-1', { name: 'Résumé' })
+  h.agents = [agentInfo('a-1', { name: 'Résumé', description: '\u{1F600}', model: SONNET, ...ran('high') })]
+  await spawn($, h, 'a-1', { name: 'Résumé', description: '\u{1F600}' })
 
   // Wide enough for the first row ("Résumé · architect · running", 28 characters),
   // " · sonnet 5.5" (13) and " · effort high" (14): 67 columns of card.
@@ -547,9 +547,9 @@ test('B-212 A fallback agent card puts the model before the effort, only when it
 
 // Scenario: The Boss fallback reads name, status, model, effort, then message  (B-213)
 test('B-213 The Boss fallback reads name, status, model, effort, then message', async ($, on) => {
-  // The Boss card shows the session's agent type as its name; a non-ASCII name
-  // (as effort-cards B-182 does) makes it a bordered Box.
-  const h = harness($, on, 'Résumé')
+  // The Boss card shows the session's agent type as its name; a name with a
+  // character outside the allowed set (Ω, as effort-cards B-182 does) makes it a bordered Box.
+  const h = harness($, on, 'RésuméΩ')
   h.mainModel = HAIKU
   await start($)
   // A report from a top-level agent is the Boss card's message.
@@ -563,7 +563,7 @@ test('B-213 The Boss fallback reads name, status, model, effort, then message', 
     expect(`${at} borderStyle = ${boss.props?.borderStyle}`).toBe(`${at} borderStyle = round`)
     // The name, the status, " · haiku 5.5", " · effort high", then the message.
     const text = textOf(boss)
-    const inOrder = /^Résumé \S+ · haiku 5\.5 · effort high.*done text/.test(text)
+    const inOrder = /^RésuméΩ \S+ · haiku 5\.5 · effort high.*done text/.test(text)
     expect(`${at} ${inOrder ? 'name, status, model, effort, message' : text}`).toBe(`${at} name, status, model, effort, message`)
   }, paneProps(60))
 })

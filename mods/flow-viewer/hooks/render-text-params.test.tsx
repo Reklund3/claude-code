@@ -21,8 +21,8 @@
 // card is a Box with borderStyle 'round' whose three truncate-end Text rows are
 // '<title> · <type> · <status>', the description and the message. Each N-row
 // below is one test per form: the grid card ("monospaced"), and the bordered
-// card forced two ways, by a pane 13 columns wide (as in B-59 row 2) and by an
-// `é` in another field.
+// card forced two ways, by a pane 13 columns wide (as in B-59 row 2) and by a
+// character outside the allowed set (an emoji, U+1F600, or Ω) in another field.
 //
 // At 60 columns a top-level card is 57 wide and a depth-2 card 54 wide (the
 // gutter is 3 columns per level).
@@ -197,7 +197,7 @@ type Site = {
   label: string
   id: string
   width: number
-  // The spawn arguments that put an `é` in a field other than the site.
+  // The spawn arguments that put a character outside the allowed set (U+1F600) in a field other than the site.
   force: Record<string, string>
   // Draws the card; `extra` overrides its spawn arguments.
   draw: ($: any, h: any, extra: Record<string, string>) => Promise<unknown>
@@ -214,8 +214,8 @@ async function underLead($: any, h: any, args: any) {
   await spawn($, h, 'c-1', { subagentType: 'coder', parentAgentId: 'cl-1', ...args })
 }
 
-const FORCE_NAME = { name: 'Zoë' }
-const FORCE_DESCRIPTION = { description: 'Café' }
+const FORCE_NAME = { name: 'Zo\u{1F600}' }
+const FORCE_DESCRIPTION = { description: 'Caf\u{1F600}' }
 
 const SITES: Site[] = [
   {
@@ -226,7 +226,7 @@ const SITES: Site[] = [
     draw: ($, h, x) => spawn($, h, 'a-1', { subagentType: 'architect', name: MARKED, ...x }),
     at: 0,
     line: topBorder(TOP, PLAIN),
-    rows: forced => [`${PLAIN} · architect · running`, forced ? 'Café' : 'work', '▶ go'],
+    rows: forced => [`${PLAIN} · architect · running`, forced ? 'Caf\u{1F600}' : 'work', '▶ go'],
   },
   {
     label: 'N2 type',
@@ -236,7 +236,7 @@ const SITES: Site[] = [
     draw: ($, h, x) => spawn($, h, 'a-1', { subagentType: MARKED, name: 'scout', ...x }),
     at: 4,
     line: leftBorder(TOP, `${PLAIN} · running`),
-    rows: forced => [`scout · ${PLAIN} · running`, forced ? 'Café' : 'work', '▶ go'],
+    rows: forced => [`scout · ${PLAIN} · running`, forced ? 'Caf\u{1F600}' : 'work', '▶ go'],
   },
   {
     label: 'N3 description',
@@ -246,7 +246,7 @@ const SITES: Site[] = [
     draw: ($, h, x) => spawn($, h, 'a-1', { subagentType: 'architect', description: MARKED, ...x }),
     at: 1,
     line: cardLine(PLAIN, TOP),
-    rows: forced => [forced ? 'Zoë · architect · running' : 'architect · running', PLAIN, '▶ go'],
+    rows: forced => [forced ? 'Zo\u{1F600} · architect · running' : 'architect · running', PLAIN, '▶ go'],
   },
   {
     label: 'N4 slice ID',
@@ -256,7 +256,7 @@ const SITES: Site[] = [
     draw: ($, h, x) => underLead($, h, { description: 'S3’: parse header', ...x }),
     at: 1,
     line: cardLine(`S3' · #1 · parse header`, CHILD),
-    rows: forced => [forced ? 'Zoë · coder · #1 · running' : 'coder · #1 · running', `S3' · parse header`, '▶ go'],
+    rows: forced => [forced ? 'Zo\u{1F600} · coder · #1 · running' : 'coder · #1 · running', `S3' · parse header`, '▶ go'],
   },
   {
     label: 'N5 assignment',
@@ -266,7 +266,7 @@ const SITES: Site[] = [
     draw: ($, h, x) => underLead($, h, { description: `S3: ${MARKED}`, ...x }),
     at: 1,
     line: cardLine(`S3 · #1 · ${PLAIN}`, CHILD),
-    rows: forced => [forced ? 'Zoë · coder · #1 · running' : 'coder · #1 · running', `S3 · ${PLAIN}`, '▶ go'],
+    rows: forced => [forced ? 'Zo\u{1F600} · coder · #1 · running' : 'coder · #1 · running', `S3 · ${PLAIN}`, '▶ go'],
   },
   {
     // The mismatch tag names the dispatched slice (S3 + a mark) when the report's
@@ -283,7 +283,7 @@ const SITES: Site[] = [
     at: 1,
     line: cardLine(`T2 · #1 · slice mismatch (S3') · parse header`, CHILD),
     rows: forced => [
-      forced ? 'Zoë · coder · #1 · completed' : 'coder · #1 · completed',
+      forced ? 'Zo\u{1F600} · coder · #1 · completed' : 'coder · #1 · completed',
       `T2 · slice mismatch (S3') · parse header`,
       `◀ SLICE: T2 (${PLAIN})`,
     ],
@@ -301,7 +301,7 @@ const SITES: Site[] = [
     at: 4,
     line: leftBorder(TOP, 'architect · STATUS: DESIGN - ok'),
     rows: forced => [
-      forced ? 'Zoë · architect · STATUS: DESIGN - ok' : 'architect · STATUS: DESIGN - ok',
+      forced ? 'Zo\u{1F600} · architect · STATUS: DESIGN - ok' : 'architect · STATUS: DESIGN - ok',
       'work',
       '◀ STATUS: DESIGN - ok',
     ],
@@ -325,7 +325,7 @@ for (const site of SITES) {
     await eachSurface($, tree => expectBordered(tree, site.id, site.rows(false)), NARROW_COLUMNS)
   })
 
-  test(`${site.label} [bordered form, é in another field]`, async ($, on) => {
+  test(`${site.label} [bordered form, a character outside the allowed set in another field]`, async ($, on) => {
     const h = harness($, on)
     await start($)
     await site.draw($, h, site.force)
@@ -361,7 +361,7 @@ const MESSAGE_ROWS = [
 ] as const
 
 for (const row of MESSAGE_ROWS) {
-  const rows = (forced: boolean) => [forced ? `Zoë · coder · ${row.status}` : `coder · ${row.status}`, 'work', `${row.arrow} ${PLAIN}`]
+  const rows = (forced: boolean) => [forced ? `Zo\u{1F600} · coder · ${row.status}` : `coder · ${row.status}`, 'work', `${row.arrow} ${PLAIN}`]
 
   test(`${row.label} [monospaced form]`, async ($, on) => {
     const h = harness($, on)
@@ -379,7 +379,7 @@ for (const row of MESSAGE_ROWS) {
     await eachSurface($, tree => expectBordered(tree, 'c-1', rows(false)), NARROW_COLUMNS)
   })
 
-  test(`${row.label} [bordered form, é in another field]`, async ($, on) => {
+  test(`${row.label} [bordered form, a character outside the allowed set in another field]`, async ($, on) => {
     const h = harness($, on)
     await start($)
     await row.draw($, h, FORCE_NAME)
@@ -425,8 +425,8 @@ test('N8 boundary: a prompt over 120 characters with a dash keeps its … marker
 })
 
 const STILL_BORDERED_ROWS = [
-  { label: 'Résumé', description: 'Résumé' },
   { label: 'emoji', description: '\u{1F600}' },
+  { label: 'CJK', description: '日本語' },
 ] as const
 
 for (const row of STILL_BORDERED_ROWS) {
@@ -510,13 +510,13 @@ test(`B4 delivered report [bordered form, pane ${BOSS_NARROW} columns]`, async (
   }, BOSS_NARROW)
 })
 
-test('B4 delivered report [bordered form, é in another field]', async ($, on) => {
-  const h = harness($, on, 'Résumé')
+test('B4 delivered report [bordered form, a character outside the allowed set in another field]', async ($, on) => {
+  const h = harness($, on, 'RésuméΩ')
   await start($)
   await topLevelReport($, h)
 
   await eachSurface($, tree => {
-    expect(textOf(bossOf(tree))).toBe(`Résumé idle${PLAIN}`)
+    expect(textOf(bossOf(tree))).toBe(`RésuméΩ idle${PLAIN}`)
     expect(bossOf(tree)?.props?.borderStyle).toBe('round')
   })
 })
@@ -834,4 +834,240 @@ test('Guard: an ASCII-only fixture draws what it drew before the change', async 
       roles: keyedWith(tree, 'role-').map(textOf),
     }).toEqual(ASCII_DRAWN)
   }, MONO_COLUMNS)
+})
+
+// ---- Accented Latin letters: drawn as written on the monospaced card ----
+// The allowed set after folding is ASCII 0x20-0x7E, the Latin-1 letters (U+00C0-D6,
+// D8-F6, F8-FF), U+0100-024F and U+1E00-1EFF, precomposed only. Rows named
+// `[accented, monospaced form]` are EXPECTED-RED until the card draws those letters;
+// the bordered rows further down stay bordered and pass today (GREEN-NOW).
+
+const ACCENTED = 'Søren Łódź Straße mæl Résumé Tiếng Việt'
+
+type AccentedSite = {
+  label: string
+  id: string
+  // Draws the card.
+  draw: ($: any, h: any) => Promise<unknown>
+  at: number
+  line: string
+}
+
+const ACCENTED_SITES: AccentedSite[] = [
+  {
+    label: 'N1 name',
+    id: 'a-1',
+    draw: ($, h) => spawn($, h, 'a-1', { subagentType: 'architect', name: ACCENTED }),
+    at: 0,
+    line: topBorder(TOP, ACCENTED),
+  },
+  {
+    label: 'N2 type',
+    id: 'a-1',
+    draw: ($, h) => spawn($, h, 'a-1', { subagentType: 'Łódź', name: 'scout' }),
+    at: 4,
+    line: leftBorder(TOP, 'Łódź · running'),
+  },
+  {
+    label: 'N3 description',
+    id: 'a-1',
+    draw: ($, h) => spawn($, h, 'a-1', { subagentType: 'architect', description: ACCENTED }),
+    at: 1,
+    line: cardLine(ACCENTED, TOP),
+  },
+  {
+    label: 'N4 slice ID',
+    id: 'c-1',
+    draw: ($, h) => underLead($, h, { description: 'Ś3: parse header' }),
+    at: 1,
+    line: cardLine('Ś3 · #1 · parse header', CHILD),
+  },
+  {
+    label: 'N5 assignment',
+    id: 'c-1',
+    draw: ($, h) => underLead($, h, { description: 'S3: Łódź' }),
+    at: 1,
+    line: cardLine('S3 · #1 · Łódź', CHILD),
+  },
+  {
+    label: 'N6 mismatch tag',
+    id: 'c-1',
+    draw: async ($, h) => {
+      await underLead($, h, { description: 'Ś3: parse header' })
+
+      return report($, 'c-1', 'completed', 'SLICE: T2 (x)', 'coder')
+    },
+    at: 1,
+    line: cardLine('T2 · #1 · slice mismatch (Ś3) · parse header', CHILD),
+  },
+  {
+    label: 'N7 status',
+    id: 'a-1',
+    draw: async ($, h) => {
+      await spawn($, h, 'a-1', { subagentType: 'architect' })
+
+      return report($, 'a-1', 'completed', 'STATUS: DESIGN Łódź\nbody')
+    },
+    at: 4,
+    line: leftBorder(TOP, 'architect · STATUS: DESIGN Łódź'),
+  },
+  {
+    label: 'N8 prompt',
+    id: 'c-1',
+    draw: async ($, h) => {
+      await spawn($, h, 'a-1', { subagentType: 'architect' })
+
+      return spawn($, h, 'c-1', { subagentType: 'coder', parentAgentId: 'a-1', prompt: ACCENTED })
+    },
+    at: 2,
+    line: cardLine(`▶ ${ACCENTED}`, CHILD),
+  },
+  {
+    label: 'N8 report',
+    id: 'c-1',
+    draw: async ($, h) => {
+      await spawn($, h, 'a-1', { subagentType: 'architect' })
+      await spawn($, h, 'c-1', { subagentType: 'coder', parentAgentId: 'a-1' })
+
+      return report($, 'c-1', 'completed', ACCENTED, 'coder')
+    },
+    at: 2,
+    line: cardLine(`◀ ${ACCENTED}`, CHILD),
+  },
+]
+
+for (const site of ACCENTED_SITES) {
+  test(`${site.label} [accented, monospaced form]`, async ($, on) => {
+    const h = harness($, on)
+    await start($)
+    await site.draw($, h)
+
+    // expectGrid asserts the line, no borderStyle and a 5-row gutter.
+    await eachSurface($, tree => expectGrid(tree, site.id, site.at, site.line), MONO_COLUMNS)
+  })
+}
+
+// One accented word per test, as the description of a top-level card.
+const SINGLE_LETTER_ROWS = ['Straße', 'Søren', 'mæl', 'Łódź', 'Résumé', 'Tiếng Việt'] as const
+
+for (const text of SINGLE_LETTER_ROWS) {
+  test(`single-letter row ${text} [accented, monospaced form]`, async ($, on) => {
+    const h = harness($, on)
+    await start($)
+    await spawn($, h, 'a-1', { subagentType: 'architect', description: text })
+
+    await eachSurface($, tree => expectGrid(tree, 'a-1', 1, cardLine(text, TOP)), MONO_COLUMNS)
+  })
+}
+
+// The 120-character message preview limit counts accented letters as one each.
+test('N8 boundary: a 130-letter accented prompt keeps its … marker [accented, monospaced form]', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  await spawn($, h, 'a-1', { subagentType: 'architect', prompt: 'é'.repeat(130) })
+
+  await eachSurface($, tree => expectGrid(tree, 'a-1', 2, cardLine(`▶ ${'é'.repeat(119)}…`, 197)), 200)
+})
+
+test('N8 boundary: a 120-letter accented prompt has no … marker [accented, monospaced form]', async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  await spawn($, h, 'a-1', { subagentType: 'architect', prompt: 'é'.repeat(120) })
+
+  await eachSurface($, tree => expectGrid(tree, 'a-1', 2, cardLine(`▶ ${'é'.repeat(120)}`, 197)), 200)
+})
+
+// The Boss card: its name and agent type are the same string.
+test('B1 B2 Boss agent type Résumé [accented, monospaced form]', async ($, on) => {
+  harness($, on, 'Résumé')
+  await start($)
+
+  await eachSurface($, tree => {
+    const lines = bossLines(tree)
+    expect(lines[0]).toBe(topBorder(MONO_COLUMNS, 'Résumé'))
+    expect(lines[lines.length - 1]).toBe(leftBorder(MONO_COLUMNS, 'Résumé · idle'))
+    expect(bossOf(tree)?.props?.borderStyle).toBeUndefined()
+  }, MONO_COLUMNS)
+})
+
+test('B1 Boss agent type 日本 stays bordered [pane 60 columns]', async ($, on) => {
+  harness($, on, '日本')
+  await start($)
+
+  await eachSurface($, tree => {
+    expect(textOf(bossOf(tree))).toBe('日本 idle')
+    expect(bossOf(tree)?.props?.borderStyle).toBe('round')
+  }, MONO_COLUMNS)
+})
+
+// ---- Accented letters on the worktree and branch suffixes ----
+
+test('A verified worktree card named Łukasz is monospaced and shows its wt branch [accented, monospaced form]', async ($, on) => {
+  const h = worktreeHarness($, on)
+  h.agents = [
+    {
+      id: 'wt-1',
+      name: 'Łukasz',
+      description: 'work',
+      type: 'coder',
+      status: 'running',
+      kind: 'local_agent',
+      taskStatus: 'running',
+      label: 'work',
+      startTime: T,
+      cwd: '/repo-wt/src',
+      tokenCount: 0,
+      tokenSamples: [],
+      hasRow: true,
+    },
+  ]
+  await start($)
+
+  const ui = await drawPane($, 'terminal', paneProps(78))
+  const card = findKey(await ui.drawn(), 'card-wt-1')
+  await ui.unmount()
+
+  expect(textOf(card).split('\n')[0]).toContain('Łukasz · feat/wt-slice')
+  expect(card?.props?.borderStyle).toBeUndefined()
+})
+
+test('A Boss card whose agent type is Łukasz shows its branch suffix [accented, monospaced form]', async ($, on) => {
+  const h = worktreeHarness($, on)
+  h.agentType = 'Łukasz'
+  await start($)
+
+  const ui = await drawPane($, 'terminal', paneProps(MONO_COLUMNS))
+  const boss = findKey(await ui.drawn(), 'root-agent')
+  await ui.unmount()
+
+  expect(textOf(boss).split('\n')[0]).toContain(' Łukasz · feat/session-branch ')
+  expect(boss?.props?.borderStyle).toBeUndefined()
+})
+
+// ---- Characters outside the allowed set stay bordered and are drawn as written (GREEN-NOW) ----
+
+const OUTSIDE_SET_ROWS = [
+  // R, e + U+0301, s, u, m, e + U+0301: combining marks are not precomposed.
+  { label: 'decomposed Résumé (combining marks)', description: 'Résumé' },
+  { label: '2×3 (U+00D7)', description: '2×3' },
+  { label: '6÷2 (U+00F7)', description: '6÷2' },
+  { label: 'Ωmega (Greek)', description: 'Ωmega' },
+] as const
+
+for (const row of OUTSIDE_SET_ROWS) {
+  test(`accented boundary: ${row.label} stays bordered and is drawn as written`, async ($, on) => {
+    const h = harness($, on)
+    await start($)
+    await spawn($, h, 'a-1', { subagentType: 'architect', description: row.description })
+
+    await eachSurface($, tree => expectBordered(tree, 'a-1', ['architect · running', row.description, '▶ go']))
+  })
+}
+
+test(`accented text in a narrow pane is bordered and shown as written [pane ${NARROW_COLUMNS} columns]`, async ($, on) => {
+  const h = harness($, on)
+  await start($)
+  await spawn($, h, 'a-1', { subagentType: 'architect', description: ACCENTED })
+
+  await eachSurface($, tree => expectBordered(tree, 'a-1', ['architect · running', ACCENTED, '▶ go']), NARROW_COLUMNS)
 })

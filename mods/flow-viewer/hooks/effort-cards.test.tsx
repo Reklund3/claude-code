@@ -478,8 +478,8 @@ const fallbackRows = (card: any): string[] =>
 test('B-181 A fallback agent card puts effort at the end of its first row only when it fits whole', async ($, on) => {
   const h = harness($, on)
   await start($)
-  h.agents = [agentInfo('a-1', { name: 'Résumé', ...ran('high') })]
-  await spawn($, h, 'a-1', { name: 'Résumé' })
+  h.agents = [agentInfo('a-1', { name: 'Résumé', description: '\u{1F600}', ...ran('high') })]
+  await spawn($, h, 'a-1', { name: 'Résumé', description: '\u{1F600}' })
 
   // Wide enough for the first row ("Résumé · architect · running", 28 characters)
   // and the segment (" · effort high", 14).
@@ -505,10 +505,10 @@ test('B-181 A fallback agent card puts effort at the end of its first row only w
 
 // Scenario: The Boss card fallback shows effort between status and message  (B-182)
 test('B-182 The Boss card fallback shows effort between status and message', async ($, on) => {
-  // The Boss card shows the session's agent type as its name; a non-ASCII name
-  // (as register.tsx:172 tests it) makes it a bordered Box, at a width where the
+  // The Boss card shows the session's agent type as its name; a name with a
+  // character outside the allowed set (Ω, as register.tsx:172 tests it) makes it a bordered Box, at a width where the
   // segment " · effort high" fits whole.
-  const h = harness($, on, 'Résumé')
+  const h = harness($, on, 'RésuméΩ')
   await start($)
   // A report from a top-level agent is the Boss card's message.
   await spawn($, h, 'a-1')
@@ -521,7 +521,7 @@ test('B-182 The Boss card fallback shows effort between status and message', asy
     expect(`${at} borderStyle = ${boss.props?.borderStyle}`).toBe(`${at} borderStyle = round`)
     // The name, the status, " · effort high", then the message.
     const text = textOf(boss)
-    const inOrder = /^Résumé \S+ · effort high.*done text/.test(text)
+    const inOrder = /^RésuméΩ \S+ · effort high.*done text/.test(text)
     expect(`${at} ${inOrder ? 'name, status, effort, message' : text}`).toBe(`${at} name, status, effort, message`)
   }, paneProps(60))
 })
@@ -715,8 +715,8 @@ const fallbackRowNodes = (card: any): any[] =>
 test('B-181 The configured-effort segment of a fallback agent card is dimmed', async ($, on) => {
   const h = harness($, on)
   await start($)
-  h.agents = [agentInfo('a-1', { name: 'Résumé', effort: 'high' })]
-  await spawn($, h, 'a-1', { name: 'Résumé' })
+  h.agents = [agentInfo('a-1', { name: 'Résumé', description: '\u{1F600}', effort: 'high' })]
+  await spawn($, h, 'a-1', { name: 'Résumé', description: '\u{1F600}' })
 
   await eachSurface($, (tree, surface) => {
     const at = `(${surface})`
@@ -735,8 +735,8 @@ test('B-181 The configured-effort segment of a fallback agent card is dimmed', a
 test('B-181 The segment shows at the exact width where it fits whole and not one column less', async ($, on) => {
   const h = harness($, on)
   await start($)
-  h.agents = [agentInfo('a-1', { name: 'Résumé', ...ran('high') })]
-  await spawn($, h, 'a-1', { name: 'Résumé' })
+  h.agents = [agentInfo('a-1', { name: 'Résumé', description: '\u{1F600}', ...ran('high') })]
+  await spawn($, h, 'a-1', { name: 'Résumé', description: '\u{1F600}' })
 
   await eachSurface($, (tree, surface) => {
     const at = `(${surface}) 47 columns`

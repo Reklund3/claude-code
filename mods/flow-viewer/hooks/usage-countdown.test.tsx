@@ -48,13 +48,9 @@
 // harness's own `ui.close` stub with it: the callback sees the event first and
 // calls `stub()` to pass it on to the harness's stub.
 //
-// Written before the fixes exist: `usage.generation()`, the third `draw` argument
-// of `usage.render`, a `close()` that stops the frame loop, `usage.open()` and the
-// `close(generation)` argument are the parts that do not exist yet. Tests marked "guard" pass before the fixes and must keep
-// passing; the rest fail until the fixes land. A test that does not need
-// `usage.generation` itself reads it through `drawOf`, which falls back to 0 while
-// the member is missing, so that it fails on its assertion and not on the missing
-// member.
+// Covers `usage.generation()`, the third `draw` argument of `usage.render`,
+// `close(generation)` stopping the frame loop, and `usage.open()` alongside
+// countdown regression guards.
 import { expect, mock, test } from 'claude-code/testing'
 import { baseHarness, drawPane, findKey, paneProps, start, textOf } from './harness'
 import { createUsage } from './usage'
@@ -402,10 +398,8 @@ const input = (surface: string = 'terminal', columns = 40) => ({ surface, props:
 
 // The draw argument `render` takes after the fix: the generation taken when the
 // draw began and the draw's one clock read, answering `now`.
-function drawOf(usage: any, now: number | undefined = T0) {
-  const generation = typeof usage.generation === 'function' ? usage.generation() : 0
-
-  return { generation, now: async () => now }
+function drawOf(usage: ReturnType<typeof createUsage>, now: number | undefined = T0) {
+  return { generation: usage.generation(), now: async () => now }
 }
 
 // Impact frames are running: five_hour went from 40% to 42% while the "terminal"

@@ -11,8 +11,8 @@
 // changes nothing about the root identity, the status line, or the advisor
 // conversation. A SessionStart without `agent_id` behaves as before.
 //
-// Cases 1 and 2 are written before the fix and fail on their assertions today;
-// the two controls pin the main-thread behavior the fix must keep.
+// Cases 1 and 2 verify the subagent SessionStart guard; the two controls pin
+// the main-thread behavior.
 //
 // The harness and the advisor helpers are copied from boss-branch-card.test.tsx
 // and advisor-markers.test.tsx: this file imports nothing from other tests.

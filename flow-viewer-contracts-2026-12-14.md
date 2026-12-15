@@ -994,15 +994,15 @@ export type AdvisorState = {
    - detects a lead report (1079-1083) and calls `recordLeadReport` (1084-1088);
    - returns `result` (1116).
 
-#### 2.5 Drawing (current lines)
+#### 2.5 Drawing (by symbol)
 
-- **Main markers:** `<Box key="advisor-main">` after the Boss card (1255-1266), at 1267-1271.
-- **Pipeline markers:** markers whose loop is a role or an attempt (1195), passed to `renderPipeline` (1275).
-  - The section draws when graph data exists or a role carries a marker (485; B-194).
-  - Role line: 498, 508-510. A completed role with a marker stays shown (pipeline.ts:837).
-  - Attempt row: 525, 529-531.
-- **Other loops:** one line per loop (1196-1206, 1276-1282): `advisor · agent <name> · <reason>`. The name comes from the node in `agentNodes`, or the raw loop id once the node has gone (1204-1205; B-104).
-- **Color:** `advisorColor` over `[rootType, ...node types]`, mapped through `colors`, with `subtle` as the fallback (1192).
+- **Main markers:** `<Box key="advisor-main">` after the Boss card in `register.tsx`'s `ui.render` hook.
+- **Pipeline markers:** markers whose loop is a role or an attempt, passed to `renderPipeline`.
+  - The section draws when graph data exists or a role carries a marker (`planShown` / `roleShown` in `pipeline.ts`; B-194).
+  - Role line: a completed role with a marker stays shown (`roleShown` in `pipeline.ts`).
+  - Attempt row: an attempt with a marker stays shown (`attemptShown` in `pipeline.ts`).
+- **Other loops:** one line per loop: `advisor · agent <name> · <reason>`. The name comes from the node in `agentNodes`, or the raw loop id once the node has gone (B-104).
+- **Color:** `advisorColor` over `[rootType, ...node types]`, mapped through `colors`, with `subtle` as the fallback.
 
 #### 2.6 Invariants
 
@@ -1017,7 +1017,7 @@ export type AdvisorState = {
 |---|---|---|---|---|---|---|---|
 | Person prompt, all work finished | `prompt.submit` | cleared | kept | kept | kept | kept | B-108 |
 | Person prompt, work open | same | carried | kept | kept | kept | kept | B-109, B-110 |
-| Main dispatch (resume included) | `agent.spawn` (register.tsx:986) | +type | a held BLOCKED report goes stale | +1 | kept | kept | B-95 |
+| Main dispatch (resume included) | `agent.spawn` (`recordMainSpawn`; `restampLeadReport` guards early/duplicate settled leads with `spawnSeq`) | +type | a held BLOCKED report goes stale | +1 | kept | kept | B-95, B-258 |
 | Fork | `agent.spawn` with `fork` (index.d.ts:689) | kept | kept | kept | kept | kept | B-193 |
 | Lead report | `agent.report` | kept | per the O-A rule | kept | kept | kept | B-95 rows 16, 18-20 |
 | Bound `session.load` | index.d.ts:6830-6837, 17563-17604 | cleared | cleared | kept | cleared | kept | B-119, B-120; Part 5 |
@@ -1027,23 +1027,11 @@ export type AdvisorState = {
 | Hot reload | `session.start` again (6758-6760) | kept | kept | kept | kept | kept | B-115, B-144 |
 | New session | `session.start` once per process (6755-6756) | empty | empty | 0 | none | none | B-105, B-116 |
 
-#### 2.8 Tests and commands
+#### 2.8 Tests and commands (applied in `eeaad29` and later commits)
 
-**Code changes, one coding slice:**
-- advisor.ts:83-96, :102 and :160-171.
-- register.tsx:988-990.
+All code and test changes listed in revision 5 (`recordLeadReport`, `restampLeadReport`, `classifyAdvisor`, `addMarkers`, `B-95` rows 16/18–20, `B-100` row 2, `B-104`, `B-108` rows 2–4, `B-120` row 4, `B-145`, and `B-193`–`B-195`) have been applied.
 
-**Test changes:**
-- **Stale headers:** advisor-markers.test.tsx:5; advisor-params.test.tsx:10; advisor-units.test.tsx:3-7. The units file's lines 13-15 already describe the built state.
-- **B-95:**
-  - row 16 label: advisor-params.test.tsx:273, from `BEFORE_DONE` to `BLOCKED_SLICE`;
-  - rows 18-20: add to `B95_ROWS` (210-280).
-- **B-100 row 2, B-104 expiry step, B-145 second part:** next to advisor-markers.test.tsx:311-320, 275-287 and 322-341. B-104 can reuse `mock.clock` as B-106 does (377-395).
-- **B-108 rows 2-4:** row 1 is advisor-markers.test.tsx:397-409.
-- **B-120 row 4:** relabel only (advisor-params.test.tsx:643).
-- **B-193, B-194, B-195:** new. B-193 drives `$.agent.spawn({ ..., subagentType: 'fork', fork: true })`. Whether the kit passes `fork` through is NOT VERIFIED; the `subagentType` guard covers it either way.
-
-**Commands**, from the repository root (flow-viewer-plan-2026-12-06.md:241-243):
+**Commands**, from the repository root (flow-viewer-plan-2026-12-06.md):
 1. `claude plugin validate mods/flow-viewer`
 2. `node mods/flow-viewer/node_modules/typescript/bin/tsc -p mods/flow-viewer`
 3. `claude plugin test mods/flow-viewer`

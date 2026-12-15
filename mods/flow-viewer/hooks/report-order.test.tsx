@@ -1,12 +1,10 @@
-// Pre-implementation tests for H3, report order in the flow-viewer pane: B-231
+// Tests for H3, report order in the flow-viewer pane: B-231
 // (a report that arrives before its spawn is kept), B-232 (the advisor keeps an
 // early BLOCKED report), B-233 (an early report does not leave the agent open),
 // B-234 (an early report from an untracked agent), B-235 (a spawn does not reopen
-// an agent the listing settled) and B-236 (the early-report buffer is bounded and
-// cleared), plus one characterization test, CHAR-1, that pins what the pane does
-// today for a plain spawn of an id that a listing reconcile already put in the
-// graph. The B-23x tests are written before the fix exists and are expected to
-// fail until it lands.
+// an agent the listing settled), B-236 (the early-report buffer is bounded and
+// cleared), CHAR-1 (plain spawn of a reconciled id draws one role), and B-256 /
+// B-258 (orphan child reports and restampLeadReport sequence guard).
 //
 // The harness, spawn and report helpers copy the idiom of
 // hooks/advisor-params.test.tsx and hooks/hide-completed-params.test.tsx; this

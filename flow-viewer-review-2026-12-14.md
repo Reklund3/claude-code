@@ -1,6 +1,6 @@
 # Flow Viewer adversarial review: open findings
 
-Originally reviewed against `f9dab60`; re-verified on 2026-12-15 against `d86c0a6` and the H3 follow-up commit. The remaining items are code findings, hygiene tasks, and live verification requests.
+Originally reviewed against `f9dab60`; re-verified on 2026-12-15 through Phase 3 (`b1dac44`) and the `L1`/`L7`/hook-test cleanup batch. The remaining open items are live verification checks, policy decisions, branch hygiene, and catalog metadata.
 
 ## High severity
 
@@ -80,8 +80,8 @@ Originally reviewed against `f9dab60`; re-verified on 2026-12-15 against `d86c0a
 
 ### M10. Branch hygiene before merge
 
-- [ ] Split the unrelated 35-line awk fence-tracking rewrite in [pre-handback-architect-gate.sh](hooks/pre-handback-architect-gate.sh) into its own branch/PR with new test cases in [tests/hooks/run.sh](tests/hooks/run.sh).
-  - Status: Open.
+- [ ] Split the unrelated 35-line awk fence-tracking rewrite in [pre-handback-architect-gate.sh](hooks/pre-handback-architect-gate.sh) into its own branch/PR (regression tests `T23`–`T25` added in [tests/hooks/run.sh](tests/hooks/run.sh)).
+  - Status: Fence tests added (`T23`–`T25` passing); branch split awaits user decision.
 - [ ] Move or remove unrelated [memory-architecture-research-2026-09-22.md](memory-architecture-research-2026-09-22.md) from this branch, and decide whether the scratch HTML mockups under `work/` belong in the PR.
   - Status: Open.
 
@@ -92,8 +92,8 @@ Originally reviewed against `f9dab60`; re-verified on 2026-12-15 against `d86c0a
 
 ## Low severity
 
-- [ ] **L1 — Redraw latency.** Batch the ~12 independent sequential `await` reads in the [pane render hook](mods/flow-viewer/hooks/register.tsx) and measure during animation.
-  - Status: Open. Not started. Measure first.
+- [x] **L1 — Redraw latency.** Independent reads in the [pane render hook](mods/flow-viewer/hooks/register.tsx) are batched with `Promise.all` (12 sequential awaits collapsed into 2 parallel waves). Measure live during animation if further tuning is needed.
+  - Status: Batched (pushed); optional live timing check remains.
 - [x] **L2 — Hook forwarding on failure.** `session.start`, `classic.SessionStart`, `turn.complete`, and `agent.report` forward to `next(e)` and preserve `next`'s own rejection even when mod state/UI work fails. [Hooks](mods/flow-viewer/hooks/register.tsx) · Done: [startup-forwarding.test.tsx](mods/flow-viewer/hooks/startup-forwarding.test.tsx) (`B-241`, `B-242`, `B-260`, `B-261`).
   - Status: Done (pushed).
 - [ ] **L3 — Model labels.** Strip-order bug in [modelName](mods/flow-viewer/hooks/model.ts) (`-latest$` before `-\d{8}$`, `claude-sonnet-4-20250929-latest` → `"sonnet 4"`) is fixed and pinned in [model-units.test.tsx](mods/flow-viewer/hooks/model-units.test.tsx). Remaining: check spaced display names and custom gateway names against real host spellings from the [live checklist](flow-viewer-later-phases-2026-12-06.md#effort-and-model).
@@ -104,7 +104,7 @@ Originally reviewed against `f9dab60`; re-verified on 2026-12-15 against `d86c0a
   - Status: Done (pushed).
 - [ ] **L6 — Over-broad slice prefix parser.** `parseSlicePrefix` in [pipeline.ts](mods/flow-viewer/hooks/pipeline.ts) treats any single-word colon prefix (e.g. `TODO: fix parser`) as a slice ID. Decide whether to tighten the slice ID pattern.
   - Status: Deferred by user (not enforcing tighter slice ID pattern for now).
-- [ ] **L7 — In-flight D2/D3/D4 completion and test/doc drift.** Land the D2, D3, and D4 implementation slices (clearing the 9 `EXPECTED-RED` failures) and commit the 6 untracked working-tree files with the modified ones. Fix the misleading `"now applied"` comment and stale `CC-04` title in [card-characterization.test.tsx](mods/flow-viewer/hooks/card-characterization.test.tsx), clean up the 4 stale `"expected to fail"` headers (`report-order.test.tsx`, `resume-status.test.tsx`, `subagent-session-start.test.tsx`, `usage-countdown.test.tsx`), drop the fixture self-check at `model-cards.test.tsx:289` and leftover `typeof usage.generation === 'function'` guard at `usage-countdown.test.tsx:406`, and refresh stale line citations / `§2.8` in [flow-viewer-contracts-2026-12-14.md](flow-viewer-contracts-2026-12-14.md) (plus optionally document `B-216`–`B-237` and update the test count in [flow-viewer-plan-2026-12-06.md](flow-viewer-plan-2026-12-06.md)).
-  - Status: D2, D3 and D4 are done in d86c0a6 (pushed). The test-cleanup and doc-refresh items are open.
-- [ ] **L8 — Minor fallback and overlay follow-ups.** Confirm whether bordered fallback cards intentionally skip the short effort tier and family-only model tier ([effort.ts](mods/flow-viewer/hooks/effort.ts), [model.ts](mods/flow-viewer/hooks/model.ts)), and verify whether the host auto-cancels `surface.every` on unmount in [pulse.tsx](mods/flow-viewer/hooks/pulse.tsx).
-  - Status: Open.
+- [x] **L7 — In-flight D2/D3/D4 completion and test/doc drift.** D2/D3/D4 landed in `d86c0a6`; stale `CC-04` title, stale `"expected to fail"` headers (`report-order`, `resume-status`, `subagent-session-start`, `usage-countdown`, `motion`), `model-cards.test.tsx:289` fixture check, `usage-countdown.test.tsx` `typeof usage.generation` guard, and stale line citations / `§2.8` / test counts in [flow-viewer-contracts-2026-12-14.md](flow-viewer-contracts-2026-12-14.md) and [flow-viewer-plan-2026-12-06.md](flow-viewer-plan-2026-12-06.md) are cleaned up.
+  - Status: Done (pushed).
+- [ ] **L8 — Minor fallback and overlay follow-ups.** Confirm whether bordered fallback cards intentionally skip the family-only model tier ([model.ts](mods/flow-viewer/hooks/model.ts); the short effort tier check is obsolete since `d86c0a6` dropped the word `"effort"`), and verify whether the host auto-cancels `surface.every` on unmount in [pulse.tsx](mods/flow-viewer/hooks/pulse.tsx).
+  - Status: Open (decision + live unmount check).

@@ -286,7 +286,6 @@ test('B-200 The listing\'s model is shown, not the answered or spawned one', asy
   await start($)
   h.agents = [agentInfo('a-1', { model: SONNET, ...ran('high', 'test-model') })]
   await spawn($, h, 'a-1')
-  expect(h.spawnAnswer.model).toBe('test-model')
 
   await eachSurface($, (tree, surface) => {
     const at = `(${surface})`

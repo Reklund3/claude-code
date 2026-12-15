@@ -353,7 +353,7 @@ test('CC-03 Boss with an empty report draws three lines, the middle one an empty
 // fallback was drawn on the grid, padded by string length (8 characters + 8
 // spaces, 24 cells in a 16-cell row). Now a message that is not cell text falls
 // back to the bordered box, as the agent cards do.
-test('CC-04 Boss with a CJK report stays on the grid (D2: no width check on the Boss path)', async ($, on) => {
+test('CC-04 Boss with a CJK report falls back to the bordered box (D2)', async ($, on) => {
   const h = harness($, on)
   await start($)
   await bossMessage($, h, '日本語のレポート')

@@ -1321,14 +1321,33 @@ export const register: Register = (on, options) => {
     const drawNow = () => (clockRead ??= optional(() => $.clock.now()))
     const elements = $.ui.resolve(e)
     const { Box, Text } = elements
-    const id: Identity = await read($, identity)
-    const working: boolean = await read($, bossWorking)
-    const tracked = await read($, bossAgents)
+    const [
+      id,
+      working,
+      tracked,
+      rawNodes,
+      rawGraph,
+      latestRootMessage,
+      listed,
+      main,
+      mainModel,
+      rawAdv,
+    ] = await Promise.all([
+      read($, identity),
+      read($, bossWorking),
+      read($, bossAgents),
+      read($, agentNodes),
+      read($, pipeline),
+      read($, rootMessage),
+      optional(() => $.agent.list()),
+      read($, mainEffort),
+      optional(() => $.session.model()),
+      read($, advisor),
+    ])
     const rootType = id.classicAgentType || id.infoAgentType || 'boss'
-    const nodes = drawnNodes(await read($, agentNodes))
-    const graph = ensureGraph(await read($, pipeline))
-    const latestRootMessage = await read($, rootMessage)
-    const listed = await optional(() => $.agent.list())
+    const nodes = drawnNodes(rawNodes)
+    const graph = ensureGraph(rawGraph)
+    const adv = ensureAdvisor(rawAdv)
     const live = new Map(Array.isArray(listed) ? listed.filter(agent => agent.kind === 'local_agent').map(agent => [agent.id, agent] as const) : [])
     const bossBusy = Array.isArray(listed)
       ? tracked.some(id => {
@@ -1337,11 +1356,11 @@ export const register: Register = (on, options) => {
       })
       : tracked.length > 0
     const { topLevel, children } = nodeTree(nodes)
-    const colors = await roleColors($, roleCache, [rootType, ...nodes.map(node => node.type)])
-    const main: { ran?: EffortValue } = await read($, mainEffort)
-    const mainModel = await optional(() => $.session.model())
-    const bossSet = id.classicAgentType || id.infoAgentType ? await roleEffort($, roleCache, rootType) : undefined
-    const adv = ensureAdvisor(await read($, advisor))
+    const [colors, bossSet, now] = await Promise.all([
+      roleColors($, roleCache, [rootType, ...nodes.map(node => node.type)]),
+      id.classicAgentType || id.infoAgentType ? roleEffort($, roleCache, rootType) : Promise.resolve(undefined),
+      motion ? drawNow() : Promise.resolve(undefined),
+    ])
     const markerColor = advisorColor(new Set([rootType, ...nodes.map(node => node.type)].map(t => colors.get(t) ?? NO_AGENT_COLOR)))
     const mainMarkers = adv.markers.filter(m => m.loop === 'main')
     const otherMarkers = adv.markers.filter(m => m.loop !== 'main')
@@ -1359,7 +1378,6 @@ export const register: Register = (on, options) => {
     }
     const columns = e.props.bodyColumns
     const color = (type: string) => colors.get(type) ?? NO_AGENT_COLOR
-    const now = motion ? await drawNow() : undefined
     const flash = flashes.get(e.surface) ?? new Map<string, string>()
     const view: TreeView = {
       columns,

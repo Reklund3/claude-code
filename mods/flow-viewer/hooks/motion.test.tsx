@@ -7,10 +7,7 @@
 // leaves with the card), B-89 (reduced motion), B-90 (the motion setting off), B-91 (a
 // surface without Client), B-92 (an unfocused window holds the frame), B-93 (a
 // failed overlay falls back), B-94 (the resting gutter is unchanged) and B-259
-// (a same-millisecond re-report is not swallowed as a replay, added after the
-// motion existed). Written
-// before the motion exists: `hooks/pulse.tsx`, the overlay and the `motion`
-// setting are the parts that do not exist yet.
+// (a same-millisecond re-report is not swallowed as a replay).
 //
 // The harness and helpers come from hooks/harness.ts. `claude plugin test
 // <folder>` loads the plugin under test from its manifest, so this file imports

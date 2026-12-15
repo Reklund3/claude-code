@@ -241,7 +241,7 @@ From the repository root, after installing the [pinned plugin dependencies](SETU
 
 Run validation and the TypeScript check after a CLI upgrade. Claude Code generates `mods/flow-viewer/tsconfig.json` and the declarations for the installed build. Both files are git-ignored.
 
-The working tree (unstaged review fixes, shared render normalizer) passes 987 native tests across 28 files on Claude Code 2.1.345 and the TypeScript 5.9.3 check (tsc exit 0). Separate terminal probes covered usage image rendering, inline message arrival, and expiry with a live descendant. The 27 shell checks in `tests/hooks/run.sh` cover the orchestration hooks.
+The branch passes 1467 native tests across 45 files under `claude plugin test mods/flow-viewer` and the TypeScript 5.9.3 check (`tsc` exit 0). Separate terminal probes covered usage image rendering, inline message arrival, and expiry with a live descendant. The 30 shell checks in `tests/hooks/run.sh` cover the orchestration hooks.
 
 ## 7. Out of scope
 - The fork-layer view as drawn in mockup (c), top half: fork counts, scores, sharp/split routing.

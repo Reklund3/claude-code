@@ -1,8 +1,9 @@
 // Tests for the resumed status of the flow-viewer pipeline pane (task
-// flow-viewer-h3-m3-order, M3): B-228 (a resumed specialist clears its BLOCKED
-// slice), B-229 (a resumed role drops its old first line; table-driven, one test
-// per Examples row) and B-230 (a report after the resume sets the first line
-// again). Written before the implementation exists.
+// flow-viewer-h3-m3-order, M3/H3): B-228 (a resumed specialist clears its
+// BLOCKED slice), B-229 (a resumed role drops its old first line; table-driven,
+// one test per Examples row), B-230 (a report after the resume sets the first
+// line again), B-257 (a pre-resume report wins on resume), and M3 lead-resume
+// blocked clearing.
 //
 // The pane harness helpers are copied from hooks/slice-tracking.test.tsx (it is
 // not edited) and the tests drive the real pane through `register`. A resume is

@@ -257,13 +257,22 @@ TEST-STATUS: READY
 EOF
 single T25 test-lead "$t25_msg" deny "$R5"
 
-# T26: unwritable state file fails open rather than denying forever.
+# T26: unwritable state file fails open silently (no stdout or stderr) rather than denying forever.
 new_state
 mkdir -p "$state/architect-agent-T26.denies"
 build_json architect "$fx/A4.txt" "agent-T26"
-run_gate "$state"
+t26_err=$(mktemp)
+out=$(printf '%s' "$json" | CLAUDE_HOOK_STATE_DIR="$state" TMPDIR="$state" bash "$gate" 2>"$t26_err")
+rc=$?
 why=""
-if check_allow; then record T26 ok; else record T26 bad "$why"; fi
+if ! check_allow; then
+  record T26 bad "$why"
+elif [ -s "$t26_err" ]; then
+  record T26 bad "stderr not empty: $(cat "$t26_err")"
+else
+  record T26 ok
+fi
+rm -f "$t26_err"
 
 # A6: host:port, IP:port, URL:port, k8s/env suffixes, and numeric versions do not satisfy architect grounding.
 a6_msg=$(mktemp)
@@ -564,7 +573,7 @@ else
   record A18 ok
 fi
 
-# T32: bold, tight/nested blockquote, Unicode bullet, and table-cell BLOCKED: markers are caught.
+# T32: bold, tight/nested blockquote, task-list, Unicode bullet, and table-cell BLOCKED: markers are caught.
 t32_ok=ok
 t32_why=""
 for marker in \
@@ -572,6 +581,7 @@ for marker in \
   '**BLOCKED**: S-1 failed twice' \
   '>BLOCKED: S-1 failed twice' \
   '> > BLOCKED: S-1 failed twice' \
+  '- [ ] BLOCKED: S-1 failed twice' \
   '• BLOCKED: S-1 failed twice' \
   '| BLOCKED: S-1 failed twice |'; do
   t32_msg=$(mktemp)
@@ -600,7 +610,9 @@ TEST-STATUS: READY
 ```
 
 BLOCKED: none
+BLOCKED: *none*
 GAP: n/a
+**GAP:** None identified.
 - BLOCKED: -
 | GAP: None. |
 EOF
@@ -653,7 +665,58 @@ else
   record G13 bad "substring: $why"
 fi
 
-expected_total=66
+# A19: agent_id takes precedence over a shared session_id (kills session_id-before-agent_id mutant).
+new_state
+json=$(jq -n --rawfile m "$fx/A2.txt" \
+  '{hook_event_name: "PreToolUse", tool_name: "SubagentHandback", agent_type: "architect", agent_id: "run-1", session_id: "shared-sess", tool_input: {message: $m}}')
+run_gate "$state"
+why=""
+if check_deny "$ACIT"; then
+  json=$(jq -n --rawfile m "$fx/A2.txt" \
+    '{hook_event_name: "PreToolUse", tool_name: "SubagentHandback", agent_type: "architect", agent_id: "run-2", session_id: "shared-sess", tool_input: {message: $m}}')
+  run_gate "$state"
+  if check_deny "$ACIT"; then record A19 ok; else record A19 bad "second run in same session: $why"; fi
+else
+  record A19 bad "first run: $why"
+fi
+
+# G14: NUL byte in subagent_type (coder\u0000) is denied (not stripped by bash $()).
+run_guard '{"agent_type":"coding-lead","tool_input":{"subagent_type":"coder\u0000"}}' coder
+why=""
+check_deny 'may dispatch only `coder`' && record G14 ok || record G14 bad "$why"
+
+# G15: numeric subagent_type does not match a numeric allowlist argument.
+run_guard '{"agent_type":"coding-lead","tool_input":{"subagent_type":123}}' 123
+why=""
+check_deny 'refused subagent_type=`123`' && record G15 ok || record G15 bad "$why"
+
+# G16: null tool_input denies, numeric agent_type falls back to "this agent", whitespace arg fails closed.
+run_guard '{"agent_type":"coding-lead","tool_input":null}' coder
+why=""
+if check_deny 'refused subagent_type=``'; then
+  run_guard '{"agent_type":42,"tool_input":{"subagent_type":"architect"}}' coder
+  if check_deny 'this agent may dispatch only `coder`'; then
+    run_guard '{"agent_type":"coding-lead","tool_input":{"subagent_type":"coder"}}' "   "
+    if check_fail_closed; then
+      record G16 ok
+    else
+      record G16 bad "whitespace allowlist arg: $why"
+    fi
+  else
+    record G16 bad "numeric agent_type: $why"
+  fi
+else
+  record G16 bad "null tool_input: $why"
+fi
+
+# G17: both hook scripts have the executable bit set.
+if [ -x "$gate" ] && [ -x "$guard" ]; then
+  record G17 ok
+else
+  record G17 bad "hook script missing executable bit"
+fi
+
+expected_total=71
 echo "Total: $total, passed: $passed, failed: $failed"
 if [ "$total" -ne "$expected_total" ]; then
   echo "FAIL: expected $expected_total cases, ran $total" >&2

@@ -119,7 +119,7 @@ case "$agent" in
         s = line
         sub(/^[ \t]*/, "", s)
         while (sub(/^>[ \t]*/, "", s)) {}
-        sub(/^(\|[ \t]*|([-*+]|•|[0-9]+[.)])[ \t]+)/, "", s)
+        sub(/^(\|[ \t]*|([-*+]|•|[0-9]+[.)])[ \t]+(\[[ xX]\][ \t]+)?)/, "", s)
         sub(/^(\*\*|__|\*|_)/, "", s)
         if (index(s, tag) != 1) return 0
         rest = substr(s, length(tag) + 1)
@@ -130,7 +130,11 @@ case "$agent" in
         sub(/[ \t]*\|[ \t]*$/, "", rest)
         sub(/^[ \t]+/, "", rest)
         sub(/[ \t]+$/, "", rest)
-        if (tolower(rest) ~ /^(none|n\/a|na|-|—|\(none\))\.?$/) return 0
+        sub(/^(\*\*|__|\*|_)+/, "", rest)
+        sub(/(\*\*|__|\*|_)+$/, "", rest)
+        sub(/^[ \t]+/, "", rest)
+        sub(/[ \t]+$/, "", rest)
+        if (tolower(rest) ~ /^(none([ \t]+(identified|found|detected|reported))?|n\/a|na|-|—|\(none\))\.?$/) return 0
         return 1
       }
       NR == 1 { next }
@@ -234,7 +238,7 @@ if [ "$denies" -ge "$max_denies" ]; then
   exit 0
 fi
 
-printf '%s' "$((denies + 1))" > "$state_file" 2>/dev/null || exit 0   # fail open: no state, no gate
+{ printf '%s' "$((denies + 1))" > "$state_file"; } 2>/dev/null || exit 0   # fail open: no state, no gate
 
 jq -n --arg r "$reason" \
   '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'

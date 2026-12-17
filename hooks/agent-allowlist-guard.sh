@@ -9,7 +9,8 @@
 # Deny:  exit 0 with a permissionDecision "deny" JSON for every other type,
 #        including a missing or empty one.
 # Fail closed: exit 2 (blocks the call; stderr becomes the reason) when no types
-#        are configured, jq is missing, or the input cannot be read or parsed.
+#        or an empty type are configured, jq is missing, or the input cannot be
+#        read or parsed.
 #        Pair the hook entry with onFailure: "block" so a missing script, a crash,
 #        or a timeout also blocks.
 #
@@ -23,12 +24,16 @@ fail() {
 }
 
 [ "$#" -ge 1 ] || fail "no allowed subagent types configured"
+for allowed in "$@"; do
+  [ -n "$allowed" ] || fail "empty allowed subagent type configured"
+done
 command -v jq >/dev/null 2>&1 || fail "jq not found on PATH"
 
 input=$(cat) || fail "could not read hook input"
 [ -n "$input" ] || fail "empty hook input"
 
-t=$(jq -r '.tool_input.subagent_type // ""' <<<"$input" 2>/dev/null) || fail "malformed hook input"
+t=$(jq -r '(.tool_input.subagent_type // "") | tostring + "x"' <<<"$input" 2>/dev/null) || fail "malformed hook input"
+t=${t%x}
 lead=$(jq -r '(.agent_type | strings | select(length > 0)) // "this agent"' <<<"$input" 2>/dev/null) || lead="this agent"
 
 for allowed in "$@"; do

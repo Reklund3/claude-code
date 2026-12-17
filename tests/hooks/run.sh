@@ -35,8 +35,11 @@ ABODY="no questions after the status line"
 
 # Builds the hook JSON for a message file into the global $json.
 build_json() { # agent msgfile agent_id
+  [ -f "$2" ] || { echo "FATAL: missing fixture file: $2" >&2; exit 2; }
   json=$(jq -n --arg a "$1" --arg id "$3" --rawfile m "$2" \
-    '{hook_event_name: "PreToolUse", tool_name: "SubagentHandback", agent_type: $a, agent_id: $id, tool_input: {message: $m}}')
+    '{hook_event_name: "PreToolUse", tool_name: "SubagentHandback", agent_type: $a, agent_id: $id, tool_input: {message: $m}}') \
+    || { echo "FATAL: build_json failed for $2" >&2; exit 2; }
+  [ -n "$json" ] || { echo "FATAL: build_json produced empty JSON for $2" >&2; exit 2; }
 }
 
 # Runs the gate on $json with state dir $1; sets $out and $rc.
@@ -69,7 +72,9 @@ check_allow() {
 }
 check_deny() { # phrase
   if [ "$rc" -ne 0 ]; then why="exit $rc, want 0"; return 1; fi
-  local dec reason
+  local evt dec reason
+  evt=$(jq -r '.hookSpecificOutput.hookEventName // empty' <<<"$out" 2>/dev/null)
+  if [ "$evt" != PreToolUse ]; then why="hookEventName=\"$evt\", want PreToolUse; stdout: ${out:0:120}"; return 1; fi
   dec=$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$out" 2>/dev/null)
   if [ "$dec" != deny ]; then why="not a deny; stdout: ${out:0:120}"; return 1; fi
   reason=$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$out" 2>/dev/null)
@@ -90,13 +95,33 @@ check_sysmsg() { # agent
 
 # One gate call; expectation kind: allow | deny:<phrase> .
 single() { # id agent msgfile kind [phrase]
-  local id=$1 agent=$2 file=$3 kind=$4 phrase=${5:-} why=""
+  local id=$1 agent=$2 file=$3 kind=$4 phrase=${5:-} why="" key="" sentinel=""
   new_state
   build_json "$agent" "$file" "agent-$id"
+  if [ "$kind" = allow ]; then
+    case "$agent" in
+      architect|*:architect|test-lead|*:test-lead)
+        key=$(printf '%s' "${agent}-agent-${id}" | tr -c 'A-Za-z0-9_.-' '_')
+        sentinel="$state/$key.denies"
+        printf '1' > "$sentinel"
+        ;;
+    esac
+  fi
   run_gate "$state"
   case "$kind" in
-    allow) check_allow && record "$id" ok || record "$id" bad "$why" ;;
+    allow)
+      if check_allow; then
+        if [ -n "$sentinel" ] && [ -e "$sentinel" ]; then
+          record "$id" bad "gate failed open early (did not clear sentinel state file)"
+        else
+          record "$id" ok
+        fi
+      else
+        record "$id" bad "$why"
+      fi
+      ;;
     deny) check_deny "$phrase" && record "$id" ok || record "$id" bad "$why" ;;
+    *) record "$id" bad "unknown kind: $kind" ;;
   esac
 }
 
@@ -127,6 +152,7 @@ walk() { # id agent step...
       allow) check_allow ;;
       deny) check_deny "$phrase" ;;
       sysmsg) check_sysmsg "$phrase" ;;
+      *) why="unknown step kind: $kind"; false ;;
     esac || { record "$id" bad "call $n: $why"; return; }
   done
   record "$id" ok
@@ -239,12 +265,13 @@ run_gate "$state"
 why=""
 if check_allow; then record T26 ok; else record T26 bad "$why"; fi
 
-# A6: host:port, IP:port, URL:port, and numeric versions do not satisfy architect grounding.
+# A6: host:port, IP:port, URL:port, k8s/env suffixes, and numeric versions do not satisfy architect grounding.
 a6_msg=$(mktemp)
 cat > "$a6_msg" <<'EOF'
 STATUS: DESIGN
 
-Bind 127.0.0.1:8080, connect to db.internal:5432 and https://example.com:443, ratio 4.2:100.
+Bind 127.0.0.1:8080, connect to db.internal:5432, db.prod:5432, api.test:8443,
+orders.default:8080, example.test:80, and https://example.com:443, ratio 4.2:100.
 EOF
 single A6 architect "$a6_msg" deny "$ACIT"
 
@@ -440,5 +467,196 @@ run_guard '{"agent_type":"coding-lead","tool_input":{"subagent_type":123}}' code
 why=""
 check_deny 'refused subagent_type=`123`' && record G10 ok || record G10 bad "$why"
 
+# A13: CRLF architect report with a real citation is allowed.
+a13_msg=$(mktemp)
+printf 'STATUS: DESIGN\r\n\r\nTouches a.sh:3\r\n' > "$a13_msg"
+single A13 architect "$a13_msg" allow
+
+# A14: realistic citation formats (tilde, $HOME, ${HOME}, bold, trailing colon,
+# file:line:col, comma list, en-dash range, table cell, Dockerfile.dev) all pass.
+a14_ok=ok
+a14_why=""
+for cit in \
+  '~/.claude/settings.json:30' \
+  '$HOME/.claude/settings.json:30' \
+  '${HOME}/.claude/settings.json:30' \
+  '**a.sh:42**' \
+  'a.sh:3:' \
+  'file.ts:42:7' \
+  'a.sh:3,5' \
+  'a.sh:3–5' \
+  '|a.sh:3|' \
+  'Dockerfile.dev:12'; do
+  a14_msg=$(mktemp)
+  printf 'STATUS: DESIGN\n\nSee %s in the repo.\n' "$cit" > "$a14_msg"
+  new_state
+  build_json architect "$a14_msg" "agent-A14"
+  sentinel="$state/architect-agent-A14.denies"
+  printf '1' > "$sentinel"
+  run_gate "$state"
+  why=""
+  if ! check_allow || [ -e "$sentinel" ]; then
+    a14_ok=bad
+    a14_why="rejected valid citation \"$cit\": ${why:-failed open early}"
+    break
+  fi
+done
+record A14 "$a14_ok" "$a14_why"
+
+# A15: a citation appearing only inside ## Strike reset does not ground the design.
+a15_msg=$(mktemp)
+cat > "$a15_msg" <<'EOF'
+STATUS: DESIGN
+
+High-level plan with no codebase locations cited.
+
+## Strike reset
+
+ADDRESSES: S-1 (a.sh:3)
+EOF
+single A15 architect "$a15_msg" deny "$ACIT"
+
+# A16: two distinct agent_ids sharing one state dir keep independent denial budgets.
+new_state
+build_json architect "$fx/A2.txt" "agent-one"
+run_gate "$state"
+why=""
+if check_deny "$ACIT"; then
+  build_json architect "$fx/A2.txt" "agent-two"
+  run_gate "$state"
+  if check_deny "$ACIT"; then
+    build_json architect "$fx/A2.txt" "agent-one"
+    run_gate "$state"
+    if check_sysmsg architect; then
+      build_json architect "$fx/A2.txt" "agent-two"
+      run_gate "$state"
+      if check_sysmsg architect; then record A16 ok; else record A16 bad "agent-two retry: $why"; fi
+    else
+      record A16 bad "agent-one retry: $why"
+    fi
+  else
+    record A16 bad "agent-two first call: $why"
+  fi
+else
+  record A16 bad "agent-one first call: $why"
+fi
+
+# A17: plugin-namespaced agent_type (plugin:architect) is enforced.
+single A17 plugin:architect "$fx/A2.txt" deny "$ACIT"
+
+# A18: stale state cleanup deletes only top-level *.denies files, never other files or subdirs.
+new_state
+mkdir -p "$state/subdir"
+printf '1' > "$state/old.denies"
+printf 'keep' > "$state/keep.txt"
+printf '1' > "$state/subdir/nested.denies"
+touch -t 202001010000 "$state/old.denies" "$state/keep.txt" "$state/subdir/nested.denies"
+build_json architect "$fx/A2.txt" "agent-A18"
+run_gate "$state"
+why=""
+if ! check_deny "$ACIT"; then
+  record A18 bad "gate call: $why"
+elif [ -e "$state/old.denies" ]; then
+  record A18 bad "old.denies was not cleaned up"
+elif [ ! -e "$state/keep.txt" ] || [ ! -e "$state/subdir/nested.denies" ]; then
+  record A18 bad "non-.denies or nested file was deleted"
+else
+  record A18 ok
+fi
+
+# T32: bold, tight/nested blockquote, Unicode bullet, and table-cell BLOCKED: markers are caught.
+t32_ok=ok
+t32_why=""
+for marker in \
+  '**BLOCKED:** S-1 failed twice' \
+  '**BLOCKED**: S-1 failed twice' \
+  '>BLOCKED: S-1 failed twice' \
+  '> > BLOCKED: S-1 failed twice' \
+  '• BLOCKED: S-1 failed twice' \
+  '| BLOCKED: S-1 failed twice |'; do
+  t32_msg=$(mktemp)
+  printf 'TEST-STATUS: READY\n\n## Verification\n\n```\n12 passed, 0 failed\n```\n\n%s\n' "$marker" > "$t32_msg"
+  new_state
+  build_json test-lead "$t32_msg" "agent-T32"
+  run_gate "$state"
+  why=""
+  if ! check_deny "$R1"; then
+    t32_ok=bad
+    t32_why="missed marker \"$marker\": $why"
+    break
+  fi
+done
+record T32 "$t32_ok" "$t32_why"
+
+# T33: placeholder lines (BLOCKED: none, GAP: n/a, BLOCKED: -) do not force BLOCKED/GAPS.
+t33_msg=$(mktemp)
+cat > "$t33_msg" <<'EOF'
+TEST-STATUS: READY
+
+## Verification
+
+```
+12 passed, 0 failed
+```
+
+BLOCKED: none
+GAP: n/a
+- BLOCKED: -
+| GAP: None. |
+EOF
+single T33 test-lead "$t33_msg" allow
+
+# T34: an unclosed fence after ## Verification does not hide a trailing BLOCKED: line.
+t34_msg=$(mktemp)
+cat > "$t34_msg" <<'EOF'
+TEST-STATUS: READY
+
+## Verification
+
+```
+12 passed, 0 failed
+```
+
+```
+unclosed fence
+BLOCKED: S-1 failed twice
+EOF
+single T34 test-lead "$t34_msg" deny "$R1"
+
+# T35: plugin-namespaced test-lead (plugin:test-lead) enforces rules with the 2-denial budget.
+walk T35 plugin:test-lead \
+  "$fx/T7.txt|deny|$R2" \
+  "$fx/T7.txt|deny|$R2" \
+  "$fx/T7.txt|sysmsg|plugin:test-lead report gate: contract still unmet after 2 denial(s)"
+
+# G11: empty allowlist argument fails closed (exit 2) rather than allowing missing subagent_type.
+run_guard '{"agent_type":"coding-lead","tool_input":{}}' ""
+why=""
+check_fail_closed && record G11 ok || record G11 bad "$why"
+
+# G12: trailing newline in subagent_type is preserved and denied (not stripped by $()).
+run_guard '{"agent_type":"coding-lead","tool_input":{"subagent_type":"coder\n"}}' coder
+why=""
+check_deny 'may dispatch only `coder`' && record G12 ok || record G12 bad "$why"
+
+# G13: substring and superstring subagent_type values are denied (exact match only).
+run_guard '{"agent_type":"coding-lead","tool_input":{"subagent_type":"code"}}' coder
+why=""
+if check_deny 'refused subagent_type=`code`'; then
+  run_guard '{"agent_type":"coding-lead","tool_input":{"subagent_type":"coders"}}' coder
+  if check_deny 'refused subagent_type=`coders`'; then
+    record G13 ok
+  else
+    record G13 bad "superstring: $why"
+  fi
+else
+  record G13 bad "substring: $why"
+fi
+
+expected_total=66
 echo "Total: $total, passed: $passed, failed: $failed"
+if [ "$total" -ne "$expected_total" ]; then
+  echo "FAIL: expected $expected_total cases, ran $total" >&2
+  exit 1
+fi
 [ "$failed" -eq 0 ]

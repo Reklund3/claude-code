@@ -29,6 +29,9 @@ for allowed in "$@"; do
     *[![:space:]]*) ;;
     *) fail "empty allowed subagent type configured" ;;
   esac
+  case "$allowed" in
+    *" "*|*$'\t'*) fail "allowed subagent type contains whitespace" ;;
+  esac
 done
 command -v jq >/dev/null 2>&1 || fail "jq not found on PATH"
 

@@ -1,6 +1,6 @@
 # Orchestration Tracker: remaining work
 
-Last updated: 2026-12-06.
+Last updated: 2026-12-17.
 
 PR #2 (test-lead pipeline) was squash-merged to main as d8d3354 on 2026-12-06. The branch test-lead-pipeline is deleted locally and on origin. This file lists only what is still open. Completed items were removed; their history is in git.
 

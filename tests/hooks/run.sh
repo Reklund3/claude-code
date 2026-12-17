@@ -139,7 +139,7 @@ twice() { # id agent msgfile phrase
 # Walks one agent_id through a sequence of calls; each step is "msgfile|kind|phrase",
 # kind: allow | deny | sysmsg. A sysmsg step passes the call through with a systemMessage.
 walk() { # id agent step...
-  local id=$1 agent=$2 n=0 step file kind phrase why=""
+  local id=$1 agent=$2 n=0 step file kind phrase why="" key="" sentinel=""
   shift 2
   new_state
   for step in "$@"; do
@@ -147,9 +147,26 @@ walk() { # id agent step...
     file=${step%%|*}; step=${step#*|}
     kind=${step%%|*}; phrase=${step#*|}
     build_json "$agent" "$file" "agent-$id"
+    sentinel=""
+    if [ "$kind" = allow ]; then
+      case "$agent" in
+        architect|*:architect|test-lead|*:test-lead)
+          key=$(printf '%s' "${agent}-agent-${id}" | tr -c 'A-Za-z0-9_.-' '_')
+          sentinel="$state/$key.denies"
+          [ -e "$sentinel" ] || printf '1' > "$sentinel"
+          ;;
+      esac
+    fi
     run_gate "$state"
     case "$kind" in
-      allow) check_allow ;;
+      allow)
+        if ! check_allow; then
+          false
+        elif [ -n "$sentinel" ] && [ -e "$sentinel" ]; then
+          why="gate failed open early (did not clear sentinel state file)"
+          false
+        fi
+        ;;
       deny) check_deny "$phrase" ;;
       sysmsg) check_sysmsg "$phrase" ;;
       *) why="unknown step kind: $kind"; false ;;
@@ -420,9 +437,19 @@ run_guard() { # payload [allowed...]
   rm -f "$err"
 }
 
-check_fail_closed() {
+check_fail_closed() { # [phrase]
   if [ "$rc" -ne 2 ]; then why="exit $rc, want 2"; return 1; fi
-  if [ -z "$errout" ]; then why="stderr empty on fail-closed"; return 1; fi
+  if [ -n "$out" ]; then why="stdout not empty on fail-closed: ${out:0:120}"; return 1; fi
+  case "$errout" in
+    "agent-allowlist-guard: "*) ;;
+    *) why="stderr does not start with \"agent-allowlist-guard: \"; stderr: ${errout:0:160}"; return 1 ;;
+  esac
+  if [ -n "${1:-}" ]; then
+    case "$errout" in
+      *"$1"*) ;;
+      *) why="stderr lacks \"$1\"; stderr: ${errout:0:160}"; return 1 ;;
+    esac
+  fi
   return 0
 }
 
@@ -454,22 +481,22 @@ check_deny 'this agent may dispatch only `coder`' && record G5 ok || record G5 b
 # G6: no allowlist arguments -> fail closed (exit 2).
 run_guard '{"agent_type":"coding-lead","tool_input":{"subagent_type":"coder"}}'
 why=""
-check_fail_closed && record G6 ok || record G6 bad "$why"
+check_fail_closed 'no allowed subagent types configured' && record G6 ok || record G6 bad "$why"
 
 # G7: empty stdin -> fail closed (exit 2).
 run_guard '' coder
 why=""
-check_fail_closed && record G7 ok || record G7 bad "$why"
+check_fail_closed 'empty hook input' && record G7 ok || record G7 bad "$why"
 
 # G8: malformed JSON -> fail closed (exit 2).
 run_guard '{"agent_type":"coding-lead","tool_input":{' coder
 why=""
-check_fail_closed && record G8 ok || record G8 bad "$why"
+check_fail_closed 'malformed hook input' && record G8 ok || record G8 bad "$why"
 
 # G9: non-object tool_input -> fail closed (exit 2).
 run_guard '{"agent_type":"coding-lead","tool_input":"bad"}' coder
 why=""
-check_fail_closed && record G9 ok || record G9 bad "$why"
+check_fail_closed 'malformed hook input' && record G9 ok || record G9 bad "$why"
 
 # G10: non-string subagent_type -> deny.
 run_guard '{"agent_type":"coding-lead","tool_input":{"subagent_type":123}}' coder
@@ -644,7 +671,7 @@ walk T35 plugin:test-lead \
 # G11: empty allowlist argument fails closed (exit 2) rather than allowing missing subagent_type.
 run_guard '{"agent_type":"coding-lead","tool_input":{}}' ""
 why=""
-check_fail_closed && record G11 ok || record G11 bad "$why"
+check_fail_closed 'empty allowed subagent type configured' && record G11 ok || record G11 bad "$why"
 
 # G12: trailing newline in subagent_type is preserved and denied (not stripped by $()).
 run_guard '{"agent_type":"coding-lead","tool_input":{"subagent_type":"coder\n"}}' coder
@@ -697,7 +724,7 @@ if check_deny 'refused subagent_type=``'; then
   run_guard '{"agent_type":42,"tool_input":{"subagent_type":"architect"}}' coder
   if check_deny 'this agent may dispatch only `coder`'; then
     run_guard '{"agent_type":"coding-lead","tool_input":{"subagent_type":"coder"}}' "   "
-    if check_fail_closed; then
+    if check_fail_closed 'empty allowed subagent type configured'; then
       record G16 ok
     else
       record G16 bad "whitespace allowlist arg: $why"
@@ -716,7 +743,63 @@ else
   record G17 bad "hook script missing executable bit"
 fi
 
-expected_total=71
+# G18: allowlist argument containing an interior space fails closed (it can never match one type).
+run_guard '{"agent_type":"coding-lead","tool_input":{"subagent_type":"coder"}}' "coder test-writer"
+why=""
+check_fail_closed 'whitespace' && record G18 ok || record G18 bad "$why"
+
+# G19: allowlist argument containing an interior tab fails closed.
+run_guard '{"agent_type":"coding-lead","tool_input":{"subagent_type":"coder"}}' "$(printf 'coder\ttest-writer')"
+why=""
+check_fail_closed 'whitespace' && record G19 ok || record G19 bad "$why"
+
+# G20: a single clean allowlist argument still allows its type.
+run_guard '{"agent_type":"coding-lead","tool_input":{"subagent_type":"coder"}}' coder
+why=""
+check_allow && record G20 ok || record G20 bad "$why"
+
+# G21: the deny reason lists the allowlist backtick-quoted, comma-space joined, in argument order.
+run_guard '{"agent_type":"test-lead","tool_input":{"subagent_type":"coding-lead"}}' gherkin-writer parameter-tester test-writer
+why=""
+check_deny 'test-lead may dispatch only `gherkin-writer`, `parameter-tester`, `test-writer`; refused subagent_type=`coding-lead`' && record G21 ok || record G21 bad "$why"
+
+# T36: meta-test. A walk allow step must fail when the gate fails open without clearing the
+# sentinel state file; a stub gate that exits 0 without touching state stands in for a broken gate.
+t36_stub=$(mktemp)
+printf '#!/usr/bin/env bash\nexit 0\n' > "$t36_stub"
+t36_out=$( gate=$t36_stub; walk T36w test-lead "$fx/T22c.txt|allow|" )
+if grep -q '^FAIL' <<<"$t36_out" && grep -q 'failed open early' <<<"$t36_out"; then
+  record T36 ok
+else
+  record T36 bad "walk did not flag a fail-open gate; output: ${t36_out:0:160}"
+fi
+
+# A20: STATUS: BLOCKED-AMBIGUOUS followed only by a no-break space (U+00A0) line is denied.
+a20_msg=$(mktemp)
+printf 'STATUS: BLOCKED-AMBIGUOUS\n\302\240\n' > "$a20_msg"
+single A20 architect "$a20_msg" deny "$ABODY"
+
+# A21: STATUS: BLOCKED-AMBIGUOUS followed only by a vertical-tab line is denied.
+a21_msg=$(mktemp)
+printf 'STATUS: BLOCKED-AMBIGUOUS\n\v\n' > "$a21_msg"
+single A21 architect "$a21_msg" deny "$ABODY"
+
+# A22: STATUS: BLOCKED-AMBIGUOUS followed only by a form-feed line is denied.
+a22_msg=$(mktemp)
+printf 'STATUS: BLOCKED-AMBIGUOUS\n\f\n' > "$a22_msg"
+single A22 architect "$a22_msg" deny "$ABODY"
+
+# A23: STATUS: BLOCKED-AMBIGUOUS followed by a real question is allowed.
+a23_msg=$(mktemp)
+printf 'STATUS: BLOCKED-AMBIGUOUS\n1. Which database?\n' > "$a23_msg"
+single A23 architect "$a23_msg" allow
+
+# T37: an en-dash (U+2013) bullet before BLOCKED: outside any fence is counted.
+t37_msg=$(mktemp)
+printf 'TEST-STATUS: READY\n\n## Verification\n\n```\n12 passed, 0 failed\n```\n\n\342\200\223 BLOCKED: T-01\n' > "$t37_msg"
+single T37 test-lead "$t37_msg" deny "$R1"
+
+expected_total=81
 echo "Total: $total, passed: $passed, failed: $failed"
 if [ "$total" -ne "$expected_total" ]; then
   echo "FAIL: expected $expected_total cases, ran $total" >&2

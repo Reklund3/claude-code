@@ -51,7 +51,7 @@ case "$agent" in
   architect|*:architect)
     case "$first_line" in
       "STATUS: BLOCKED-AMBIGUOUS")
-        res=$(awk 'NR > 1 && /[^ \t\r]/ { found = 1; exit 0 } END { print (found ? "found" : "missing") }' <<<"$msg" 2>/dev/null) || exit 0
+        res=$(awk 'NR > 1 { l = $0; gsub("\302\240", "", l); if (l ~ /[^ \t\r\013\014]/) { found = 1; exit 0 } } END { print (found ? "found" : "missing") }' <<<"$msg" 2>/dev/null) || exit 0
         case "$res" in
           found) ;;
           missing)
@@ -119,7 +119,7 @@ case "$agent" in
         s = line
         sub(/^[ \t]*/, "", s)
         while (sub(/^>[ \t]*/, "", s)) {}
-        sub(/^(\|[ \t]*|([-*+]|•|[0-9]+[.)])[ \t]+(\[[ xX]\][ \t]+)?)/, "", s)
+        sub(/^(\|[ \t]*|([-*+]|•|–|[0-9]+[.)])[ \t]+(\[[ xX]\][ \t]+)?)/, "", s)
         sub(/^(\*\*|__|\*|_)/, "", s)
         if (index(s, tag) != 1) return 0
         rest = substr(s, length(tag) + 1)

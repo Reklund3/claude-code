@@ -198,6 +198,8 @@ Unlike `agent-allowlist-guard.sh`, this hook is not embedded in an agent's front
 
 The gate is wired from the user settings (`~/.claude/settings.json`), so the `command` path above (`$HOME/.claude/hooks/...`) is the global-install form. For a project-scoped install, swap in `${CLAUDE_PROJECT_DIR}/.claude/hooks/pre-handback-architect-gate.sh` instead — the same global-vs-project distinction described for the other hooks above. Wire it in one scope only; two entries run in parallel and race on one counter.
 
+The hook keeps its denial counter in a state directory. The directory is set by `CLAUDE_HOOK_STATE_DIR`; if that variable is unset, the directory is `${TMPDIR:-/tmp}/claude-architect-gate`. The hook deletes only top-level `*.denies` files in that directory that are older than one day, and it never recurses into subdirectories. Use one state directory per install, and do not point `CLAUDE_HOOK_STATE_DIR` at a directory that holds other files.
+
 This hook only fires when the session runs in auto mode — `SubagentHandback` is an auto-mode-only tool — so it has no effect under other permission modes. That is a known, accepted limitation, not a bug to fix here.
 
 ## 3. The spawn-depth safety net

@@ -9,8 +9,8 @@
 # Deny:  exit 0 with a permissionDecision "deny" JSON for every other type,
 #        including a missing or empty one.
 # Fail closed: exit 2 (blocks the call; stderr becomes the reason) when no types
-#        or an empty type are configured, jq is missing, or the input cannot be
-#        read or parsed.
+#        or an empty type are configured, jq is missing or older than 1.6
+#        (reported by name), or the input cannot be read or parsed.
 #        Pair the hook entry with onFailure: "block" so a missing script, a crash,
 #        or a timeout also blocks.
 #
@@ -47,7 +47,13 @@ if jq -e '
   exit 0
 else
   rc=$?
-  [ "$rc" -eq 1 ] || fail "malformed hook input"
+  if [ "$rc" -ne 1 ]; then
+    v=$(jq --version 2>/dev/null) || v=""
+    if [[ $v =~ ^jq-([0-9]+)\.([0-9]+) ]] && (( BASH_REMATCH[1] * 100 + BASH_REMATCH[2] < 106 )); then
+      fail "jq 1.6 or newer is required, found '$v'"
+    fi
+    fail "malformed hook input"
+  fi
 fi
 
 list=""

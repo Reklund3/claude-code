@@ -6,6 +6,7 @@
 # each agent's output contract:
 #   architect (architect.md):
 #     - first line is `STATUS: DESIGN` or `STATUS: BLOCKED-AMBIGUOUS`
+#     - a STATUS: BLOCKED-AMBIGUOUS report includes questions after the first line
 #     - a STATUS: DESIGN report cites at least one file_path:line_number
 #   test-lead (test-lead.md, Output format):
 #     - first line is `TEST-STATUS: BLOCKED`, `GAPS`, or `READY`, and agrees with
@@ -38,25 +39,68 @@ msg=$(jq -r '.tool_input.message // empty' <<<"$input" 2>/dev/null) || exit 0
 first_line=${msg%%$'\n'*}
 first_line=${first_line#$'\xef\xbb\xbf'}
 first_line=${first_line%$'\r'}
+first_line=${first_line%"${first_line##*[![:space:]]}"}
 
 reason=""
 case "$agent" in
   architect)
     case "$first_line" in
-      "STATUS: BLOCKED-AMBIGUOUS"*)
+      "STATUS: BLOCKED-AMBIGUOUS")
+        awk 'NR > 1 && /[^ \t\r]/ { found = 1; exit 0 } END { exit (found ? 0 : 1) }' <<<"$msg" 2>/dev/null
+        rc=$?
+        if [ "$rc" -eq 1 ]; then
+          reason="the Output format section of architect.md requires \`STATUS: BLOCKED-AMBIGUOUS\` to be followed immediately by concise, direct questions; this report has no questions after the status line. Add the clarifying questions and call SubagentHandback again with the corrected report. Do not end your turn without delivering a report."
+        elif [ "$rc" -ne 0 ]; then
+          exit 0
+        fi
         ;;
-      "STATUS: DESIGN"*)
-        if ! grep -qE '[A-Za-z0-9_./-]+\.[A-Za-z0-9]+:[0-9]+' <<<"$msg"; then
+      "STATUS: DESIGN")
+        awk '
+          NR == 1 { next }
+          {
+            n = split($0, toks, /[][ \t(){}<>"\047`]+/)
+            for (i = 1; i <= n; i++) {
+              tok = toks[i]
+              sub(/^[,;!?]+/, "", tok)
+              sub(/[.,;!?]+$/, "", tok)
+              if (tok == "" || index(tok, "://") > 0) continue
+              if (tok !~ /^[A-Za-z0-9_.\/-]+:[1-9][0-9]*(-[1-9][0-9]*)?$/) continue
+              path = tok
+              sub(/:[0-9]+(-[0-9]+)?$/, "", path)
+              base = path
+              sub(/^.*\//, "", base)
+              if (base ~ /^(Makefile|Dockerfile|Containerfile|Justfile|Rakefile|Gemfile|Procfile|Vagrantfile|Jenkinsfile|Brewfile|Taskfile|Caddyfile|BUILD|WORKSPACE)$/) {
+                found = 1; exit 0
+              }
+              if (base ~ /^\.[A-Za-z][A-Za-z0-9_.-]*$/ && tolower(base) !~ /^\.(com|org|net|gov|edu|io|co|uk|de|fr|jp|ai|app|dev|cloud|local|localhost|internal|lan|corp|home|arpa|invalid|example|svc)$/) {
+                found = 1; exit 0
+              }
+              if (base ~ /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.[A-Za-z][A-Za-z0-9]*$/) {
+                ext = base
+                sub(/^.*\./, "", ext)
+                ext = tolower(ext)
+                if (index(path, "/") == 0 && ext ~ /^(com|org|net|gov|edu|io|co|uk|de|fr|jp|ai|app|dev|cloud|local|localhost|internal|lan|corp|home|arpa|invalid|example|svc)$/) {
+                  continue
+                }
+                found = 1; exit 0
+              }
+            }
+          }
+          END { exit (found ? 0 : 1) }
+        ' <<<"$msg" 2>/dev/null
+        rc=$?
+        if [ "$rc" -eq 1 ]; then
           reason="the Ground the design rule in architect.md requires citing at least one \`file_path:line_number\` the design touches; this STATUS: DESIGN report has none. Add grounding citations and call SubagentHandback again with the corrected report. Do not end your turn without delivering a report."
+        elif [ "$rc" -ne 0 ]; then
+          exit 0
         fi
         ;;
       *)
-        reason="the Output format section of architect.md requires the report's first line to be \`STATUS: DESIGN\` or \`STATUS: BLOCKED-AMBIGUOUS\`. Yours begins: \"${first_line:0:80}\". Call SubagentHandback again with the same report prefixed by the correct status line. Do not end your turn without delivering a report."
+        reason="the Output format section of architect.md requires the report's first line to be exactly \`STATUS: DESIGN\` or \`STATUS: BLOCKED-AMBIGUOUS\`. Yours begins: \"${first_line:0:80}\". Call SubagentHandback again with the same report prefixed by the correct status line. Do not end your turn without delivering a report."
         ;;
     esac
     ;;
   test-lead)
-    first_line=${first_line%"${first_line##*[![:space:]]}"}
     counts=$(awk '
       NR == 1 { next }
       {
@@ -89,10 +133,10 @@ case "$agent" in
           next
         }
       }
-      /^[ \t]*([-*] )?BLOCKED:/ { nb++ }
-      /^[ \t]*([-*] )?GAP:/ { ng++ }
-      /^## Verification[ \t]*$/ { verif = 1; insec = 1; next }
-      /^## / { insec = 0 }
+      /^[ \t]*(([-*+]|[0-9]+[.)]|>)[ \t]+)?BLOCKED:/ { nb++ }
+      /^[ \t]*(([-*+]|[0-9]+[.)]|>)[ \t]+)?GAP:/ { ng++ }
+      /^ ? ? ?## Verification[ \t]*$/ { verif = 1; insec = 1; next }
+      /^ ? ? ?(##|#) / { insec = 0 }
       END { printf "%d %d %d %d\n", nb, ng, verif, fenced }
     ' <<<"$msg" 2>/dev/null) || exit 0
     read -r nb ng verif fenced <<<"$counts"
@@ -125,7 +169,7 @@ case "$agent" in
 esac
 
 state_dir=${CLAUDE_HOOK_STATE_DIR:-${TMPDIR:-/tmp}/claude-architect-gate}
-agent_id=$(jq -r '.agent_id // .session_id // empty' <<<"$input" 2>/dev/null) || agent_id=""
+agent_id=$(jq -r '(.agent_id | strings | select(length > 0)) // (.session_id | strings | select(length > 0)) // empty' <<<"$input" 2>/dev/null) || agent_id=""
 [ -n "$agent_id" ] || agent_id="unknown"
 key=$(printf '%s' "${agent}-${agent_id}" | tr -c 'A-Za-z0-9_.-' '_')
 state_file="$state_dir/$key.denies"

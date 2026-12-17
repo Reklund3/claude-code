@@ -29,7 +29,7 @@ input=$(cat) || fail "could not read hook input"
 [ -n "$input" ] || fail "empty hook input"
 
 t=$(jq -r '.tool_input.subagent_type // ""' <<<"$input" 2>/dev/null) || fail "malformed hook input"
-lead=$(jq -r '.agent_type // "this agent"' <<<"$input" 2>/dev/null) || lead="this agent"
+lead=$(jq -r '(.agent_type | strings | select(length > 0)) // "this agent"' <<<"$input" 2>/dev/null) || lead="this agent"
 
 for allowed in "$@"; do
   if [ "$t" = "$allowed" ]; then

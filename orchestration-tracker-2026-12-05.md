@@ -35,5 +35,5 @@ PR #2 (test-lead pipeline) was squash-merged to main as d8d3354 on 2026-12-06. T
 ## Open verifications
 
 - [ ] PV-2: raw hooks.md confirmation. The hook docs were checked only as rendered pages. Closing this needs a raw fetch by the user, or a decision to accept rendered-page evidence.
-- [ ] FO-2.5: the docs are silent on whether onFailure applies to a PreToolUse hook matched on SubagentHandback. The handback gate is wired in ~/.claude/settings.json without onFailure, so its behavior on a hook failure is not confirmed.
+- [ ] FO-2.5: the docs are silent on whether onFailure applies to a PreToolUse hook matched on SubagentHandback. The handback gate is wired in ~/.claude/settings.json without onFailure, so its behavior on a hook failure is not confirmed. Also verify live whether the SubagentHandback hook payload always supplies a unique per-subagent `agent_id` (if omitted or reused across runs, multiple runs share one denial-budget state key).
 

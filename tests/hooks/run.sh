@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# Fixture runner for hooks/pre-handback-architect-gate.sh.
-# Each fixture is a message file under fixtures/; the table below gives the
-# agent and the expected result. Every gate run uses a fresh scratch state dir.
+# Fixture runner for hooks/pre-handback-architect-gate.sh and
+# hooks/agent-allowlist-guard.sh.
+# Each fixture is a message file under fixtures/ or built inline below; every
+# gate run uses a fresh scratch state dir.
 set -uo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 gate="$here/../../hooks/pre-handback-architect-gate.sh"
+guard="$here/../../hooks/agent-allowlist-guard.sh"
 fx="$here/fixtures"
 
 command -v jq >/dev/null 2>&1 || { echo "jq is required" >&2; exit 2; }
 [ -f "$gate" ] || { echo "gate not found: $gate" >&2; exit 2; }
+[ -f "$guard" ] || { echo "guard not found: $guard" >&2; exit 2; }
 
 scratch_root=$(mktemp -d) || exit 2
 trap 'rm -rf "$scratch_root"' EXIT
@@ -28,6 +31,7 @@ R4='has no `## Verification` heading'
 R5="section has no fenced block"
 ACIT="file_path:line_number"
 ASTAT="requires the report's first line to be"
+ABODY="no questions after the status line"
 
 # Builds the hook JSON for a message file into the global $json.
 build_json() { # agent msgfile agent_id
@@ -234,6 +238,207 @@ build_json architect "$fx/A4.txt" "agent-T26"
 run_gate "$state"
 why=""
 if check_allow; then record T26 ok; else record T26 bad "$why"; fi
+
+# A6: host:port, IP:port, URL:port, and numeric versions do not satisfy architect grounding.
+a6_msg=$(mktemp)
+cat > "$a6_msg" <<'EOF'
+STATUS: DESIGN
+
+Bind 127.0.0.1:8080, connect to db.internal:5432 and https://example.com:443, ratio 4.2:100.
+EOF
+single A6 architect "$a6_msg" deny "$ACIT"
+
+# A7: dotless build filename (Makefile:12) satisfies architect grounding.
+a7_msg=$(mktemp)
+cat > "$a7_msg" <<'EOF'
+STATUS: DESIGN
+
+Update the build target at Makefile:12.
+EOF
+single A7 architect "$a7_msg" allow
+
+# A8: dotfile (.gitignore:5) satisfies architect grounding.
+a8_msg=$(mktemp)
+cat > "$a8_msg" <<'EOF'
+STATUS: DESIGN
+
+Ignore scratch output in .gitignore:5.
+EOF
+single A8 architect "$a8_msg" allow
+
+# A9: prefix-globbed architect status line (STATUS: DESIGNING...) is denied.
+a9_msg=$(mktemp)
+cat > "$a9_msg" <<'EOF'
+STATUS: DESIGNING the plan; touches a.sh:3
+EOF
+single A9 architect "$a9_msg" deny "$ASTAT"
+
+# A10: bare STATUS: BLOCKED-AMBIGUOUS with no questions is denied.
+a10_msg=$(mktemp)
+printf 'STATUS: BLOCKED-AMBIGUOUS\n' > "$a10_msg"
+single A10 architect "$a10_msg" deny "$ABODY"
+
+# A11: STATUS: BLOCKED-AMBIGUOUS with only whitespace lines after line 1 is denied.
+a11_msg=$(mktemp)
+printf 'STATUS: BLOCKED-AMBIGUOUS\n\n   \r\n\t\n' > "$a11_msg"
+single A11 architect "$a11_msg" deny "$ABODY"
+
+# A12: empty agent_id falls through to session_id so distinct sessions keep separate budgets.
+new_state
+json=$(jq -n --rawfile m "$fx/A2.txt" \
+  '{hook_event_name: "PreToolUse", tool_name: "SubagentHandback", agent_type: "architect", agent_id: "", session_id: "sess-1", tool_input: {message: $m}}')
+run_gate "$state"
+why=""
+if check_deny "$ACIT"; then
+  json=$(jq -n --rawfile m "$fx/A2.txt" \
+    '{hook_event_name: "PreToolUse", tool_name: "SubagentHandback", agent_type: "architect", agent_id: "", session_id: "sess-2", tool_input: {message: $m}}')
+  run_gate "$state"
+  if check_deny "$ACIT"; then record A12 ok; else record A12 bad "second session: $why"; fi
+else
+  record A12 bad "first session: $why"
+fi
+
+# T27: an h1 heading (# Appendix) ends ## Verification, so a fence inside it does not satisfy READY.
+t27_msg=$(mktemp)
+cat > "$t27_msg" <<'EOF'
+TEST-STATUS: READY
+
+## Verification
+
+All slices ran and passed; output omitted.
+
+# Appendix
+
+```
+12 passed, 0 failed
+```
+EOF
+single T27 test-lead "$t27_msg" deny "$R5"
+
+# T28: CommonMark 1-3 space indented ## Verification heading is recognized.
+t28_msg=$(mktemp)
+cat > "$t28_msg" <<'EOF'
+TEST-STATUS: READY
+
+  ## Verification
+
+```
+12 passed, 0 failed
+```
+EOF
+single T28 test-lead "$t28_msg" allow
+
+# T29: + BLOCKED: bullet line outside fences is counted.
+t29_msg=$(mktemp)
+cat > "$t29_msg" <<'EOF'
+TEST-STATUS: READY
+
+## Verification
+
+```
+12 passed, 0 failed
+```
+
++ BLOCKED: S-1 failed twice with the same error
+EOF
+single T29 test-lead "$t29_msg" deny "$R1"
+
+# T30: numbered list (1. BLOCKED:) outside fences is counted.
+t30_msg=$(mktemp)
+cat > "$t30_msg" <<'EOF'
+TEST-STATUS: READY
+
+## Verification
+
+```
+12 passed, 0 failed
+```
+
+1. BLOCKED: T-03 stopped at strike two
+EOF
+single T30 test-lead "$t30_msg" deny "$R1"
+
+# T31: blockquoted (> GAP:) line outside fences is counted.
+t31_msg=$(mktemp)
+cat > "$t31_msg" <<'EOF'
+TEST-STATUS: READY
+
+## Verification
+
+```
+12 passed, 0 failed
+```
+
+> GAP: B-02 cannot be verified from outside the application
+EOF
+single T31 test-lead "$t31_msg" deny "$R2"
+
+# agent-allowlist-guard.sh
+run_guard() { # payload [allowed...]
+  local payload=$1
+  shift
+  err=$(mktemp)
+  out=$(printf '%s' "$payload" | bash "$guard" "$@" 2>"$err")
+  rc=$?
+  errout=$(cat "$err")
+  rm -f "$err"
+}
+
+check_fail_closed() {
+  if [ "$rc" -ne 2 ]; then why="exit $rc, want 2"; return 1; fi
+  if [ -z "$errout" ]; then why="stderr empty on fail-closed"; return 1; fi
+  return 0
+}
+
+# G1: allowed single type -> allow.
+run_guard '{"agent_type":"coding-lead","tool_input":{"subagent_type":"coder"}}' coder
+why=""
+check_allow && record G1 ok || record G1 bad "$why"
+
+# G2: allowed type in multi-type allowlist -> allow.
+run_guard '{"agent_type":"test-lead","tool_input":{"subagent_type":"parameter-tester"}}' gherkin-writer parameter-tester test-writer
+why=""
+check_allow && record G2 ok || record G2 bad "$why"
+
+# G3: disallowed type -> deny mentioning lead and refused type.
+run_guard '{"agent_type":"coding-lead","tool_input":{"subagent_type":"architect"}}' coder
+why=""
+check_deny 'coding-lead may dispatch only `coder`; refused subagent_type=`architect`' && record G3 ok || record G3 bad "$why"
+
+# G4: missing subagent_type -> deny.
+run_guard '{"agent_type":"coding-lead","tool_input":{}}' coder
+why=""
+check_deny 'refused subagent_type=``' && record G4 ok || record G4 bad "$why"
+
+# G5: empty agent_type falls back to "this agent" in deny message.
+run_guard '{"agent_type":"","tool_input":{"subagent_type":"architect"}}' coder
+why=""
+check_deny 'this agent may dispatch only `coder`' && record G5 ok || record G5 bad "$why"
+
+# G6: no allowlist arguments -> fail closed (exit 2).
+run_guard '{"agent_type":"coding-lead","tool_input":{"subagent_type":"coder"}}'
+why=""
+check_fail_closed && record G6 ok || record G6 bad "$why"
+
+# G7: empty stdin -> fail closed (exit 2).
+run_guard '' coder
+why=""
+check_fail_closed && record G7 ok || record G7 bad "$why"
+
+# G8: malformed JSON -> fail closed (exit 2).
+run_guard '{"agent_type":"coding-lead","tool_input":{' coder
+why=""
+check_fail_closed && record G8 ok || record G8 bad "$why"
+
+# G9: non-object tool_input -> fail closed (exit 2).
+run_guard '{"agent_type":"coding-lead","tool_input":"bad"}' coder
+why=""
+check_fail_closed && record G9 ok || record G9 bad "$why"
+
+# G10: non-string subagent_type -> deny.
+run_guard '{"agent_type":"coding-lead","tool_input":{"subagent_type":123}}' coder
+why=""
+check_deny 'refused subagent_type=`123`' && record G10 ok || record G10 bad "$why"
 
 echo "Total: $total, passed: $passed, failed: $failed"
 [ "$failed" -eq 0 ]

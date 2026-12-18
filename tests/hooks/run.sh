@@ -431,7 +431,7 @@ run_guard() { # payload [allowed...]
   local payload=$1
   shift
   err=$(mktemp)
-  out=$(printf '%s' "$payload" | bash "$guard" "$@" 2>"$err")
+  out=$(printf '%s' "$payload" | PATH="${GUARD_PATH:-$PATH}" bash "$guard" "$@" 2>"$err")
   rc=$?
   errout=$(cat "$err")
   rm -f "$err"
@@ -763,6 +763,69 @@ run_guard '{"agent_type":"test-lead","tool_input":{"subagent_type":"coding-lead"
 why=""
 check_deny 'test-lead may dispatch only `gherkin-writer`, `parameter-tester`, `test-writer`; refused subagent_type=`coding-lead`' && record G21 ok || record G21 bad "$why"
 
+# G22-G25 put a fake jq first on the guard's PATH (GUARD_PATH, read by run_guard).
+g_payload='{"agent_type":"coding-lead","tool_input":{"subagent_type":"coder"}}'
+
+# G22: a jq filter failure on a jq older than 1.6 reports the version requirement, not malformed input.
+g22_dir=$(mktemp -d)
+printf '#!/bin/sh\nif [ "$1" = "--version" ]; then echo jq-1.5; exit 0; fi\nexit 2\n' > "$g22_dir/jq"
+chmod +x "$g22_dir/jq"
+GUARD_PATH="$g22_dir:/bin:/usr/bin" run_guard "$g_payload" coder
+why=""
+if ! check_fail_closed 'jq 1.6 or newer'; then
+  :
+else
+  case "$errout" in
+    *"jq-1.5"*) ;;
+    *) why="stderr lacks \"jq-1.5\"; stderr: ${errout:0:160}" ;;
+  esac
+  case "$errout" in
+    *"malformed hook input"*) why="stderr still says \"malformed hook input\"; stderr: ${errout:0:160}" ;;
+  esac
+  case "$errout" in
+    *"; refusing this Agent call.") ;;
+    *) why="stderr does not end with \"; refusing this Agent call.\"; stderr: ${errout:0:160}" ;;
+  esac
+fi
+[ -z "$why" ] && record G22 ok || record G22 bad "$why"
+rm -rf "$g22_dir"
+
+# G23: a filter failure with an unparseable --version keeps the malformed hook input message.
+g23_dir=$(mktemp -d)
+printf '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "not a version"; exit 0; fi\nexit 2\n' > "$g23_dir/jq"
+chmod +x "$g23_dir/jq"
+GUARD_PATH="$g23_dir:/bin:/usr/bin" run_guard "$g_payload" coder
+why=""
+check_fail_closed 'malformed hook input' && record G23 ok || record G23 bad "$why"
+rm -rf "$g23_dir"
+
+# G24: a filter failure with an empty --version keeps the malformed hook input message.
+g24_dir=$(mktemp -d)
+printf '#!/bin/sh\nif [ "$1" = "--version" ]; then exit 0; fi\nexit 2\n' > "$g24_dir/jq"
+chmod +x "$g24_dir/jq"
+GUARD_PATH="$g24_dir:/bin:/usr/bin" run_guard "$g_payload" coder
+why=""
+check_fail_closed 'malformed hook input' && record G24 ok || record G24 bad "$why"
+rm -rf "$g24_dir"
+
+# G25: the happy path (allow and deny) never runs `jq --version`.
+real_jq=$(command -v jq)
+g25_dir=$(mktemp -d)
+g25_log="$g25_dir/calls.log"
+: > "$g25_log"
+printf '#!/bin/sh\necho "$*" >> "%s"\nexec "%s" "$@"\n' "$g25_log" "$real_jq" > "$g25_dir/jq"
+chmod +x "$g25_dir/jq"
+why=""
+g25_ok=1
+GUARD_PATH="$g25_dir:/bin:/usr/bin" run_guard "$g_payload" coder
+check_allow || { g25_ok=0; why="allow call: $why"; }
+GUARD_PATH="$g25_dir:/bin:/usr/bin" run_guard '{"agent_type":"coding-lead","tool_input":{"subagent_type":"architect"}}' coder
+if [ "$g25_ok" -eq 1 ]; then check_deny '' || { g25_ok=0; why="deny call: $why"; }; fi
+if [ "$g25_ok" -eq 1 ] && [ ! -s "$g25_log" ]; then g25_ok=0; why="wrapper jq was never invoked"; fi
+if [ "$g25_ok" -eq 1 ] && grep -q -e '--version' "$g25_log"; then g25_ok=0; why="happy path ran jq --version: $(grep -e '--version' "$g25_log" | head -1)"; fi
+[ "$g25_ok" -eq 1 ] && record G25 ok || record G25 bad "$why"
+rm -rf "$g25_dir"
+
 # T36: meta-test. A walk allow step must fail when the gate fails open without clearing the
 # sentinel state file; a stub gate that exits 0 without touching state stands in for a broken gate.
 t36_stub=$(mktemp)
@@ -799,7 +862,7 @@ t37_msg=$(mktemp)
 printf 'TEST-STATUS: READY\n\n## Verification\n\n```\n12 passed, 0 failed\n```\n\n\342\200\223 BLOCKED: T-01\n' > "$t37_msg"
 single T37 test-lead "$t37_msg" deny "$R1"
 
-expected_total=81
+expected_total=85
 echo "Total: $total, passed: $passed, failed: $failed"
 if [ "$total" -ne "$expected_total" ]; then
   echo "FAIL: expected $expected_total cases, ran $total" >&2

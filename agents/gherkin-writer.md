@@ -1,7 +1,7 @@
 ---
 name: gherkin-writer
 description: Gherkin test specialist. Dispatched by test-lead with one test slice. Writes .feature files and step definitions for the Gherkin runner the target project already uses, covering named behaviors from the architect's contract, before the implementation exists. Never installs a runner and never writes application logic.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 color: yellow
 permissionMode: auto

@@ -1,7 +1,7 @@
 ---
 name: test-writer
 description: Generic test specialist. Dispatched by test-lead with one test slice. Writes the tests that are neither Gherkin scenarios nor parameterized or property-style tests, in the target project's own framework and idiom, before the implementation exists; also writes named behaviors as plain tests when the project has no Gherkin runner. Never writes application logic.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: high
 color: yellow
 permissionMode: auto

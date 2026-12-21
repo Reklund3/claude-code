@@ -1,7 +1,7 @@
 ---
 name: coder
 description: Implementation specialist. Executes exactly one Implementation Slice with surgical precision and minimal side effects. Dispatched by coding-lead with a fully specified slice; not for open-ended feature work. Boss may also dispatch it directly on its Direct Coder Fast Path for a single-file, no-new-behavior change.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: high
 color: green
 permissionMode: auto

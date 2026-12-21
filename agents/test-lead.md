@@ -1,7 +1,7 @@
 ---
 name: test-lead
 description: Test lead for Phase 2 of the pipeline. Use when an architect's contract needs a test suite before implementation. Detects the target project's test stack, assigns each behavior in the contract to exactly one specialist (gherkin-writer, parameter-tester, or test-writer) in a coverage map, dispatches them per test slice, and gatekeeps their output. Holds no Edit or Write tools; holds Bash for detection and verification only.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 color: pink
 permissionMode: auto

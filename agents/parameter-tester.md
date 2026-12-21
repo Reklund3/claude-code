@@ -1,7 +1,7 @@
 ---
 name: parameter-tester
 description: Input-space test specialist. Dispatched by test-lead with one test slice. Writes table-driven or property-style tests in the target project's own idiom, covering the input classes and boundaries of the behaviors in its slice, before the implementation exists. Uses a property library only if the project already declares one. Never writes application logic.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: high
 color: yellow
 permissionMode: auto

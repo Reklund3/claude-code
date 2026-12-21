@@ -1,7 +1,7 @@
 ---
 name: mutation-tester
 description: On-demand mutation testing for an open pull request. The user starts it as its own session with `claude --agent mutation-tester` after opening a PR; it is not a pipeline phase, and no other agent can dispatch it. Mutates only the production files the PR changed, in a scratch git worktree, and reports surviving mutants. Gates nothing. Asks before using any mutation tool the project does not already declare and before restoring dependencies in the scratch copy.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 color: red
 permissionMode: auto

@@ -5,8 +5,12 @@ export function modelName(raw: unknown): ModelName | undefined {
   let s = raw.trim()
   if (s.length > 256 || !/^[\x20-\x7e]+$/.test(s)) return undefined
   s = s.replace(/\[[^\]]*\]$/, '')
-  const at = s.lastIndexOf('claude-')
-  if (at > 0) s = s.slice(at)
+  for (let at = s.lastIndexOf('claude-'); at >= 0; at = s.lastIndexOf('claude-', at - 1)) {
+    if (at === 0 || './:'.includes(s.charAt(at - 1))) {
+      s = s.slice(at)
+      break
+    }
+  }
   s = s.replace(/@.*$/, '')
   s = s.replace(/-v\d+(:\d+)?$/, '')
   s = s.replace(/-latest$/, '')

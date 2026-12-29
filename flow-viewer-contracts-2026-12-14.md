@@ -1083,21 +1083,24 @@ Feature: Model on the Flow Viewer cards
     Then the card's model label is "<label>"
 
     Examples:
-      | raw                                          | label      |
-      | claude-haiku-5-5                             | haiku 5.5  |
-      | claude-sonnet-4-5-20250929                   | sonnet 4.5 |
-      | claude-sonnet-4-20250929-latest              | sonnet 4   |
-      | claude-sonnet-4-5-20250929-latest            | sonnet 4.5 |
-      | us.anthropic.claude-sonnet-4-5-20250929-v1:0 | sonnet 4.5 |
-      | claude-sonnet-4-5@20250929                   | sonnet 4.5 |
-      | claude-opus-4-6[1m]                          | opus 4.6   |
-      | claude-3-5-sonnet-20241022                   | sonnet 3.5 |
-      | claude-3-opus-20240229                       | opus 3     |
-      | haiku                                        | haiku      |
-      | test-model                                   | test-model |
-      | (empty)                                      | (none)     |
-      | Résumé-model                                 | (none)     |
-      | (65 printable characters)                    | (none)     |
+      | raw                                           | label             |
+      | claude-haiku-5-5                              | haiku 5.5         |
+      | claude-sonnet-4-5-20250929                    | sonnet 4.5        |
+      | claude-sonnet-4-20250929-latest               | sonnet 4          |
+      | claude-sonnet-4-5-20250929-latest             | sonnet 4.5        |
+      | us.anthropic.claude-sonnet-4-5-20250929-v1:0  | sonnet 4.5        |
+      | claude-sonnet-4-5@20250929                    | sonnet 4.5        |
+      | claude-opus-4-6[1m]                           | opus 4.6          |
+      | claude-3-5-sonnet-20241022                    | sonnet 3.5        |
+      | claude-3-opus-20240229                        | opus 3            |
+      | haiku                                         | haiku             |
+      | test-model                                    | test-model        |
+      | corp-claude-proxy                             | corp-claude-proxy |
+      | anthropic/claude-sonnet-4.5                   | sonnet-4.5        |
+      | us.anthropic.claude-sonnet-4-5@claude-staging | sonnet 4.5        |
+      | (empty)                                       | (none)            |
+      | Résumé-model                                  | (none)            |
+      | (65 printable characters)                     | (none)            |
 
   Scenario: B-198 A subagent card shows its listed model on the left
     Given agent "a-1" is listed with "model" "claude-sonnet-5-5" and "lastRequest" effort "high"

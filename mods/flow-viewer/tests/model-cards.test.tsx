@@ -316,6 +316,26 @@ test('B-201 The live listing wins over the snapshot', async ($, on) => {
   }, WIDE)
 })
 
+// Scenario: A long prefixed id replaces the old model on the card  (MN-07)
+test('MN-07 A long prefixed id replaces the old model on the card', async ($, on) => {
+  // The listed id is longer than 64 characters as written; the name it holds is
+  // short. It must replace the snapshot the rebuild stored, not leave it on show.
+  const h = harness($, on)
+  h.agents = [agentInfo('a-1', { model: 'claude-opus-4-6' })]
+  await start($)
+  await eachSurface($, (tree, surface) => {
+    expectHas(`(${surface}) while listed with opus, border`, bottomOf(cardOf(tree, 'a-1')), 'opus 4.6', true)
+  }, WIDE)
+
+  h.agents = [agentInfo('a-1', { model: 'arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-mythos-preview' })]
+  await eachSurface($, (tree, surface) => {
+    const at = `(${surface}) now listed with the ARN, border`
+    const bottom = bottomOf(cardOf(tree, 'a-1'))
+    expectHas(at, bottom, 'mythos-preview', true)
+    expectHas(at, bottom, 'opus', false)
+  }, WIDE)
+})
+
 // Scenario: A finished agent keeps its model after it leaves the listing  (B-202)
 test('B-202 A finished agent keeps its model after it leaves the listing', async ($, on) => {
   const h = harness($, on)

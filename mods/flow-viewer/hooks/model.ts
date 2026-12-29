@@ -5,12 +5,8 @@ export function modelName(raw: unknown): ModelName | undefined {
   let s = raw.trim()
   if (s.length > 256 || !/^[\x20-\x7e]+$/.test(s)) return undefined
   s = s.replace(/\[[^\]]*\]$/, '')
-  for (let at = s.lastIndexOf('claude-'); at >= 0; at = s.lastIndexOf('claude-', at - 1)) {
-    if (at === 0 || './:'.includes(s.charAt(at - 1))) {
-      s = s.slice(at)
-      break
-    }
-  }
+  const at = s.lastIndexOf('claude-')
+  if (at > 0 && parsesAsModel(s.slice(at + 'claude-'.length))) s = s.slice(at)
   s = s.replace(/@.*$/, '')
   s = s.replace(/-v\d+(:\d+)?$/, '')
   s = s.replace(/-latest$/, '')
@@ -26,6 +22,20 @@ export function modelName(raw: unknown): ModelName | undefined {
   m = /^(\d+)-([A-Za-z]+)$/.exec(s)
   if (m) return { full: `${m[2]} ${m[1]}`, family: m[2] }
   return { full: s }
+}
+
+function parsesAsModel(rest: string): boolean {
+  const s = rest
+    .replace(/@.*$/, '')
+    .replace(/-v\d+(:\d+)?$/, '')
+    .replace(/-latest$/, '')
+    .replace(/-\d{8}$/, '')
+  return (
+    /^[A-Za-z]+-\d+-\d+$/.test(s) ||
+    /^[A-Za-z]+-\d+$/.test(s) ||
+    /^\d+-\d+-[A-Za-z]+$/.test(s) ||
+    /^\d+-[A-Za-z]+$/.test(s)
+  )
 }
 
 export function modelSegment(name: ModelName | undefined, room: number): string {
